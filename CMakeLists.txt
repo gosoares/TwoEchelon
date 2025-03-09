@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.22)
+project(2ECVRP VERSION 0.1.0 LANGUAGES C CXX)
+
+enable_testing()
+
+if(APPLE)
+    set(CPLEX_DIR "/Applications/CPLEX_Studio_Community2212")
+    set(CPLEX_ARCH "x86-64_osx")
+elseif(UNIX)
+    set(CPLEX_DIR "/opt/ibm/ILOG/CPLEX_Studio2212")
+    set(CPLEX_ARCH "x86-64_linux")
+endif()
+include_directories("${CPLEX_DIR}/cplex/include" "${CPLEX_DIR}/concert/include" "${CMAKE_SOURCE_DIR}/src")
+link_directories("${CPLEX_DIR}/cplex/lib/${CPLEX_ARCH}/static_pic" "${CPLEX_DIR}/concert/lib/${CPLEX_ARCH}/static_pic")
+
+include(FetchContent)
+FetchContent_Declare(
+    argparse
+    GIT_REPOSITORY https://github.com/p-ranav/argparse.git
+)
+FetchContent_MakeAvailable(argparse)
+
+# Data files
+set(DATA
+    src/data/Data.h src/data/Data.cpp
+)
+
+# Main executable
+add_executable(2ECVRP
+    src/main.cpp
+    ${DATA}
+)
+
+target_link_libraries(2ECVRP ilocplex concert cplex m pthread argparse)
+
+# Add tests directory
+add_subdirectory(tests)

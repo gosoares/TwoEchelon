@@ -10,3 +10,8 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 
 include(GoogleTest)
+
+# Data test
+add_executable(data_test DataTest.cpp ../src/data/Data.cpp)
+target_link_libraries(data_test GTest::gtest_main GTest::gtest)
+gtest_discover_tests(data_test)

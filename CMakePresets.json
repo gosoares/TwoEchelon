@@ -68,13 +68,7 @@
             "displayName": "Test Build",
             "configurePreset": "debug",
             "targets": [
-                "route_test",
-                "rcl_test",
-                "index_iterator_test",
-                "instance_test",
-                "rng_test",
-                "solution_test",
-                "cheapest_insertion_test"
+                "data_test"
             ]
         }
     ],

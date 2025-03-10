@@ -23,6 +23,7 @@ FetchContent_MakeAvailable(argparse)
 # Data files
 set(DATA
     src/data/Data.h src/data/Data.cpp
+    src/data/Route.h
 )
 
 # Main executable

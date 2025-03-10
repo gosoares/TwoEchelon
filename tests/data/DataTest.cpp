@@ -6,7 +6,7 @@
 
 class DataTest : public ::testing::Test {
    protected:
-    std::string testInstancePath = "/home/gosoares/dev/2EVRP/instances/Set2a/E-n22-k4-s6-17.dat";
+    std::string testInstancePath = std::string(PROJECT_ROOT) + "/instances/Set2a/E-n22-k4-s6-17.dat";
 
     void SetUp() override {}
     void TearDown() override {}

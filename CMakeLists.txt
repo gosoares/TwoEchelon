@@ -13,6 +13,8 @@ endif()
 include_directories("${CPLEX_DIR}/cplex/include" "${CPLEX_DIR}/concert/include" "${CMAKE_SOURCE_DIR}/src")
 link_directories("${CPLEX_DIR}/cplex/lib/${CPLEX_ARCH}/static_pic" "${CPLEX_DIR}/concert/lib/${CPLEX_ARCH}/static_pic")
 
+add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
+
 include(FetchContent)
 FetchContent_Declare(
     argparse

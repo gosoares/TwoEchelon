@@ -2,7 +2,6 @@
 #define DATA_H
 #pragma once
 
-#include <cstdint>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -23,28 +22,28 @@
  */
 class EchelonData {
    public:
-    const int64_t nbSources;       // depot for L1, satellites for L2
-    const int64_t nbDestinations;  // satellites for L1, customers for L2
-    const int64_t nbVehicles;
-    const int64_t maxVehiclesPerSource;
-    const int64_t vehicleCapacity;
+    const int nbSources;       // depot for L1, satellites for L2
+    const int nbDestinations;  // satellites for L1, customers for L2
+    const int nbVehicles;
+    const int maxVehiclesPerSource;
+    const int vehicleCapacity;
 
     const std::vector<std::vector<double>> distances;
-    const std::vector<int64_t> demands;
+    const std::vector<int> demands;
 
-    const std::ranges::iota_view<int64_t, int64_t> sources;
-    const std::ranges::iota_view<int64_t, int64_t> destinations;
+    const std::ranges::iota_view<int, int> sources;
+    const std::ranges::iota_view<int, int> destinations;
 
     EchelonData(
-        int64_t nbSources,
-        int64_t nbDestinations,
-        int64_t nbVehicles,
-        int64_t maxVehiclesPerSource,
-        int64_t vehicleCapacity,
+        int nbSources,
+        int nbDestinations,
+        int nbVehicles,
+        int maxVehiclesPerSource,
+        int vehicleCapacity,
         std::vector<std::vector<double>> distances,
-        std::vector<int64_t> demands,
-        std::ranges::iota_view<int64_t, int64_t> sources,
-        std::ranges::iota_view<int64_t, int64_t> destinations
+        std::vector<int> demands,
+        std::ranges::iota_view<int, int> sources,
+        std::ranges::iota_view<int, int> destinations
     )
         : nbSources(nbSources)
         , nbDestinations(nbDestinations)
@@ -84,8 +83,8 @@ class Data {
     const EchelonData feData;  // first echelon data
     const EchelonData seData;  // second echelon data
 
-    const int64_t nbSatellites = feData.nbDestinations;
-    const int64_t nbCustomers = seData.nbDestinations;
+    const int nbSatellites = feData.nbDestinations;
+    const int nbCustomers = seData.nbDestinations;
 
     Data(const EchelonData& feData, const EchelonData& seData)
         : feData(feData)

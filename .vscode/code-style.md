@@ -1,9 +1,0 @@
-- This is a heuristic implementation for solving the Two Echelon Capacitated Vehicle Routing Problem (2ECVRP)
-- When refering to class members in class method and constructors, always prefix it with `this->`.
-- Do not use `int`, use `int64_t` from <cstdint> instead.
-- Implementations of class methods should always be put in the cpp file.
-- Output files should be saved at the `out` directory.
-- Build should be done with CMakePresets, build files are saved to `out/build/{presetName}`
-- Tests can be executed with: `cmake --workflow --preset test`
-- New tests binaries should be added to the test build targets in CMakePresets
-- Interface classes should be prefixed with I

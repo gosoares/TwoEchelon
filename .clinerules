@@ -9,8 +9,7 @@ These vertices indices should be kept consistent in all the code base.
 
 
 # Rules:
-- When refering to class members in class method and constructors, always prefix it with `this->`.
-- Do not use `int`, use `int64_t` from <cstdint> instead.
+- When referring to class members in class method and constructors, always prefix it with `this->`.
 - Implementations of class methods should always be put in the cpp file.
 - Output files should be saved at the `out` directory.
 - Build should be done with CMakePresets, build files are saved to `out/build/{presetName}`

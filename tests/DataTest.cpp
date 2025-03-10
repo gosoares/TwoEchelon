@@ -1,7 +1,6 @@
 #include <data/Data.h>
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
 #include <vector>
 

@@ -49,6 +49,12 @@ target_include_directories(CheapestInsertionRepairTest PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(CheapestInsertionRepairTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(CheapestInsertionRepairTest)
 
+# Validators test
+add_executable(ValidatorsTest util/ValidatorsTest.cpp ../src/data/Data.cpp)
+target_include_directories(ValidatorsTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(ValidatorsTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(ValidatorsTest)
+
 # Create a custom target that depends on all test targets
 add_custom_target(AllTests)
 get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory

@@ -3,6 +3,7 @@
 #include "algos/CheapestInsertionRepair.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
+#include "util/Validators.h"
 
 int main(int argc, const char* argv[]) {
     argparse::ArgumentParser program("2ECVRP");
@@ -24,6 +25,8 @@ int main(int argc, const char* argv[]) {
     CheapestInsertionRepair repair(rng);
     Solution solution = repair.construct(data);
     std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation << std::endl;
+
+    Validators::validateSolution(solution, data);
 
     return 0;
 }

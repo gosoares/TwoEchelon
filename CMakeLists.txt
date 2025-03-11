@@ -34,7 +34,8 @@ set(ALGORITHMS
 )
 
 set(UTILS
-    src/util/RNG.h src/util/RNG.cpp                        
+    src/util/RNG.h src/util/RNG.cpp
+    src/util/Validators.h
 )
 
 # Main executable

@@ -15,6 +15,8 @@ struct CostViol {
         : cost(cost)
         , violation(violation) {}
 
+    bool isFeasible() const { return violation == 0; }
+
     static CostViol zero() { return CostViol(0.0, 0); }
     static CostViol infinite() { return CostViol(std::numeric_limits<double>::max(), std::numeric_limits<int>::max()); }
 

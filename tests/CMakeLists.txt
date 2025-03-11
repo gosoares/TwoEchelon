@@ -20,3 +20,8 @@ gtest_discover_tests(DataTest)
 add_executable(CostViolTest data/CostViolTest.cpp)
 target_link_libraries(CostViolTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(CostViolTest)
+
+# Route test
+add_executable(RouteTest data/RouteTest.cpp)
+target_link_libraries(RouteTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(RouteTest)

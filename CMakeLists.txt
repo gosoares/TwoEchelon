@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.23)
 project(2ECVRP VERSION 0.1.0 LANGUAGES C CXX)
 
 enable_testing()
@@ -24,8 +24,8 @@ FetchContent_MakeAvailable(argparse)
 
 # Data files
 set(DATA
-    src/data/Data.h src/data/Data.cpp
-    src/data/Route.h
+    src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
+    src/data/Route.h src/data/FeVertex.h
 )
 
 # Main executable

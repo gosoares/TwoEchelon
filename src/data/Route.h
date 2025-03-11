@@ -2,7 +2,9 @@
 #define ROUTE_H
 #pragma once
 
+#include <algorithm>
 #include <concepts>
+#include <ranges>
 #include <type_traits>
 #include <vector>
 
@@ -61,13 +63,42 @@ struct Route {
 
     // Computed values
     int load = 0;
-    CostViol costViol = CostViol();
+    CostViol costViol = CostViol::zero();
 
     /** @brief Get vertex id at given position */
     int id(size_t index) const { return VertexTraits<V>::id(vertices[index]); }
 
     /** @brief Get delivered demand at given position */
     int demand(size_t index, const EchelonData data) const { return VertexTraits<V>::demand(vertices[index], data); }
+
+    /** @brief Get the id of the vertex after `index` */
+    int getPrevId(size_t index) const { return index == 0 ? source : id(index - 1); }
+
+    /** @brief Get the id of the vertex before `index` */
+    int getNextId(size_t index) const { return index == vertices.size() - 1 ? source : id(index + 1); }
+
+    bool isFeasible() const { return costViol.isFeasible(); }
+
+    /** @brief Counts how many routes in `routes` depart from `source` */
+    static int nbFromSource(const std::vector<Route<V> >& routes, int source) {
+        return std::ranges::count_if(routes, [source](const Route<V>& r) { return r.source == source; });
+    }
+
+    void syncStats(const EchelonData& data) {
+        double cost = 0.0;
+        this->load = 0;
+        int prev = this->source;
+
+        for (const auto& vertex : this->vertices) {
+            cost += data.distances[prev][VertexTraits<V>::id(vertex)];
+            this->load += VertexTraits<V>::demand(vertex, data);
+            prev = VertexTraits<V>::id(vertex);
+        }
+        cost += data.distances[prev][this->source];
+
+        this->costViol.cost = cost;
+        this->costViol.violation = std::max(0, this->load - data.vehicleCapacity);
+    }
 
     // Vector-like interface
     size_t size() const { return this->vertices.size(); }

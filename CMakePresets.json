@@ -69,7 +69,8 @@
             "configurePreset": "debug",
             "targets": [
                 "DataTest",
-                "CostViolTest"
+                "CostViolTest",
+                "RouteTest"
             ]
         }
     ],

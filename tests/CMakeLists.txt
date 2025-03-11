@@ -25,3 +25,10 @@ gtest_discover_tests(CostViolTest)
 add_executable(RouteTest data/RouteTest.cpp)
 target_link_libraries(RouteTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RouteTest)
+
+# Create a custom target that depends on all test targets
+add_custom_target(build_all_tests)
+get_property(test_targets DIRECTORY . PROPERTY TESTS)
+foreach(test ${test_targets})
+    add_dependencies(build_all_tests ${test})
+endforeach()

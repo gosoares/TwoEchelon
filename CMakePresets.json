@@ -68,9 +68,7 @@
             "displayName": "Test Build",
             "configurePreset": "debug",
             "targets": [
-                "DataTest",
-                "CostViolTest",
-                "RouteTest"
+                "build_all_tests"
             ]
         }
     ],

@@ -22,17 +22,21 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(argparse)
 
-# Data files
 set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
     src/data/Route.h src/data/FeVertex.h
     src/data/Solution.h
 )
 
+set(UTILS
+    src/util/RNG.h src/util/RNG.cpp                        
+)
+
 # Main executable
 add_executable(2ECVRP
     src/main.cpp
     ${DATA}
+    ${UTILS}
 )
 
 target_link_libraries(2ECVRP ilocplex concert cplex m pthread argparse)

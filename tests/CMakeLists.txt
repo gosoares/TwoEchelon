@@ -26,6 +26,12 @@ add_executable(RouteTest data/RouteTest.cpp)
 target_link_libraries(RouteTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RouteTest)
 
+# RNG test
+add_executable(RNGTest util/RNGTest.cpp ../src/util/RNG.cpp)
+target_include_directories(RNGTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(RNGTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(RNGTest)
+
 # Create a custom target that depends on all test targets
 add_custom_target(AllTests)
 get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory

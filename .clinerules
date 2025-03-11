@@ -1,24 +1,40 @@
 This is a heuristic implementation for solving the Two-Echelon Capacitated Vehicle Routing Problem (2ECVRP) using the C++23 programming language.
 
-We have three type of vertices in this problem:
+# Vertex Indexing and Data Structures
+
+We have three types of vertices in this problem:
  - depot: vertex 0
  - satellites: vertices 1 to nb_satellites
  - customers: vertices nb_satellites+1 to nb_satellites+nb_customers
-   
-These vertices indices should be kept consistent in all the code base.
 
+To maintain consistent indexing across both echelons:
+1. First Echelon Data:
+   - Distance matrix: (nb_satellites + 1) x (nb_satellites + 1) matrix
+     * Rows/columns: [depot(0), satellite1, satellite2, ..., satelliteN]
+   - Demands array: size (nb_satellites + 1)
+     * depot(0): always 0
+     * satellites: always 0 (they act as intermediate points)
+
+2. Second Echelon Data:
+   - Distance matrix: (nb_satellites + nb_customers + 1) x (nb_satellites + nb_customers + 1)
+     * Rows/columns: [depot(0), satellite1, ..., satelliteN, customer1, ..., customerM]
+     * depot distances can be set to 0 as they are not used
+   - Demands array: size (nb_satellites + nb_customers + 1)
+     * depot(0): always 0
+     * satellites: always 0
+     * customers: actual demand values
+
+The vertex 0 (depot) must be present in both echelons' data structures to maintain consistent indexing, even though it's only used in the first echelon. This ensures that satellite and customer indices remain the same throughout the codebase.
 
 # Rules:
 - We are using CMakePresets to build the project, when creating, moving, or deleting files, it should reflect the changes in the `CMakeLists.txt`
--Build files are saved to `out/build/{presetName}` per CMakePreset settings
+- Build files are saved to `out/build/{presetName}` per CMakePreset settings
 - Prefer using modern C++ syntax
 - When referring to class members in class method and constructors, always prefix it with `this->`.
 - Implementations of class methods should always be put in the cpp file.
 - Output files should be saved at the `out` directory.
-- Interface classes should be prefixed with I
 - Performance is important, if something does not look efficient, show me
 - When modifying files, try to batch changes together in a single operation, rather than making many small changes
-
 
 # When writing tests:
 - The test folder structure should be the same as the main sources
@@ -26,4 +42,5 @@ These vertices indices should be kept consistent in all the code base.
 - Test files and targets must be suffixed by `Test`
 - Follow the same structure as already existing test files
 - Tests can be executed with: `cmake --workflow --preset test`
-- After any modifications the related tests should be executed and checked if they are passing.
+- After any modifications the related tests should be executed and the results need to be checked if they are passing.
+- When testing with sample data, ensure vertex indices and demands follow the rules above

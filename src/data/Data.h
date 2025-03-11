@@ -6,55 +6,7 @@
 #include <string>
 #include <vector>
 
-/**
- * @brief Data for a single echelon in the 2E-CVRP problem
- *
- * Each echelon has its own set of vehicles, sources (depot/satellites), and destinations (satellites/customers).
- * All indices are 0-based within each echelon to simplify data handling:
- *
- * First Echelon (depot -> satellites):
- * - Source (depot) index: 0
- * - Destination (satellite) indices: 1 to nbSatellites
- *
- * Second Echelon (satellites -> customers):
- * - Source (satellite) indices: 1 to nbSatellites
- * - Destination (customer) indices: nbSatellites+1 to nbCustomers
- */
-class EchelonData {
-   public:
-    const int nbSources;       // depot for L1, satellites for L2
-    const int nbDestinations;  // satellites for L1, customers for L2
-    const int nbVehicles;
-    const int maxVehiclesPerSource;
-    const int vehicleCapacity;
-
-    const std::vector<std::vector<double>> distances;
-    const std::vector<int> demands;
-
-    const std::ranges::iota_view<int, int> sources;
-    const std::ranges::iota_view<int, int> destinations;
-
-    EchelonData(
-        int nbSources,
-        int nbDestinations,
-        int nbVehicles,
-        int maxVehiclesPerSource,
-        int vehicleCapacity,
-        std::vector<std::vector<double>> distances,
-        std::vector<int> demands,
-        std::ranges::iota_view<int, int> sources,
-        std::ranges::iota_view<int, int> destinations
-    )
-        : nbSources(nbSources)
-        , nbDestinations(nbDestinations)
-        , nbVehicles(nbVehicles)
-        , maxVehiclesPerSource(maxVehiclesPerSource)
-        , vehicleCapacity(vehicleCapacity)
-        , distances(distances)
-        , demands(demands)
-        , sources(sources)
-        , destinations(destinations) {};
-};
+#include "data/EchelonData.h"
 
 /**
  * @brief Complete data for a 2E-CVRP instance split by echelon

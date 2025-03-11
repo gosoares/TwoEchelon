@@ -68,7 +68,8 @@
             "displayName": "Test Build",
             "configurePreset": "debug",
             "targets": [
-                "DataTest"
+                "DataTest",
+                "CostViolTest"
             ]
         }
     ],

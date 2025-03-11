@@ -15,3 +15,8 @@ include(GoogleTest)
 add_executable(DataTest data/DataTest.cpp ../src/data/Data.cpp)
 target_link_libraries(DataTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(DataTest)
+
+# CostViol test
+add_executable(CostViolTest data/CostViolTest.cpp)
+target_link_libraries(CostViolTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(CostViolTest)

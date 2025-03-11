@@ -6,14 +6,9 @@
 #include <type_traits>
 #include <vector>
 
-/**
- * @brief Vertex type for first echelon routes that support split delivery
- */
-struct FeVertex {
-    int id;
-    int demand;
-    operator int() const = delete;  // Prevent implicit conversion to int
-};
+#include "data/CostViol.h"
+#include "data/EchelonData.h"
+#include "data/FeVertex.h"
 
 /**
  * @brief Concept that defines valid vertex types for routes
@@ -30,16 +25,25 @@ template <typename T>
     requires IsVertex<T>
 struct VertexTraits;
 
+/**
+ * @brief The int vertex type represents the vertex id directly
+ * It is used for second echelon routes
+ * The demand is obtained from the EchelonData object
+ */
 template <>
 struct VertexTraits<int> {
     static int id(int v) { return v; }
-    static int demand(int) { return 0; }
+    static int demand(int v, const EchelonData& data) { return data.demands[v]; }
 };
 
+/**
+ * @brief The FeVertex type has its own id and demand properties
+ * It is used for first echelon routes with split delivery
+ */
 template <>
 struct VertexTraits<FeVertex> {
     static int id(const FeVertex& v) { return v.id; }
-    static int demand(const FeVertex& v) { return v.demand; }
+    static int demand(const FeVertex& v, const EchelonData&) { return v.demand; }
 };
 
 /**
@@ -55,11 +59,15 @@ struct Route {
     int source;               ///< Starting vertex of the route (depot or satellite)
     std::vector<V> vertices;  ///< Sequence of vertices in the route
 
+    // Computed values
+    int load = 0;
+    CostViol costViol = CostViol();
+
     /** @brief Get vertex id at given position */
     int id(size_t index) const { return VertexTraits<V>::id(vertices[index]); }
 
-    /** @brief Get demand at given position (0 for second echelon routes) */
-    int demand(size_t index) const { return VertexTraits<V>::demand(vertices[index]); }
+    /** @brief Get delivered demand at given position */
+    int demand(size_t index, const EchelonData data) const { return VertexTraits<V>::demand(vertices[index], data); }
 
     // Vector-like interface
     size_t size() const { return this->vertices.size(); }

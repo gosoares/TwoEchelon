@@ -26,6 +26,7 @@ FetchContent_MakeAvailable(argparse)
 set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
     src/data/Route.h src/data/FeVertex.h
+    src/data/Solution.h
 )
 
 # Main executable

@@ -24,11 +24,30 @@
 		},
 		{
 			"type": "cmake",
-			"label": "CMake: workflow",
-			"command": "workflow",
+			"label": "CMake: build tests",
+			"command": "build",
+			"targets": [
+				"AllTests"
+			],
+			"preset": "test",
+			"group": "test",
+			"problemMatcher": [],
+			"dependsOn": [
+				"CMake: configure"
+			]
+		},
+		{
+			"type": "cmake",
+			"label": "CMake: test",
+			"command": "test",
 			"preset": "test",
 			"problemMatcher": [],
-			"detail": "CMake template workflow task",
+			"dependsOn": [
+				"CMake: build tests"
+			],
+			"targets": [
+				"AllTests"
+			],
 			"group": {
 				"kind": "test",
 				"isDefault": true

@@ -17,6 +17,7 @@ int main(int argc, const char* argv[]) {
 
     auto instancePath = program.get<std::string>("instance");
     Data data = Data::fromFile(instancePath);
+    data.print();
 
     return 0;
 }

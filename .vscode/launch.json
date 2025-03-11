@@ -1,14 +1,11 @@
 {
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Launch and Debug",
+            "name": "Debug Main Program",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/out/build/${command:cmake.activeConfigurePresetName}/2ECVRP",
+            "program": "${command:cmake.launchTargetPath}",
             "args": [
                 "instances/Set2a/E-n22-k4-s6-17.dat"
             ],
@@ -30,11 +27,43 @@
                         "text": "-enable-pretty-printing",
                         "ignoreFailures": true
                     }
-                ],
+                ]
             },
             "osx": {
                 "MIMode": "lldb"
+            }
+        },
+        {
+            "name": "Debug Tests",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${cmake.testProgram}",
+            "args": [
+                "${cmake.testArgs}"
+            ],
+            "stopAtEntry": false,
+            "cwd": "${cmake.testWorkingDirectory}",
+            "environment": [],
+            "externalConsole": false,
+            "preLaunchTask": "CMake: build tests",
+            "linux": {
+                "MIMode": "gdb",
+                "setupCommands": [
+                    {
+                        "description": "Enable pretty-printing for gdb",
+                        "text": "python import sys; sys.path.append('/usr/share/gcc/python');sys.path.insert(0, '/usr/bin/python');from libstdcxx.v6.printers import register_libstdcxx_printers;register_libstdcxx_printers(None)",
+                        "ignoreFailures": false
+                    },
+                    {
+                        "description": "Enable pretty-printing for gdb",
+                        "text": "-enable-pretty-printing",
+                        "ignoreFailures": true
+                    }
+                ]
             },
+            "osx": {
+                "MIMode": "lldb"
+            }
         },
     ]
 }

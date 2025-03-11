@@ -58,6 +58,12 @@ struct CostViol {
         result -= other;
         return result;
     }
+
+    bool operator==(const CostViol& other) const {
+        return this->violation == other.violation && std::abs(this->cost - other.cost) <= EPSILON;
+    }
+
+    bool operator!=(const CostViol& other) const { return !(*this == other); }
 };
 
 #endif  // COST_VIOL_H

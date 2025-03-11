@@ -57,3 +57,35 @@ TEST(CostViolTest, Subtraction) {
     EXPECT_DOUBLE_EQ(cv1.cost, 5.0);
     EXPECT_EQ(cv1.violation, 1);
 }
+
+TEST(CostViolTest, EqualityWithIdenticalValues) {
+    CostViol cv1{10.0, 1};
+    CostViol cv2{10.0, 1};
+
+    EXPECT_TRUE(cv1 == cv2);
+    EXPECT_FALSE(cv1 != cv2);
+}
+
+TEST(CostViolTest, EqualityWithCostsWithinEpsilon) {
+    CostViol cv1{10.0, 1};
+    CostViol cv2{10.0 + CostViol::EPSILON / 2, 1};
+
+    EXPECT_TRUE(cv1 == cv2);
+    EXPECT_FALSE(cv1 != cv2);
+}
+
+TEST(CostViolTest, InequalityWithDifferentViolations) {
+    CostViol cv1{10.0, 1};
+    CostViol cv2{10.0, 2};
+
+    EXPECT_FALSE(cv1 == cv2);
+    EXPECT_TRUE(cv1 != cv2);
+}
+
+TEST(CostViolTest, InequalityWithCostsOutsideEpsilon) {
+    CostViol cv1{10.0, 1};
+    CostViol cv2{10.0 + CostViol::EPSILON * 2, 1};
+
+    EXPECT_FALSE(cv1 == cv2);
+    EXPECT_TRUE(cv1 != cv2);
+}

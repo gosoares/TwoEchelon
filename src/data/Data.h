@@ -35,6 +35,9 @@ class Data {
     const EchelonData feData;  // first echelon data
     const EchelonData seData;  // second echelon data
 
+    const std::ranges::iota_view<int, int>& satellites = feData.destinations;
+    const std::ranges::iota_view<int, int>& customers = seData.destinations;
+
     const int nbSatellites = feData.nbDestinations;
     const int nbCustomers = seData.nbDestinations;
 

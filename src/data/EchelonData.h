@@ -56,6 +56,12 @@ class EchelonData {
         , sources(sources)
         , destinations(destinations) {};
 
+    /** @brief get distance between two vertices, supports any combination of vertices types */
+    double distance(int from, int to) const { return this->distances[from][to]; }
+    double distance(FeVertex from, FeVertex to) const { return this->distances[from.id][to.id]; }
+    double distance(int from, FeVertex to) const { return this->distances[from][to.id]; }
+    double distance(FeVertex from, int to) const { return this->distances[from.id][to]; }
+
     int getDeliveredDemand(int vertex) const { return this->demands[vertex]; }
     int getDeliveredDemand(FeVertex vertex) const { return vertex.demand; }
 };

@@ -30,6 +30,7 @@ set(DATA
 
 set(ALGORITHMS
     src/algos/RestrictedCandidateList.h
+    src/algos/CheapestInsertionRepair.h src/algos/CheapestInsertionRepair.cpp
 )
 
 set(UTILS

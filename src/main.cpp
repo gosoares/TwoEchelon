@@ -1,5 +1,6 @@
 #include <iostream>
 
+#include "algos/CheapestInsertionRepair.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 
@@ -18,6 +19,11 @@ int main(int argc, const char* argv[]) {
     auto instancePath = program.get<std::string>("instance");
     Data data = Data::fromFile(instancePath);
     data.print();
+
+    RNG rng;
+    CheapestInsertionRepair repair(rng);
+    Solution solution = repair.construct(data);
+    std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation << std::endl;
 
     return 0;
 }

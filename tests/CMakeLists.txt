@@ -27,8 +27,10 @@ target_link_libraries(RouteTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RouteTest)
 
 # Create a custom target that depends on all test targets
-add_custom_target(build_all_tests)
-get_property(test_targets DIRECTORY . PROPERTY TESTS)
-foreach(test ${test_targets})
-    add_dependencies(build_all_tests ${test})
+add_custom_target(AllTests)
+get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory
+foreach(target ${AllTargets}) # Add dependencies for any target that ends with "Test"
+    if(target MATCHES ".*Test$")
+        add_dependencies(AllTests ${target})
+    endif()
 endforeach()

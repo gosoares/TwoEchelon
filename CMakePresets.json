@@ -68,7 +68,7 @@
             "displayName": "Test Build",
             "configurePreset": "debug",
             "targets": [
-                "build_all_tests"
+                "AllTests"
             ]
         }
     ],

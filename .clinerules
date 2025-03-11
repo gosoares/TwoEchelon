@@ -22,7 +22,8 @@ These vertices indices should be kept consistent in all the code base.
 
 # When writing tests:
 - The test folder structure should be the same as the main sources
-- New test files should be added to the `test/CMakeLists.txt` and to the test build targets in `CMakePresets.json`
+- New test files should be added to the `tests/CMakeLists.txt` and to the test build targets in `CMakePresets.json`
+- Test files and targets must be suffixed by `Test`
 - Follow the same structure as already existing test files
 - Tests can be executed with: `cmake --workflow --preset test`
 - After any modifications the related tests should be executed to ensure they are passing.

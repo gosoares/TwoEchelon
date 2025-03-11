@@ -9,13 +9,20 @@ These vertices indices should be kept consistent in all the code base.
 
 
 # Rules:
+- We are using CMakePresets to build the project, when creating, moving, or deleting files, it should reflect the changes in the `CMakeLists.txt`
+-Build files are saved to `out/build/{presetName}` per CMakePreset settings
+- Prefer using modern C++ syntax
 - When referring to class members in class method and constructors, always prefix it with `this->`.
 - Implementations of class methods should always be put in the cpp file.
 - Output files should be saved at the `out` directory.
-- Build should be done with CMakePresets, build files are saved to `out/build/{presetName}`
-- Tests can be executed with: `cmake --workflow --preset test`
-- New tests binaries should be added to the test build targets in CMakePresets
 - Interface classes should be prefixed with I
-- Prefer using modern c++ syntax
 - Performance is important, if something does not look efficient, show me
 - When modifying files, try to batch changes together in a single operation, rather than making many small changes
+
+
+# When writing tests:
+- The test folder structure should be the same as the main sources
+- New test files should be added to the `test/CMakeLists.txt` and to the test build targets in `CMakePresets.json`
+- Follow the same structure as already existing test files
+- Tests can be executed with: `cmake --workflow --preset test`
+- After any modifications the related tests should be executed to ensure they are passing.

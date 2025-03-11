@@ -32,6 +32,12 @@ target_include_directories(RNGTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(RNGTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RNGTest)
 
+# RestrictedCandidateList test
+add_executable(RestrictedCandidateListTest algos/RestrictedCandidateListTest.cpp ../src/util/RNG.cpp)
+target_include_directories(RestrictedCandidateListTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(RestrictedCandidateListTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(RestrictedCandidateListTest)
+
 # Create a custom target that depends on all test targets
 add_custom_target(AllTests)
 get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory

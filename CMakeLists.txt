@@ -28,6 +28,10 @@ set(DATA
     src/data/Solution.h
 )
 
+set(ALGORITHMS
+    src/algos/RestrictedCandidateList.h
+)
+
 set(UTILS
     src/util/RNG.h src/util/RNG.cpp                        
 )
@@ -36,6 +40,7 @@ set(UTILS
 add_executable(2ECVRP
     src/main.cpp
     ${DATA}
+    ${ALGORITHMS}
     ${UTILS}
 )
 

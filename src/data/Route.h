@@ -61,6 +61,10 @@ struct Route {
     int source;               ///< Starting vertex of the route (depot or satellite)
     std::vector<V> vertices;  ///< Sequence of vertices in the route
 
+    Route(int source, std::vector<V> vertices = {})
+        : source(source)
+        , vertices(std::move(vertices)) {}
+
     // Computed values
     int load = 0;
     CostViol costViol = CostViol::zero();
@@ -104,6 +108,9 @@ struct Route {
     size_t size() const { return this->vertices.size(); }
     void push_back(V vertex) { this->vertices.push_back(vertex); }
     void pop_back() { this->vertices.pop_back(); }
+    bool empty() const { return this->vertices.empty(); }
+    V& back() { return this->vertices.back(); }
+    const V& back() const { return this->vertices.back(); }
     typename std::vector<V>::iterator insert(typename std::vector<V>::iterator pos, V vertex) {
         return this->vertices.insert(pos, vertex);
     }

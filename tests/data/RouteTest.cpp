@@ -34,10 +34,7 @@ class RouteTest : public ::testing::Test {
 };
 
 TEST_F(RouteTest, TestSecondEchelonRouteConstruction) {
-    SeRoute route;
-    route.source = 1;    // Satellite 1
-    route.push_back(3);  // Customer 1
-    route.push_back(4);  // Customer 2
+    SeRoute route(1, {3, 4});
 
     EXPECT_EQ(route.size(), 2);
     EXPECT_EQ(route.source, 1);
@@ -46,10 +43,7 @@ TEST_F(RouteTest, TestSecondEchelonRouteConstruction) {
 }
 
 TEST_F(RouteTest, TestFirstEchelonRouteConstruction) {
-    FeRoute route;
-    route.source = 0;                 // Depot
-    route.push_back(FeVertex{1, 2});  // Satellite 1 with split demand
-    route.push_back(FeVertex{2, 3});  // Satellite 2 with split demand
+    FeRoute route(0, {FeVertex{1, 2}, FeVertex{2, 3}});
 
     EXPECT_EQ(route.size(), 2);
     EXPECT_EQ(route.source, 0);
@@ -60,10 +54,7 @@ TEST_F(RouteTest, TestFirstEchelonRouteConstruction) {
 }
 
 TEST_F(RouteTest, TestSecondEchelonRouteSyncStats) {
-    SeRoute route;
-    route.source = 1;    // Satellite 1
-    route.push_back(3);  // Customer 1 (demand 3)
-    route.push_back(4);  // Customer 2 (demand 4)
+    SeRoute route(1, {3, 4});
     route.syncStats(se_data);
 
     // Cost = distances[1][3] + distances[3][4] + distances[4][1] = 2 + 5 + 3 = 10
@@ -76,11 +67,7 @@ TEST_F(RouteTest, TestSecondEchelonRouteSyncStats) {
 }
 
 TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
-    FeRoute route;
-    route.source = 0;                 // Depot
-    route.push_back(FeVertex{1, 8});  // Satellite 1 with split demand
-    route.push_back(FeVertex{2, 4});  // Satellite 2 with split demand
-
+    FeRoute route(0, {FeVertex{1, 8}, FeVertex{2, 4}});
     route.syncStats(fe_data);
 
     // Cost = distance[0][1] + distance[1][2] + distance[2][0] = 2 + 4 + 3 = 9
@@ -93,8 +80,7 @@ TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
 }
 
 TEST_F(RouteTest, TestVectorLikeInterface) {
-    SeRoute route;
-    route.source = 1;
+    SeRoute route(1);
 
     // Test push_back and size
     route.push_back(3);
@@ -121,10 +107,7 @@ TEST_F(RouteTest, TestVectorLikeInterface) {
 }
 
 TEST_F(RouteTest, TestVertexRelatedMethods) {
-    SeRoute route;
-    route.source = 1;    // Satellite 1
-    route.push_back(3);  // Customer 1
-    route.push_back(4);  // Customer 2
+    SeRoute route(1, {3, 4});
 
     // Test id method
     EXPECT_EQ(route.id(0), 3);
@@ -142,16 +125,13 @@ TEST_F(RouteTest, TestVertexRelatedMethods) {
 TEST_F(RouteTest, TestNbFromSource) {
     std::vector<SeRoute> routes;
 
-    SeRoute route1;
-    route1.source = 1;
+    SeRoute route1(1);
     routes.push_back(route1);
 
-    SeRoute route2;
-    route2.source = 1;
+    SeRoute route2(1);
     routes.push_back(route2);
 
-    SeRoute route3;
-    route3.source = 2;
+    SeRoute route3(2);
     routes.push_back(route3);
 
     EXPECT_EQ(SeRoute::nbFromSource(routes, 1), 2);

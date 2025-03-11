@@ -1,3 +1,7 @@
+#ifndef COST_VIOL_H
+#define COST_VIOL_H
+#pragma once
+
 #include <limits>
 
 /**
@@ -55,3 +59,5 @@ struct CostViol {
         return result;
     }
 };
+
+#endif  // COST_VIOL_H

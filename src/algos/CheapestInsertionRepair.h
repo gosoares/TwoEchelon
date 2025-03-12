@@ -42,7 +42,7 @@ struct CheapestInsertionRepair {
      * @param demands Demand for each vertex
      */
     template <typename V>
-    void repair(std::vector<Route<V>>& routes, const EchelonData& data, const std::vector<int>& demands);
+    void repair(EchelonSolution<V>& sol, const EchelonData& data, const std::vector<int>& demands);
 
     /**
      * @brief Inserts a vertex in the cheapest feasible position among all routes.
@@ -50,7 +50,7 @@ struct CheapestInsertionRepair {
      * @tparam V Type of vertex (int for second echelon, FeVertex for first echelon)
      */
     template <typename V>
-    void cheapestInsertion(std::vector<Route<V>>& routes, const EchelonData& data, V vertex) const;
+    void cheapestInsertion(EchelonSolution<V>& sol, const EchelonData& data, V vertex) const;
 
    private:
     RNG& rng;
@@ -81,25 +81,24 @@ struct CheapestInsertionRepair {
 
 template <typename V>
 void CheapestInsertionRepair::repair(
-    std::vector<Route<V>>& routes, const EchelonData& data, const std::vector<int>& demands
+    EchelonSolution<V>& sol, const EchelonData& data, const std::vector<int>& demands
 ) {
-    std::vector<V> unvisited = getUnvisitedVertices(routes, data, demands);
+    std::vector<V> unvisited = getUnvisitedVertices(sol.routes, data, demands);
     rng.shuffle(unvisited.begin(), unvisited.end());
 
     for (const auto vertex : unvisited) {
-        cheapestInsertion(routes, data, vertex);
+        cheapestInsertion(sol, data, vertex);
     }
 }
 
 template <typename V>
-void CheapestInsertionRepair::cheapestInsertion(std::vector<Route<V>>& routes, const EchelonData& data, V vertex)
-    const {
+void CheapestInsertionRepair::cheapestInsertion(EchelonSolution<V>& sol, const EchelonData& data, V vertex) const {
     auto cheapestCostViol = CostViol::infinite();
     Route<V>* insertionRoute = nullptr;  // route to insert the vertex, if nullptr, new route
     int insertionPos = -1;
     int insertionSource = -1;  // if new route, source to use
 
-    for (auto& route : routes) {
+    for (auto& route : sol) {
         // compute the violation added to the route if the vertex is inserted
         int addedViol = std::max<int>(
             0, std::min<int>(route.load, data.vehicleCapacity) + data.getDeliveredDemand(vertex) - data.vehicleCapacity
@@ -116,10 +115,10 @@ void CheapestInsertionRepair::cheapestInsertion(std::vector<Route<V>>& routes, c
     }
 
     // if theres available vehicles, check the cost of inserting the vertex in a new route
-    if (routes.size() < data.nbVehicles) {
+    if (sol.size() < data.nbVehicles) {
         for (auto source : data.sources) {
             // check if the source has available vehicles
-            if (Route<V>::nbFromSource(routes, source) >= data.maxVehiclesPerSource) continue;
+            if (sol.nbFromSource(source) >= data.maxVehiclesPerSource) continue;
 
             double cost = data.distance(source, vertex) + data.distance(vertex, source);
             int viol = std::max<int>(0, data.getDeliveredDemand(vertex) - data.vehicleCapacity);
@@ -139,9 +138,9 @@ void CheapestInsertionRepair::cheapestInsertion(std::vector<Route<V>>& routes, c
         insertionRoute->costViol += cheapestCostViol;
         insertionRoute->load += data.getDeliveredDemand(vertex);
     } else {
-        routes.emplace_back(insertionSource, std::vector<V>{vertex});
-        routes.back().costViol = cheapestCostViol;
-        routes.back().load = data.getDeliveredDemand(vertex);
+        sol.emplace_back(insertionSource, std::vector<V>{vertex});
+        sol.back().costViol = cheapestCostViol;
+        sol.back().load = data.getDeliveredDemand(vertex);
     }
 }
 

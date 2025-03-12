@@ -9,7 +9,7 @@ Solution CheapestInsertionRepair::construct(const Data& data) {
 
 void CheapestInsertionRepair::repair(Solution& solution, const Data& data) {
     // repair second echelon routes
-    repair(solution.seRoutes, data.seData, data.seData.demands);
+    repair(solution.se, data.seData, data.seData.demands);
     solution.syncSatelliteDemands();
 
     // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
@@ -17,13 +17,13 @@ void CheapestInsertionRepair::repair(Solution& solution, const Data& data) {
     const auto& feData = data.feData;
     for (auto satellite : data.satellites) {
         while (demands[satellite] > feData.vehicleCapacity) {
-            solution.feRoutes.emplace_back(0, std::vector<FeVertex>{FeVertex(satellite, feData.vehicleCapacity)});
+            solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(satellite, feData.vehicleCapacity)});
             demands[satellite] -= feData.vehicleCapacity;
         }
     }
 
     // repair first echelon routes
-    repair(solution.feRoutes, data.feData, demands);
+    repair(solution.fe, data.feData, demands);
 }
 
 std::vector<FeVertex> CheapestInsertionRepair::getUnvisitedVertices(

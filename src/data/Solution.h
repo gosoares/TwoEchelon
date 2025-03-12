@@ -8,6 +8,64 @@
 #include "data/Route.h"
 
 /**
+ * @brief Generic solution representation for a single echelon in the 2ECVRP
+ *
+ * Contains routes starting from source vertices (depot or satellites) to target vertices.
+ * Used to represent both first echelon (depot to satellites) and second echelon
+ * (satellites to customers) solutions.
+ *
+ * @tparam V The vertex type stored in routes (FeVertex for first echelon, int for second)
+ */
+template <typename V>
+struct EchelonSolution {
+    std::vector<Route<V>> routes;  ///< Collection of routes in this echelon
+
+    std::vector<std::pair<int, int>>
+        routePairs;  ///< Pairs of route indices (i,j) where i < j, used for route-based local search moves
+
+    EchelonSolution() = default;
+
+    /** @brief Create and return a new Route */
+    Route<V>& newRoute(int source) {
+        this->routes.emplace_back(source);
+        return this->routes.back();
+    }
+
+    /** @brief Synchronize `this->routePairs` with the current routes */
+    void syncRoutePairs() {
+        this->routePairs.clear();
+        for (int i = 0; i < this->routes.size(); ++i) {
+            for (int j = i + 1; j < this->routes.size(); ++j) {
+                this->routePairs.emplace_back(i, j);
+            }
+        }
+    }
+
+    /** @brief Get the number of routes from a given source */
+    int nbFromSource(int source) const {
+        return std::ranges::count_if(this->routes, [source](const Route<V>& r) { return r.source == source; });
+    }
+
+    // Vector-like interface
+    size_t size() const { return routes.size(); }
+    void push_back(const V& vertex) { routes.push_back(vertex); }
+    void push_back(V&& vertex) { routes.push_back(vertex); }
+    void emplace_back(int source, std::vector<V>&& vertices = {}) { routes.emplace_back(source, vertices); }
+    void pop_back() { routes.pop_back(); }
+    bool empty() const { return routes.empty(); }
+    auto& back() { return routes.back(); }
+    const auto& back() const { return routes.back(); }
+    auto insert(typename std::vector<V>::iterator pos, const V& vertex) { return routes.insert(pos, vertex); }
+    auto insert(typename std::vector<V>::iterator pos, V&& vertex) { return routes.insert(pos, vertex); }
+    auto& operator[](size_t index) { return routes[index]; }
+    const auto& operator[](size_t index) const { return routes[index]; }
+    const auto begin() const { return routes.begin(); }
+    const auto end() const { return routes.end(); }
+    auto begin() { return routes.begin(); }
+    auto end() { return routes.end(); }
+};
+
+/**
  * @brief Solution representation for the Two-Echelon Vehicle Routing Problem
  *
  * Contains vectors of routes for both echelons:
@@ -15,51 +73,37 @@
  * - Second echelon routes (seRoutes): satellites to customers using SeRoute
  */
 struct Solution {
-    std::vector<FeRoute> feRoutes;  ///< First echelon routes (depot to satellites)
-    std::vector<SeRoute> seRoutes;  ///< Second echelon routes (satellites to customers)
+    EchelonSolution<FeVertex> fe;  ///< First echelon routes (depot to satellites)
+    EchelonSolution<int> se;       ///< Second echelon routes (satellites to customers)
 
     // Computed values
     std::vector<int> satelliteDemands;  ///< Total demand of each satellite (sum of customer demands assigned to it)
     CostViol costViol;                  ///< Cost and violation of the solution
 
     Solution(int nbSatellites)
-        : feRoutes()
-        , seRoutes()
+        : fe()
+        , se()
         , satelliteDemands(nbSatellites + 1, 0)
         , costViol(CostViol::zero()) {}
 
     /** @brief Check if the solution is feasible */
     bool isFeasible() const { return costViol.isFeasible(); }
 
-    /** @brief Create and return a new First Echelon Route */
-    FeRoute& newFeRoute() {
-        this->feRoutes.emplace_back(0);
-        return this->feRoutes.back();
-    }
-
-    /** @brief Create and return a new Second Echelon Route */
-    SeRoute& newSeRoute(int source) {
-        this->seRoutes.emplace_back(source);
-        return this->seRoutes.back();
-    }
-
     /** @brief Counts how many routes in `routes` depart from `source` */
-    int satelliteRouteCount(int satellite) const {
-        return std::ranges::count_if(this->seRoutes, [satellite](const auto& route) {
-            return route.source == satellite;
-        });
-    }
+    int satelliteRouteCount(int satellite) const { return this->se.nbFromSource(satellite); }
 
     /** @brief Synchronized computed data with the routes data, it considers that routes are already synchronized */
     void syncStats() {
         this->syncSatelliteDemands();
         this->syncCostViol();
+        this->fe.syncRoutePairs();
+        this->se.syncRoutePairs();
     }
 
     /** @brief Synchronize `this->satelliteDemands` with the current routes  */
     void syncSatelliteDemands() {
         std::ranges::fill(this->satelliteDemands, 0);
-        for (const auto& route : this->seRoutes) {
+        for (const auto& route : this->se.routes) {
             this->satelliteDemands[route.source] += route.load;
         }
     }
@@ -67,10 +111,10 @@ struct Solution {
     /** @brief Synchronize `this->costViol` with the current routes */
     void syncCostViol() {
         this->costViol = CostViol::zero();
-        for (const auto& route : this->feRoutes) {
+        for (const auto& route : this->fe.routes) {
             this->costViol += route.costViol;
         }
-        for (const auto& route : this->seRoutes) {
+        for (const auto& route : this->se.routes) {
             this->costViol += route.costViol;
         }
     }

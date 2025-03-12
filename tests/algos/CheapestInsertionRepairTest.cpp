@@ -63,7 +63,7 @@ TEST_F(CheapestInsertionRepairTest, ConstructEmptySolution) {
 
     // All customers should be visited
     std::vector<bool> visited(6, false);
-    for (const auto& route : solution.seRoutes) {
+    for (const auto& route : solution.se) {
         for (const auto& vertex : route.vertices) {
             visited[vertex] = true;
         }
@@ -79,12 +79,12 @@ TEST_F(CheapestInsertionRepairTest, RepairSecondEchelon) {
     Solution solution(this->data.nbSatellites);
 
     // Create one route with customer 3 missing
-    solution.seRoutes.emplace_back(1, std::vector<int>{4, 5});  // Route from satellite 1
+    solution.se.emplace_back(1, std::vector<int>{4, 5});  // Route from satellite 1
     repair.repair(solution, this->data);
 
     // All customers should be visited
     std::vector<bool> visited(6, false);
-    for (const auto& route : solution.seRoutes) {
+    for (const auto& route : solution.se) {
         for (const auto& vertex : route.vertices) {
             visited[vertex] = true;
         }
@@ -100,12 +100,12 @@ TEST_F(CheapestInsertionRepairTest, RespectVehicleCapacity) {
     Solution solution = repair.construct(this->data);
 
     // Check that no route exceeds vehicle capacity
-    for (const auto& route : solution.seRoutes) {
+    for (const auto& route : solution.se) {
         EXPECT_LE(route.load, this->seData.vehicleCapacity)
             << "Route load " << route.load << " exceeds vehicle capacity " << this->seData.vehicleCapacity;
     }
 
-    for (const auto& route : solution.feRoutes) {
+    for (const auto& route : solution.fe) {
         EXPECT_LE(route.load, this->feData.vehicleCapacity)
             << "Route load " << route.load << " exceeds vehicle capacity " << this->feData.vehicleCapacity;
     }
@@ -116,20 +116,20 @@ TEST_F(CheapestInsertionRepairTest, RespectVehicleLimits) {
     Solution solution = repair.construct(this->data);
 
     // Check the number of routes per echelon
-    EXPECT_LE(solution.seRoutes.size(), this->seData.nbVehicles) << "Number of second echelon routes exceeds limit";
-    EXPECT_LE(solution.feRoutes.size(), this->feData.nbVehicles) << "Number of first echelon routes exceeds limit";
+    EXPECT_LE(solution.se.size(), this->seData.nbVehicles) << "Number of second echelon routes exceeds limit";
+    EXPECT_LE(solution.fe.size(), this->feData.nbVehicles) << "Number of first echelon routes exceeds limit";
 
     // Check vehicles per satellite limit
     for (int satellite : this->data.satellites) {
         int seCount = 0;
-        for (const auto& route : solution.seRoutes) {
+        for (const auto& route : solution.se) {
             if (route.source == satellite) seCount++;
         }
         EXPECT_LE(seCount, this->seData.maxVehiclesPerSource)
             << "Number of second echelon routes from satellite " << satellite << " exceeds limit";
 
         int feCount = 0;
-        for (const auto& route : solution.feRoutes) {
+        for (const auto& route : solution.fe) {
             if (route.source == 0 && route.vertices[0].id == satellite) feCount++;
         }
         EXPECT_LE(feCount, this->feData.maxVehiclesPerSource)
@@ -143,13 +143,13 @@ TEST_F(CheapestInsertionRepairTest, SyncSatelliteDemands) {
 
     // Calculate expected satellite demands from second echelon routes
     std::vector<int> expectedDemands(this->data.nbSatellites, 0);
-    for (const auto& route : solution.seRoutes) {
+    for (const auto& route : solution.se) {
         expectedDemands[route.source - 1] += route.load;  // -1 because satellites start at 1
     }
 
     // Check that first echelon satisfies these demands
     std::vector<int> actualDemands(this->data.nbSatellites, 0);
-    for (const auto& route : solution.feRoutes) {
+    for (const auto& route : solution.fe) {
         for (const auto& vertex : route.vertices) {
             actualDemands[vertex.id - 1] += vertex.demand;  // -1 because satellites start at 1
         }

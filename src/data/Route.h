@@ -105,21 +105,22 @@ struct Route {
     }
 
     // Vector-like interface
-    size_t size() const { return this->vertices.size(); }
-    void push_back(V vertex) { this->vertices.push_back(vertex); }
-    void pop_back() { this->vertices.pop_back(); }
-    bool empty() const { return this->vertices.empty(); }
-    V& back() { return this->vertices.back(); }
-    const V& back() const { return this->vertices.back(); }
-    typename std::vector<V>::iterator insert(typename std::vector<V>::iterator pos, V vertex) {
-        return this->vertices.insert(pos, vertex);
-    }
-    V operator[](size_t index) const { return vertices[index]; }
-    V& operator[](size_t index) { return vertices[index]; }
-    typename std::vector<V>::const_iterator begin() const { return vertices.begin(); }
-    typename std::vector<V>::const_iterator end() const { return vertices.end(); }
-    typename std::vector<V>::iterator begin() { return vertices.begin(); }
-    typename std::vector<V>::iterator end() { return vertices.end(); }
+    size_t size() const { return vertices.size(); }
+    void push_back(const V& vertex) { vertices.push_back(vertex); }
+    void push_back(V&& vertex) { vertices.push_back(vertex); }
+    void emplace_back(V&& vertex) { vertices.emplace_back(source, vertices); }
+    void pop_back() { vertices.pop_back(); }
+    bool empty() const { return vertices.empty(); }
+    auto& back() { return vertices.back(); }
+    const auto& back() const { return vertices.back(); }
+    auto insert(typename std::vector<V>::iterator pos, const V& vertex) { return vertices.insert(pos, vertex); }
+    auto insert(typename std::vector<V>::iterator pos, V&& vertex) { return vertices.insert(pos, vertex); }
+    auto& operator[](size_t index) { return vertices[index]; }
+    const auto& operator[](size_t index) const { return vertices[index]; }
+    const auto begin() const { return vertices.begin(); }
+    const auto end() const { return vertices.end(); }
+    auto begin() { return vertices.begin(); }
+    auto end() { return vertices.end(); }
 };
 
 /** @brief First echelon route type with split delivery support */

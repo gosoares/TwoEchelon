@@ -79,7 +79,7 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
     template <typename V>
     inline void apply(const EchelonData& data, Route<V>& route, int i, int j) {
         // Reverse the segment from i+1 to j
-        std::reverse(route.vertices.begin() + i, route.vertices.begin() + j + 1);
+        std::reverse(route.begin() + i, route.begin() + j + 1);
         route.syncStats(data);
     }
 

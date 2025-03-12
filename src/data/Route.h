@@ -57,29 +57,29 @@ struct VertexTraits<FeVertex> {
  */
 template <typename V>
     requires IsVertex<V>
-struct Route {
-    int source;               ///< Starting vertex of the route (depot or satellite)
-    std::vector<V> vertices;  ///< Sequence of vertices in the route
-
-    Route(int source, std::vector<V> vertices = {})
-        : source(source)
-        , vertices(std::move(vertices)) {}
+struct Route : private std::vector<V> {
+    using Base = std::vector<V>;
+    int source;  ///< Starting vertex of the route (depot or satellite)
 
     // Computed values
     int load = 0;
     CostViol costViol = CostViol::zero();
 
+    Route(int source, std::vector<V> vertices = {})
+        : Base(std::move(vertices))
+        , source(source) {}
+
     /** @brief Get vertex id at given position */
-    int id(size_t index) const { return VertexTraits<V>::id(vertices[index]); }
+    int id(size_t index) const { return VertexTraits<V>::id((*this)[index]); }
 
     /** @brief Get delivered demand at given position */
-    int demand(size_t index, const EchelonData data) const { return VertexTraits<V>::demand(vertices[index], data); }
+    int demand(size_t index, const EchelonData data) const { return VertexTraits<V>::demand((*this)[index], data); }
 
     /** @brief Get the id of the vertex after `index` */
     int getPrevId(size_t index) const { return index == 0 ? source : id(index - 1); }
 
     /** @brief Get the id of the vertex before `index` */
-    int getNextId(size_t index) const { return index == vertices.size() - 1 ? source : id(index + 1); }
+    int getNextId(size_t index) const { return index == this->size() - 1 ? source : id(index + 1); }
 
     bool isFeasible() const { return costViol.isFeasible(); }
 
@@ -93,7 +93,7 @@ struct Route {
         this->load = 0;
         int prev = this->source;
 
-        for (const auto& vertex : this->vertices) {
+        for (const auto& vertex : *this) {
             cost += data.distances[prev][VertexTraits<V>::id(vertex)];
             this->load += VertexTraits<V>::demand(vertex, data);
             prev = VertexTraits<V>::id(vertex);
@@ -104,32 +104,18 @@ struct Route {
         this->costViol.violation = std::max(0, this->load - data.vehicleCapacity);
     }
 
-    // Vector-like interface
-    size_t size() const { return vertices.size(); }
-    void push_back(const V& vertex) { vertices.push_back(vertex); }
-    void push_back(V&& vertex) { vertices.push_back(vertex); }
-    void emplace_back(V&& vertex) { vertices.emplace_back(source, vertices); }
-    void pop_back() { vertices.pop_back(); }
-    bool empty() const { return vertices.empty(); }
-    void clear() { vertices.clear(); }
-    auto erase(const std::vector<V>::iterator& pos) { return vertices.erase(pos); }
-    auto erase(const std::vector<V>::iterator& first, const std::vector<V>::iterator& last) {
-        return vertices.erase(first, last);
-    }
-    auto& back() { return vertices.back(); }
-    const auto& back() const { return vertices.back(); }
-    auto insert(const std::vector<V>::iterator& pos, const V& vertex) { return vertices.insert(pos, vertex); }
-    auto insert(const std::vector<V>::iterator& pos, V&& vertex) { return vertices.insert(pos, vertex); }
-    template <typename InputIt>
-    auto insert(const std::vector<V>::iterator& pos, InputIt first, InputIt last) {
-        return vertices.insert(pos, first, last);
-    }
-    auto& operator[](size_t index) { return vertices[index]; }
-    const auto& operator[](size_t index) const { return vertices[index]; }
-    const auto begin() const { return vertices.begin(); }
-    const auto end() const { return vertices.end(); }
-    auto begin() { return vertices.begin(); }
-    auto end() { return vertices.end(); }
+    // Make selected vector operations public
+    using Base::back;
+    using Base::begin;
+    using Base::clear;
+    using Base::empty;
+    using Base::end;
+    using Base::erase;
+    using Base::insert;
+    using Base::pop_back;
+    using Base::push_back;
+    using Base::size;
+    using Base::operator[];
 };
 
 /** @brief First echelon route type with split delivery support */

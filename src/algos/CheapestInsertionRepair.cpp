@@ -34,7 +34,7 @@ void CheapestInsertionRepair::repairFirstEchelon(Solution& solution, const Data&
 }
 
 std::vector<FeVertex> CheapestInsertionRepair::getUnvisitedVertices(
-    const std::vector<Route<FeVertex>>&, const EchelonData& data, const std::vector<int>& demands
+    const EchelonSolution<FeVertex>&, const EchelonData& data, const std::vector<int>& demands
 ) const {
     // In the first echelon, the unvisited vertices are the destinations that still have demand to be delivered
     std::vector<FeVertex> unvisited;
@@ -47,14 +47,13 @@ std::vector<FeVertex> CheapestInsertionRepair::getUnvisitedVertices(
 }
 
 std::vector<int> CheapestInsertionRepair::
-    getUnvisitedVertices(const std::vector<Route<int>>& routes, const EchelonData& data, const std::vector<int>&)
-        const {
+    getUnvisitedVertices(const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>&) const {
     // Create visited flags array initialized to false
     std::vector<bool> visited(data.destinations.back() + 1, false);
 
     // Mark all vertices in routes as visited
-    for (const auto& route : routes) {
-        for (const auto vertex : route.vertices) {
+    for (const auto& route : solution) {
+        for (const auto vertex : route) {
             visited[vertex] = true;
         }
     }

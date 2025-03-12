@@ -17,25 +17,28 @@
  * @tparam V The vertex type stored in routes (FeVertex for first echelon, int for second)
  */
 template <typename V>
-struct EchelonSolution {
-    std::vector<Route<V>> routes;  ///< Collection of routes in this echelon
+struct EchelonSolution : private std::vector<Route<V>> {
+    using Base = std::vector<Route<V>>;
 
     std::vector<std::pair<int, int>>
         routePairs;  ///< Pairs of route indices (i,j) where i < j, used for route-based local search moves
 
-    EchelonSolution() = default;
+    explicit EchelonSolution(std::vector<Route<V>>&& routes = {})
+        : Base(std::move(routes)) {
+        this->syncRoutePairs();
+    }
 
     /** @brief Create and return a new Route */
     Route<V>& newRoute(int source) {
-        this->routes.emplace_back(source);
-        return this->routes.back();
+        this->emplace_back(source);
+        return this->back();
     }
 
     /** @brief Synchronize `this->routePairs` with the current routes */
     void syncRoutePairs() {
         this->routePairs.clear();
-        for (int i = 0; i < this->routes.size(); ++i) {
-            for (int j = i + 1; j < this->routes.size(); ++j) {
+        for (int i = 0; i < this->size(); ++i) {
+            for (int j = i + 1; j < this->size(); ++j) {
                 this->routePairs.emplace_back(i, j);
             }
         }
@@ -43,35 +46,22 @@ struct EchelonSolution {
 
     /** @brief Get the number of routes from a given source */
     int nbFromSource(int source) const {
-        return std::ranges::count_if(this->routes, [source](const Route<V>& r) { return r.source == source; });
+        return std::ranges::count_if(*this, [source](const Route<V>& r) { return r.source == source; });
     }
 
-    // Vector-like interface
-    size_t size() const { return routes.size(); }
-    void push_back(const V& vertex) { routes.push_back(vertex); }
-    void push_back(V&& vertex) { routes.push_back(vertex); }
-    void emplace_back(int source, std::vector<V>&& vertices = {}) { routes.emplace_back(source, vertices); }
-    void pop_back() { routes.pop_back(); }
-    bool empty() const { return routes.empty(); }
-    void clear() { routes.clear(); }
-    auto erase(const std::vector<Route<V>>::iterator& pos) { return routes.erase(pos); }
-    auto erase(const std::vector<Route<V>>::iterator& first, const std::vector<Route<V>>::iterator& last) {
-        return routes.erase(first, last);
-    }
-    auto& back() { return routes.back(); }
-    const auto& back() const { return routes.back(); }
-    auto insert(const std::vector<Route<V>>::iterator& pos, const V& vertex) { return routes.insert(pos, vertex); }
-    auto insert(const std::vector<Route<V>>::iterator& pos, V&& vertex) { return routes.insert(pos, vertex); }
-    template <typename InputIt>
-    auto insert(const std::vector<Route<V>>::iterator& pos, InputIt first, InputIt last) {
-        return routes.insert(pos, first, last);
-    }
-    auto& operator[](size_t index) { return routes[index]; }
-    const auto& operator[](size_t index) const { return routes[index]; }
-    const auto begin() const { return routes.begin(); }
-    const auto end() const { return routes.end(); }
-    auto begin() { return routes.begin(); }
-    auto end() { return routes.end(); }
+    // Make selected vector operations public
+    using Base::back;
+    using Base::begin;
+    using Base::clear;
+    using Base::empty;
+    using Base::end;
+    using Base::erase;
+    using Base::insert;
+    using Base::pop_back;
+    using Base::push_back;
+    using Base::size;
+    using Base::operator[];
+    using Base::emplace_back;
 };
 
 /**
@@ -112,7 +102,7 @@ struct Solution {
     /** @brief Synchronize `this->satelliteDemands` with the current routes  */
     void syncSatelliteDemands() {
         std::ranges::fill(this->satelliteDemands, 0);
-        for (const auto& route : this->se.routes) {
+        for (const auto& route : this->se) {
             this->satelliteDemands[route.source] += route.load;
         }
     }
@@ -120,10 +110,10 @@ struct Solution {
     /** @brief Synchronize `this->costViol` with the current routes */
     void syncCostViol() {
         this->costViol = CostViol::zero();
-        for (const auto& route : this->fe.routes) {
+        for (const auto& route : this->fe) {
             this->costViol += route.costViol;
         }
-        for (const auto& route : this->se.routes) {
+        for (const auto& route : this->se) {
             this->costViol += route.costViol;
         }
     }

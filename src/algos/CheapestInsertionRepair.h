@@ -80,10 +80,10 @@ struct CheapestInsertionRepair {
      * `routes`. Two implementations are provided, one for each echelon.
      * */
     std::vector<FeVertex> getUnvisitedVertices(
-        const std::vector<Route<FeVertex>>& routes, const EchelonData& data, const std::vector<int>& demands
+        const EchelonSolution<FeVertex>& solution, const EchelonData& data, const std::vector<int>& demands
     ) const;
     std::vector<int> getUnvisitedVertices(
-        const std::vector<Route<int>>& routes, const EchelonData& data, const std::vector<int>& demands
+        const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>& demands
     ) const;
 };
 
@@ -91,7 +91,7 @@ template <typename V>
 void CheapestInsertionRepair::repair(
     EchelonSolution<V>& sol, const EchelonData& data, const std::vector<int>& demands
 ) {
-    std::vector<V> unvisited = getUnvisitedVertices(sol.routes, data, demands);
+    std::vector<V> unvisited = getUnvisitedVertices(sol, data, demands);
     rng.shuffle(unvisited.begin(), unvisited.end());
 
     for (const auto vertex : unvisited) {
@@ -112,7 +112,7 @@ void CheapestInsertionRepair::cheapestInsertion(EchelonSolution<V>& sol, const E
             0, std::min<int>(route.load, data.vehicleCapacity) + data.getDeliveredDemand(vertex) - data.vehicleCapacity
         );
 
-        for (size_t pos = 0; pos <= route.vertices.size(); ++pos) {
+        for (size_t pos = 0; pos <= route.size(); ++pos) {
             auto insertionCostViol = CostViol(getInsertionCost(route, data, vertex, pos), addedViol);
             if (insertionCostViol < cheapestCostViol) {
                 cheapestCostViol = insertionCostViol;
@@ -142,7 +142,7 @@ void CheapestInsertionRepair::cheapestInsertion(EchelonSolution<V>& sol, const E
     }
     // insert the vertex in the best position
     if (insertionRoute) {
-        insertionRoute->vertices.insert(insertionRoute->vertices.begin() + insertionPos, vertex);
+        insertionRoute->insert(insertionRoute->begin() + insertionPos, vertex);
         insertionRoute->costViol += cheapestCostViol;
         insertionRoute->load += data.getDeliveredDemand(vertex);
     } else {

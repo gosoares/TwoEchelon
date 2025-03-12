@@ -80,7 +80,7 @@ TEST(ValidatorsTest, ValidateSolutionWithDuplicateCustomer) {
     route1.load = 10;
     route2.load = 10;
 
-    solution.se.routes = {route1, route2};
+    solution.se = EchelonSolution<int>({route1, route2});
     solution.satelliteDemands = {0, 20};
     solution.costViol = {4, 0};
 
@@ -106,7 +106,7 @@ TEST(ValidatorsTest, ValidateSolutionWithInvalidSatelliteDemand) {
     route.costViol = {2, 0};  // Cost = 2 (1 + 1)
     route.load = 10;
 
-    solution.se.routes = {route};
+    solution.se = EchelonSolution<int>({route});
     solution.satelliteDemands = {0, 15};  // Should be 10
     solution.costViol = {2, 0};
 
@@ -168,8 +168,8 @@ TEST(ValidatorsTest, ValidateValidSolution) {
     feRoute.syncStats(feData);
     seRoute1.syncStats(seData), seRoute2.syncStats(seData);
 
-    solution.fe.routes = {feRoute};
-    solution.se.routes = {seRoute1, seRoute2};
+    solution.fe = EchelonSolution<FeVertex>({feRoute});
+    solution.se = EchelonSolution<int>({seRoute1, seRoute2});
     solution.syncStats();
 
     EXPECT_NO_THROW(Validators::validateSolution(solution, data));

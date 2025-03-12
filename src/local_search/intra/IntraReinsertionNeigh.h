@@ -103,10 +103,10 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
     inline void apply(const EchelonData& data, Route<V>& route, int i, int j) {
         if (j < i) {
             // Moving block backwards
-            std::rotate(route.vertices.begin() + j, route.vertices.begin() + i, route.vertices.begin() + i + B);
+            std::rotate(route.begin() + j, route.begin() + i, route.begin() + i + B);
         } else {
             // Moving block forwards
-            std::rotate(route.vertices.begin() + i, route.vertices.begin() + i + B, route.vertices.begin() + j);
+            std::rotate(route.begin() + i, route.begin() + i + B, route.begin() + j);
         }
 
         route.syncStats(data);

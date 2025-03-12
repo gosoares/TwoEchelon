@@ -161,7 +161,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
             std::to_string(data.feData.nbVehicles)
         );
     }
-    if (solution.se.routes.size() > data.seData.nbVehicles) {
+    if (solution.se.size() > data.seData.nbVehicles) {
         throw std::runtime_error(
             "Second echelon has " + std::to_string(solution.se.size()) + " routes but maximum allowed is " +
             std::to_string(data.seData.nbVehicles)

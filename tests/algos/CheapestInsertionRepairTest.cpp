@@ -64,7 +64,7 @@ TEST_F(CheapestInsertionRepairTest, ConstructEmptySolution) {
     // All customers should be visited
     std::vector<bool> visited(6, false);
     for (const auto& route : solution.se) {
-        for (const auto& vertex : route.vertices) {
+        for (const auto& vertex : route) {
             visited[vertex] = true;
         }
     }
@@ -85,7 +85,7 @@ TEST_F(CheapestInsertionRepairTest, RepairSecondEchelon) {
     // All customers should be visited
     std::vector<bool> visited(6, false);
     for (const auto& route : solution.se) {
-        for (const auto& vertex : route.vertices) {
+        for (const auto& vertex : route) {
             visited[vertex] = true;
         }
     }
@@ -130,7 +130,7 @@ TEST_F(CheapestInsertionRepairTest, RespectVehicleLimits) {
 
         int feCount = 0;
         for (const auto& route : solution.fe) {
-            if (route.source == 0 && route.vertices[0].id == satellite) feCount++;
+            if (route.source == 0 && route[0].id == satellite) feCount++;
         }
         EXPECT_LE(feCount, this->feData.maxVehiclesPerSource)
             << "Number of first echelon routes to satellite " << satellite << " exceeds limit";
@@ -150,7 +150,7 @@ TEST_F(CheapestInsertionRepairTest, SyncSatelliteDemands) {
     // Check that first echelon satisfies these demands
     std::vector<int> actualDemands(this->data.nbSatellites, 0);
     for (const auto& route : solution.fe) {
-        for (const auto& vertex : route.vertices) {
+        for (const auto& vertex : route) {
             actualDemands[vertex.id - 1] += vertex.demand;  // -1 because satellites start at 1
         }
     }
@@ -178,7 +178,7 @@ TEST_F(CheapestInsertionRepairTest, UnvisitedInFirstEchelonBasedOnDemand) {
     // Check that first echelon routes now satisfy the full demand
     int totalDeliveredToSat1 = 0;
     for (const auto& route : solution.fe) {
-        for (const auto& vertex : route.vertices) {
+        for (const auto& vertex : route) {
             if (vertex.id == 1) {
                 totalDeliveredToSat1 += vertex.demand;
             }
@@ -198,7 +198,7 @@ TEST_F(CheapestInsertionRepairTest, UnvisitedInSecondEchelonBasedOnMissingVertic
     // All customers should be visited
     std::vector<bool> visited(6, false);
     for (const auto& route : solution.se) {
-        for (const auto& vertex : route.vertices) {
+        for (const auto& vertex : route) {
             visited[vertex] = true;
         }
     }

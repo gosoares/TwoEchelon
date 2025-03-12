@@ -176,16 +176,16 @@ void InterSwapNeigh<B1, B2>::apply(const EchelonData& data, Route<V>& route1, Ro
     // Handle remaining elements if blocks have different sizes
     if constexpr (B1 > B2) {
         // Move remaining elements from route1 to route2
-        const auto first = route1.vertices.begin() + i + B2;
-        const auto last = route1.vertices.begin() + i + B1;
-        route2.vertices.insert(route2.vertices.begin() + j + B2, first, last);
-        route1.vertices.erase(first, last);
+        const auto first = route1.begin() + i + B2;
+        const auto last = route1.begin() + i + B1;
+        route2.insert(route2.begin() + j + B2, first, last);
+        route1.erase(first, last);
     } else if constexpr (B2 > B1) {
         // Move remaining elements from route2 to route1
-        const auto first = route2.vertices.begin() + j + B1;
-        const auto last = route2.vertices.begin() + j + B2;
-        route1.vertices.insert(route1.vertices.begin() + i + B1, first, last);
-        route2.vertices.erase(first, last);
+        const auto first = route2.begin() + j + B1;
+        const auto last = route2.begin() + j + B2;
+        route1.insert(route1.begin() + i + B1, first, last);
+        route2.erase(first, last);
     }
 
     // Update route statistics

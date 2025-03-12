@@ -31,7 +31,7 @@ int main(int argc, const char* argv[]) {
                   << std::endl;
         Validators::validateSolution(solution, data);
 
-        InterSwapNeigh interSwap(rng);
+        InterSwapNeigh<1, 1> interSwap(rng);
         while (interSwap.explore(solution.se, data.seData));
         solution.syncSatelliteDemands();
         repair.repairFirstEchelon(solution, data);

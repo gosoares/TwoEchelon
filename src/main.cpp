@@ -4,6 +4,7 @@
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/InterSwapNeigh.h"
+#include "local_search/IntraReinsertionNeigh.h"
 #include "local_search/IntraSwapNeigh.h"
 #include "util/Validators.h"
 
@@ -23,7 +24,7 @@ int main(int argc, const char* argv[]) {
     Data data = Data::fromFile(instancePath);
     data.print();
 
-    for (int i = 0; i < 100; i++) {
+    for (int i = 0; i < 1000; i++) {
         std::cout << "Iteration " << i << std::endl;
         RNG rng(i);
         CheapestInsertionRepair repair(rng);
@@ -34,9 +35,13 @@ int main(int argc, const char* argv[]) {
 
         IntraSwapNeigh<1, 1> intraSwap;
         IntraSwapNeigh<1, 2> intraSwap2;
+        IntraReinsertionNeigh<1> intraReinsertion;
+        IntraReinsertionNeigh<2> intraReinsertion2;
         for (auto& route : solution.se) {
             while (intraSwap.explore(route, data.seData));
             while (intraSwap2.explore(route, data.seData));
+            while (intraReinsertion.explore(route, data.seData));
+            while (intraReinsertion2.explore(route, data.seData));
         }
 
         InterSwapNeigh<1, 1> interSwap(rng);

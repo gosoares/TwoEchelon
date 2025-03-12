@@ -8,16 +8,32 @@
 #include "local_search/intra/IntraRVND.h"
 #include "util/RNG.h"
 
+/**
+ * Random Variable Neighborhood Descent for inter-route improvements.
+ * Explores neighborhoods between pairs of routes to find better solutions.
+ * After each successful inter-route move, applies intra-route optimization
+ * on both modified routes. Uses random shuffling of neighborhoods and route
+ * pairs to diversify the search.
+ */
 struct InterRVND {
-    RNG& rng;
-    std::vector<std::unique_ptr<InterNeighborhood>> neighborhoods;
-    IntraRVND& intraRVND;
+    RNG& rng;  // Random number generator for shuffling neighborhoods and route pairs
+    std::vector<std::unique_ptr<InterNeighborhood>> neighborhoods;  // Collection of inter-route neighborhood operations
+    IntraRVND& intraRVND;  // Reference to intra-route optimizer for post-move improvements
 
     explicit InterRVND(RNG& rng, std::vector<std::unique_ptr<InterNeighborhood>>& neighborhoods, IntraRVND& intraRVND)
         : rng(rng)
         , neighborhoods(std::move(neighborhoods))
         , intraRVND(intraRVND) {};
 
+    /**
+     * Attempts to improve a solution by exploring exchanges between pairs of routes.
+     * For each successful inter-route move, applies intra-route optimization on
+     * the modified routes. Uses random neighborhood and route pair ordering to
+     * diversify the search space exploration.
+     * @param solution The echelon solution to be improved
+     * @param data The echelon data containing distance information
+     * @return true if any improvement was found, false otherwise
+     */
     template <typename V>
     bool improve(EchelonSolution<V>& solution, const EchelonData& data) {
         bool foundAnyImprovement = false;

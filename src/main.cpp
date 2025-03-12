@@ -33,8 +33,10 @@ int main(int argc, const char* argv[]) {
         Validators::validateSolution(solution, data);
 
         IntraSwapNeigh<1, 1> intraSwap;
+        IntraSwapNeigh<1, 2> intraSwap2;
         for (auto& route : solution.se) {
             while (intraSwap.explore(route, data.seData));
+            while (intraSwap2.explore(route, data.seData));
         }
 
         InterSwapNeigh<1, 1> interSwap(rng);

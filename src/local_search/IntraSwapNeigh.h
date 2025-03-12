@@ -51,8 +51,8 @@ class IntraSwapNeigh {
         // First try blocks of size B1 swapping with blocks of size B2 after them
         for (size_t i = 0; i + B1 <= route.size() - B2; i++) {
             for (size_t j = i + B1; j + B2 <= route.size(); j++) {
-                if (this->evaluate(data, route, i, j)) {
-                    this->apply(data, route, i, j);
+                if (this->evaluate<B1, B2>(data, route, i, j)) {
+                    this->apply<B1, B2>(data, route, i, j);
                     return true;
                 }
             }
@@ -63,8 +63,8 @@ class IntraSwapNeigh {
             for (size_t i = 0; i + B2 <= route.size() - B1; i++) {
                 for (size_t j = i + B2; j + B1 <= route.size(); j++) {
                     // Note: we swap the order of blocks in evaluate and apply
-                    if (this->evaluate(data, route, j, i)) {
-                        this->apply(data, route, j, i);
+                    if (this->evaluate<B2, B1>(data, route, i, j)) {
+                        this->apply<B2, B1>(data, route, i, j);
                         return true;
                     }
                 }
@@ -77,31 +77,31 @@ class IntraSwapNeigh {
     /**
      * @brief Evaluates a block swap move within a route
      */
-    template <typename V>
+    template <std::size_t Block1, std::size_t Block2, typename V>
     bool evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
         // Cache endpoints for efficient access
         const auto b1Prev = route.getPrevId(i);
-        const auto b1Next = route.getNextId(i + B1 - 1);
+        const auto b1Next = route.getNextId(i + Block1 - 1);
         const auto b1First = route[i];
-        const auto b1Last = route[i + B1 - 1];
+        const auto b1Last = route[i + Block1 - 1];
         const auto b2Prev = route.getPrevId(j);
-        const auto b2Next = route.getNextId(j + B2 - 1);
+        const auto b2Next = route.getNextId(j + Block2 - 1);
         const auto b2First = route[j];
-        const auto b2Last = route[j + B2 - 1];
+        const auto b2Last = route[j + Block2 - 1];
 
         int deltaCost;
-        // Special case for adjacent blocks
-        if (j == i + B1) {
-            // Only need to calculate changes at the boundaries
-            const auto oldDist = data.distance(b1Prev, b1First) + data.distance(b2Last, b2Next);
-            const auto newDist = data.distance(b1Prev, b2First) + data.distance(b1Last, b2Next);
-            deltaCost = newDist - oldDist;
-        } else {
-            // Non-adjacent blocks need full distance calculation
+        if (i + Block1 != j) {  // Non-adjacent blocks
             const auto oldDist = data.distance(b1Prev, b1First) + data.distance(b1Last, b1Next) +
                                  data.distance(b2Prev, b2First) + data.distance(b2Last, b2Next);
             const auto newDist = data.distance(b1Prev, b2First) + data.distance(b2Last, b1Next) +
                                  data.distance(b2Prev, b1First) + data.distance(b1Last, b2Next);
+            deltaCost = newDist - oldDist;
+
+        } else {  // Special case for adjacent blocks
+            const auto oldDist =
+                data.distance(b1Prev, b1First) + data.distance(b1Last, b2First) + data.distance(b2Last, b2Next);
+            const auto newDist =
+                data.distance(b1Prev, b2First) + data.distance(b2Last, b1First) + data.distance(b1Last, b2Next);
             deltaCost = newDist - oldDist;
         }
 
@@ -112,27 +112,24 @@ class IntraSwapNeigh {
     /**
      * @brief Applies a block swap move within a route
      */
-    template <typename V>
+    template <std::size_t Block1, std::size_t Block2, typename V>
     void apply(const EchelonData& data, Route<V>& route, int i, int j) {
         // First swap common elements in-place using fold expressions
-        constexpr std::size_t common_size = std::min(B1, B2);
+        constexpr std::size_t common_size = std::min(Block1, Block2);
         [&]<std::size_t... I>(std::index_sequence<I...>) {
             (..., std::swap(route[i + I], route[j + I]));
         }(std::make_index_sequence<common_size>{});
 
-        // Handle remaining elements using rotations (no temporary storage needed)
-        if constexpr (B1 > B2) {
-            // Move extra elements from first block to after second block
-            const auto rot_begin = route.begin() + i + B2;
-            const auto rot_mid = route.begin() + i + B1;
-            const auto rot_end = route.begin() + j + B2;
-            std::rotate(rot_begin, rot_mid, rot_end);
-        } else if constexpr (B2 > B1) {
-            // Move extra elements from second block to after first block
-            const auto rot_begin = route.begin() + i + B1;
-            const auto rot_mid = route.begin() + j + B1;
-            const auto rot_end = route.begin() + j + B2;
-            std::rotate(rot_begin, rot_mid, rot_end);
+        if constexpr (Block1 > Block2) {  // Move extra elements from Block1 to Block2
+            const auto first = route.begin() + i + common_size;
+            const auto middle = route.begin() + i + Block1;
+            const auto last = route.begin() + j + common_size;
+            std::rotate(first, middle, last);    // Move extra elements left
+        } else if constexpr (Block2 > Block1) {  // Move extra elements from Block2 to Block1
+            const auto first = route.begin() + j + common_size;
+            const auto middle = route.begin() + j + Block2;
+            const auto last = route.begin() + i + common_size;
+            std::rotate(last, first, middle);  // Move extra elements right
         }
 
         route.syncStats(data);

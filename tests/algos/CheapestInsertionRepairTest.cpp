@@ -160,3 +160,50 @@ TEST_F(CheapestInsertionRepairTest, SyncSatelliteDemands) {
             << "First echelon doesn't satisfy demand for satellite " << (i + 1);
     }
 }
+
+TEST_F(CheapestInsertionRepairTest, UnvisitedInFirstEchelonBasedOnDemand) {
+    CheapestInsertionRepair repair(this->rng);
+    Solution solution(this->data.nbSatellites);
+
+    // Create first echelon route that only partially satisfies satellite 1's demand
+    solution.se.emplace_back(1, std::vector<int>{4});  // Route from satellite 1 with demand 1
+    solution.se.back().syncStats(this->data.seData);
+    solution.se.emplace_back(1, std::vector<int>{5});  // Another route from satellite 1 with demand 2
+    solution.se.back().syncStats(this->data.seData);
+    solution.syncSatelliteDemands();  // Total demand for satellite 1 is now 3
+
+    solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(1, 2)});  // Only deliver 2 units
+    repair.repairFirstEchelon(solution, this->data);
+
+    // Check that first echelon routes now satisfy the full demand
+    int totalDeliveredToSat1 = 0;
+    for (const auto& route : solution.fe) {
+        for (const auto& vertex : route.vertices) {
+            if (vertex.id == 1) {
+                totalDeliveredToSat1 += vertex.demand;
+            }
+        }
+    }
+    EXPECT_GE(totalDeliveredToSat1, 3) << "First echelon should deliver full demand to satellite 1";
+}
+
+TEST_F(CheapestInsertionRepairTest, UnvisitedInSecondEchelonBasedOnMissingVertices) {
+    CheapestInsertionRepair repair(this->rng);
+    Solution solution(this->data.nbSatellites);
+
+    // Create second echelon route missing customer 4
+    solution.se.emplace_back(1, std::vector<int>{3, 5});  // Route from satellite 1
+    repair.repair(solution.se, this->seData, this->seData.demands);
+
+    // All customers should be visited
+    std::vector<bool> visited(6, false);
+    for (const auto& route : solution.se) {
+        for (const auto& vertex : route.vertices) {
+            visited[vertex] = true;
+        }
+    }
+
+    EXPECT_TRUE(visited[4]) << "Customer 4 was not added despite being unvisited";
+    EXPECT_TRUE(visited[3]) << "Customer 3 was removed";
+    EXPECT_TRUE(visited[5]) << "Customer 5 was removed";
+}

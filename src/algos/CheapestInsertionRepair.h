@@ -35,6 +35,14 @@ struct CheapestInsertionRepair {
     void repair(Solution& solution, const Data& data);
 
     /**
+     * @brief Repairs the first echelon routes by first creating full-truckload routes for
+     * satellites with excess demand, them calling the general repair method.
+     * @param sol Solution to be repaired
+     * @param data Data specific to the echelon
+     */
+    void repairFirstEchelon(Solution& solution, const Data& data);
+
+    /**
      * @brief Repairs a set of routes by inserting unassigned vertices.
      * @tparam V Type of vertex (int for second echelon, FeVertex for first echelon)
      * @param routes Routes to be repaired

@@ -12,37 +12,33 @@ void CheapestInsertionRepair::repair(Solution& solution, const Data& data) {
     repair(solution.se, data.seData, data.seData.demands);
     solution.syncSatelliteDemands();
 
+    // repair first echelon routes
+    repairFirstEchelon(solution, data);
+}
+
+void CheapestInsertionRepair::repairFirstEchelon(Solution& solution, const Data& data) {
     // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
     std::vector<int> demands = solution.satelliteDemands;
     const auto& feData = data.feData;
     for (auto satellite : data.satellites) {
         while (demands[satellite] > feData.vehicleCapacity) {
             solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(satellite, feData.vehicleCapacity)});
+            solution.fe.back().syncStats(data.feData);
             demands[satellite] -= feData.vehicleCapacity;
         }
     }
 
-    // repair first echelon routes
+    // repair first echelon routes with remaining demand
     repair(solution.fe, data.feData, demands);
 }
 
 std::vector<FeVertex> CheapestInsertionRepair::getUnvisitedVertices(
-    const std::vector<Route<FeVertex>>& routes, const EchelonData& data, const std::vector<int>& demands
+    const std::vector<Route<FeVertex>>&, const EchelonData& data, const std::vector<int>& demands
 ) const {
-    // Create visited flags array initialized to false
-    std::vector<bool> visited(data.destinations.back() + 1, false);
-
-    // Mark all vertices in routes as visited
-    for (const auto& route : routes) {
-        for (const auto vertex : route.vertices) {
-            visited[vertex.id] = true;
-        }
-    }
-
-    // Build result vector with unvisited destinations
+    // In the first echelon, the unvisited vertices are the destinations that still have demand to be delivered
     std::vector<FeVertex> unvisited;
     for (const int vertex : data.destinations) {
-        if (!visited[vertex]) {
+        if (demands[vertex] > 0) {
             unvisited.push_back(FeVertex(vertex, demands[vertex]));
         }
     }

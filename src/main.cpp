@@ -4,6 +4,7 @@
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/InterSwapNeigh.h"
+#include "local_search/IntraSwapNeigh.h"
 #include "util/Validators.h"
 
 int main(int argc, const char* argv[]) {
@@ -30,6 +31,11 @@ int main(int argc, const char* argv[]) {
         std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation
                   << std::endl;
         Validators::validateSolution(solution, data);
+
+        IntraSwapNeigh<1, 1> intraSwap;
+        for (auto& route : solution.se) {
+            while (intraSwap.explore(route, data.seData));
+        }
 
         InterSwapNeigh<1, 1> interSwap(rng);
         while (interSwap.explore(solution.se, data.seData));

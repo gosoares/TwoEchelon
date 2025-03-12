@@ -27,14 +27,16 @@
 #include <numeric>
 #include <vector>
 
+#include "InterNeighborhood.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "util/RNG.h"
 
 template <std::size_t B1 = 1, std::size_t B2 = 1>
-class InterSwapNeigh {
-   public:
+struct InterSwapNeigh : public InterNeighborhood {
+    static_assert(B1 > 0 && B2 > 0, "Block sizes must be greater than zero");
+
     /**
      * @brief Constructs the neighborhood with a random number generator
      * @param rng Random number generator used to shuffle route pairs
@@ -54,7 +56,7 @@ class InterSwapNeigh {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    bool explore(EchelonSolution<V>& sol, const EchelonData& data);
+    inline bool explore(EchelonSolution<V>& sol, const EchelonData& data);
 
     /**
      * @brief Evaluates a block swap move between two routes
@@ -72,7 +74,7 @@ class InterSwapNeigh {
      * @return true if move improves solution cost or reduces violations
      */
     template <typename V>
-    bool evaluate(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j);
+    inline bool evaluate(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j);
 
     /**
      * @brief Applies a block swap move between two routes
@@ -90,6 +92,9 @@ class InterSwapNeigh {
      */
     template <typename V>
     void apply(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j);
+
+    bool explore(EchelonSolution<FeVertex>& sol, const EchelonData& data) { return explore<FeVertex>(sol, data); }
+    bool explore(EchelonSolution<int>& sol, const EchelonData& data) { return explore<int>(sol, data); }
 
    private:
     RNG& rng;

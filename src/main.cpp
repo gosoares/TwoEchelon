@@ -3,10 +3,10 @@
 #include "algos/CheapestInsertionRepair.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
-#include "local_search/InterSwapNeigh.h"
-#include "local_search/IntraReinsertionNeigh.h"
-#include "local_search/IntraSwapNeigh.h"
-#include "local_search/IntraTwoOptNeigh.h"
+#include "local_search/inter/InterSwapNeigh.h"
+#include "local_search/intra/IntraReinsertionNeigh.h"
+#include "local_search/intra/IntraSwapNeigh.h"
+#include "local_search/intra/IntraTwoOptNeigh.h"
 #include "util/Validators.h"
 
 int main(int argc, const char* argv[]) {

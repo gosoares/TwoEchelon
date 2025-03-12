@@ -1,5 +1,13 @@
 #pragma once
 
+#include <algorithm>
+#include <vector>
+
+#include "IntraNeighborhood.h"
+#include "data/EchelonData.h"
+#include "data/Route.h"
+#include "data/Solution.h"
+
 /**
  * @brief Intra-route block swap neighborhood for the 2EVRP
  *
@@ -15,17 +23,10 @@
  * - if constexpr: Enables conditional compilation for different block sizes
  * - std::index_sequence: Generates compile-time integer sequences
  */
-
-#include <algorithm>
-#include <vector>
-
-#include "data/EchelonData.h"
-#include "data/Route.h"
-#include "data/Solution.h"
-
 template <std::size_t B1 = 1, std::size_t B2 = 1>
-class IntraSwapNeigh {
-   public:
+struct IntraSwapNeigh : public IntraNeighborhood {
+    static_assert(B1 > 0 && B2 > 0, "Block sizes must be greater than zero");
+
     /**
      * @brief Constructs the neighborhood
      */
@@ -42,7 +43,7 @@ class IntraSwapNeigh {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    bool explore(Route<V>& route, const EchelonData& data) {
+    inline bool explore(Route<V>& route, const EchelonData& data) {
         // Skip if route is too small for blocks
         if (route.size() < B1 + B2) {
             return false;
@@ -78,7 +79,7 @@ class IntraSwapNeigh {
      * @brief Evaluates a block swap move within a route
      */
     template <std::size_t Block1, std::size_t Block2, typename V>
-    bool evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
+    inline bool evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
         // Cache endpoints for efficient access
         const auto b1Prev = route.getPrevId(i);
         const auto b1Next = route.getNextId(i + Block1 - 1);
@@ -113,7 +114,7 @@ class IntraSwapNeigh {
      * @brief Applies a block swap move within a route
      */
     template <std::size_t Block1, std::size_t Block2, typename V>
-    void apply(const EchelonData& data, Route<V>& route, int i, int j) {
+    inline void apply(const EchelonData& data, Route<V>& route, int i, int j) {
         // First swap common elements in-place using fold expressions
         constexpr std::size_t common_size = std::min(Block1, Block2);
         [&]<std::size_t... I>(std::index_sequence<I...>) {
@@ -134,4 +135,7 @@ class IntraSwapNeigh {
 
         route.syncStats(data);
     }
+
+    bool explore(Route<int>& route, const EchelonData& data) override { return explore<int>(route, data); }
+    bool explore(Route<FeVertex>& route, const EchelonData& data) override { return explore<FeVertex>(route, data); };
 };

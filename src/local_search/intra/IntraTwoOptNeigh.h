@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "IntraNeighborhood.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"
@@ -20,7 +21,7 @@
  * - Special cases for adjacent edges
  * - std::reverse for zero-allocation segment reversal
  */
-class IntraTwoOptNeigh {
+class IntraTwoOptNeigh : public IntraNeighborhood {
    public:
     /**
      * @brief Constructs the neighborhood
@@ -39,7 +40,7 @@ class IntraTwoOptNeigh {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    bool explore(Route<V>& route, const EchelonData& data) {
+    inline bool explore(Route<V>& route, const EchelonData& data) {
         // For each first edge
         for (size_t pos1 = 0; pos1 < route.size(); pos1++) {
             // For each second edge
@@ -57,7 +58,7 @@ class IntraTwoOptNeigh {
      * @brief Evaluates a two-opt move
      */
     template <typename V>
-    bool evaluate(const EchelonData& data, Route<V>& route, int pos1, int pos2) {
+    inline bool evaluate(const EchelonData& data, Route<V>& route, int pos1, int pos2) {
         // Get vertex indices
         const auto pos1Prev = route.getPrevId(pos1);
         const auto pos2Next = route.getNextId(pos2);
@@ -76,9 +77,12 @@ class IntraTwoOptNeigh {
      * @brief Applies a two-opt move
      */
     template <typename V>
-    void apply(const EchelonData& data, Route<V>& route, int i, int j) {
+    inline void apply(const EchelonData& data, Route<V>& route, int i, int j) {
         // Reverse the segment from i+1 to j
         std::reverse(route.vertices.begin() + i, route.vertices.begin() + j + 1);
         route.syncStats(data);
     }
+
+    bool explore(Route<int>& route, const EchelonData& data) override { return explore<int>(route, data); }
+    bool explore(Route<FeVertex>& route, const EchelonData& data) override { return explore<FeVertex>(route, data); };
 };

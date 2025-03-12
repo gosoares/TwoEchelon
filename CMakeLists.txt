@@ -34,10 +34,12 @@ set(ALGORITHMS
 )
 
 set(NEIGHBORHOODS
-    src/local_search/IntraSwapNeigh.h
-    src/local_search/IntraReinsertionNeigh.h
-    src/local_search/IntraTwoOptNeigh.h
-    src/local_search/InterSwapNeigh.h
+    src/local_search/intra/IntraNeighborhood.h
+    src/local_search/intra/IntraSwapNeigh.h
+    src/local_search/intra/IntraReinsertionNeigh.h
+    src/local_search/intra/IntraTwoOptNeigh.h
+    src/local_search/inter/InterNeighborhood.h
+    src/local_search/inter/InterSwapNeigh.h
 )
 
 set(UTILS

@@ -16,13 +16,15 @@
 #include <algorithm>
 #include <vector>
 
+#include "IntraNeighborhood.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"
 
 template <std::size_t B = 1>
-class IntraReinsertionNeigh {
-   public:
+struct IntraReinsertionNeigh : public IntraNeighborhood {
+    static_assert(B > 0, "Block size must be greater than zero");
+
     /**
      * @brief Constructs the neighborhood
      */
@@ -39,7 +41,7 @@ class IntraReinsertionNeigh {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    bool explore(Route<V>& route, const EchelonData& data) {
+    inline bool explore(Route<V>& route, const EchelonData& data) {
         // For each block position
         for (size_t i = 0; i + B <= route.size(); i++) {
             // Evaluate positions before the block
@@ -66,7 +68,7 @@ class IntraReinsertionNeigh {
      * @brief Evaluates reinserting a block at a new position
      */
     template <typename V>
-    bool evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
+    inline bool evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
         // Cache endpoints for efficient access
         const auto bPrev = route.getPrevId(i);          // Vertex before block
         const auto bNext = route.getNextId(i + B - 1);  // Vertex after block
@@ -98,7 +100,7 @@ class IntraReinsertionNeigh {
      * @brief Applies a block reinsertion move
      */
     template <typename V>
-    void apply(const EchelonData& data, Route<V>& route, int i, int j) {
+    inline void apply(const EchelonData& data, Route<V>& route, int i, int j) {
         if (j < i) {
             // Moving block backwards
             std::rotate(route.vertices.begin() + j, route.vertices.begin() + i, route.vertices.begin() + i + B);
@@ -109,4 +111,7 @@ class IntraReinsertionNeigh {
 
         route.syncStats(data);
     }
+
+    bool explore(Route<int>& route, const EchelonData& data) override { return explore<int>(route, data); }
+    bool explore(Route<FeVertex>& route, const EchelonData& data) override { return explore<FeVertex>(route, data); };
 };

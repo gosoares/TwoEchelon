@@ -6,6 +6,7 @@
 #include "local_search/InterSwapNeigh.h"
 #include "local_search/IntraReinsertionNeigh.h"
 #include "local_search/IntraSwapNeigh.h"
+#include "local_search/IntraTwoOptNeigh.h"
 #include "util/Validators.h"
 
 int main(int argc, const char* argv[]) {
@@ -37,11 +38,14 @@ int main(int argc, const char* argv[]) {
         IntraSwapNeigh<1, 2> intraSwap2;
         IntraReinsertionNeigh<1> intraReinsertion;
         IntraReinsertionNeigh<2> intraReinsertion2;
+        IntraTwoOptNeigh twoOpt;
+
         for (auto& route : solution.se) {
             while (intraSwap.explore(route, data.seData));
             while (intraSwap2.explore(route, data.seData));
             while (intraReinsertion.explore(route, data.seData));
             while (intraReinsertion2.explore(route, data.seData));
+            while (twoOpt.explore(route, data.seData));
         }
 
         InterSwapNeigh<1, 1> interSwap(rng);

@@ -1,0 +1,84 @@
+#pragma once
+
+#include <algorithm>
+#include <vector>
+
+#include "data/EchelonData.h"
+#include "data/Route.h"
+#include "data/Solution.h"
+
+/**
+ * @brief Intra-route two-opt neighborhood for the 2EVRP
+ *
+ * This neighborhood performs two-opt moves within a single route by reversing
+ * a segment of vertices. Two-opt removes two edges and reconnects the segments
+ * in the only possible way to maintain a valid tour, which involves reversing
+ * one of the segments.
+ *
+ * The implementation follows similar patterns to other neighborhoods:
+ * - Efficient distance calculations
+ * - Special cases for adjacent edges
+ * - std::reverse for zero-allocation segment reversal
+ */
+class IntraTwoOptNeigh {
+   public:
+    /**
+     * @brief Constructs the neighborhood
+     */
+    IntraTwoOptNeigh() = default;
+
+    /**
+     * @brief Explores the neighborhood for an improving move
+     *
+     * For each pair of edges, evaluates the two-opt move that would remove
+     * those edges and reconnect the tour segments by reversing the segment
+     * between them.
+     *
+     * @param route Route to explore
+     * @param data Problem instance data
+     * @return true if an improving move was found and applied
+     */
+    template <typename V>
+    bool explore(Route<V>& route, const EchelonData& data) {
+        // For each first edge
+        for (size_t pos1 = 0; pos1 < route.size(); pos1++) {
+            // For each second edge
+            for (size_t pos2 = pos1 + 3; pos2 < route.size(); pos2++) {
+                if (this->evaluate(data, route, pos1, pos2)) {
+                    this->apply(data, route, pos1, pos2);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @brief Evaluates a two-opt move
+     */
+    template <typename V>
+    bool evaluate(const EchelonData& data, Route<V>& route, int pos1, int pos2) {
+        // Get vertex indices
+        const auto pos1Prev = route.getPrevId(pos1);
+        const auto pos2Next = route.getNextId(pos2);
+
+        // Remove edges (i,i+1) and (j,j+1)
+        // Add edges (i,j) and (i+1,j+1)
+        const auto oldDist = data.distance(pos1Prev, route[pos1]) + data.distance(route[pos2], pos2Next);
+        const auto newDist = data.distance(pos1Prev, route[pos2]) + data.distance(route[pos1], pos2Next);
+        const auto deltaCost = newDist - oldDist;
+
+        const auto newCostViol = CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
+        return newCostViol < route.costViol;
+    }
+
+    /**
+     * @brief Applies a two-opt move
+     */
+    template <typename V>
+    void apply(const EchelonData& data, Route<V>& route, int i, int j) {
+        // Reverse the segment from i+1 to j
+        std::reverse(route.vertices.begin() + i, route.vertices.begin() + j + 1);
+        route.syncStats(data);
+    }
+};

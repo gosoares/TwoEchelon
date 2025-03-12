@@ -36,6 +36,7 @@ set(ALGORITHMS
 set(NEIGHBORHOODS
     src/local_search/IntraSwapNeigh.h
     src/local_search/IntraReinsertionNeigh.h
+    src/local_search/IntraTwoOptNeigh.h
     src/local_search/InterSwapNeigh.h
 )
 

@@ -33,6 +33,10 @@ set(ALGORITHMS
     src/algos/CheapestInsertionRepair.h src/algos/CheapestInsertionRepair.cpp
 )
 
+set(NEIGHBORHOODS
+    src/local_search/InterSwapNeigh.h
+)
+
 set(UTILS
     src/util/RNG.h src/util/RNG.cpp
     src/util/Validators.h
@@ -43,6 +47,7 @@ add_executable(2ECVRP
     src/main.cpp
     ${DATA}
     ${ALGORITHMS}
+    ${NEIGHBORHOODS}
     ${UTILS}
 )
 

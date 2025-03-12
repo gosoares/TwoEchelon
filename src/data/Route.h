@@ -111,6 +111,7 @@ struct Route {
     void emplace_back(V&& vertex) { vertices.emplace_back(source, vertices); }
     void pop_back() { vertices.pop_back(); }
     bool empty() const { return vertices.empty(); }
+    void clear() { vertices.clear(); }
     auto& back() { return vertices.back(); }
     const auto& back() const { return vertices.back(); }
     auto insert(typename std::vector<V>::iterator pos, const V& vertex) { return vertices.insert(pos, vertex); }

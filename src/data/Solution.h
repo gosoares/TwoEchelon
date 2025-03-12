@@ -53,6 +53,7 @@ struct EchelonSolution {
     void emplace_back(int source, std::vector<V>&& vertices = {}) { routes.emplace_back(source, vertices); }
     void pop_back() { routes.pop_back(); }
     bool empty() const { return routes.empty(); }
+    void clear() { routes.clear(); }
     auto& back() { return routes.back(); }
     const auto& back() const { return routes.back(); }
     auto insert(typename std::vector<V>::iterator pos, const V& vertex) { return routes.insert(pos, vertex); }

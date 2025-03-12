@@ -3,6 +3,7 @@
 #include "algos/CheapestInsertionRepair.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
+#include "local_search/InterSwapNeigh.h"
 #include "util/Validators.h"
 
 int main(int argc, const char* argv[]) {
@@ -21,12 +22,24 @@ int main(int argc, const char* argv[]) {
     Data data = Data::fromFile(instancePath);
     data.print();
 
-    RNG rng;
-    CheapestInsertionRepair repair(rng);
-    Solution solution = repair.construct(data);
-    std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation << std::endl;
+    for (int i = 0; i < 100; i++) {
+        std::cout << "Iteration " << i << std::endl;
+        RNG rng(i);
+        CheapestInsertionRepair repair(rng);
+        Solution solution = repair.construct(data);
+        std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation
+                  << std::endl;
+        Validators::validateSolution(solution, data);
 
-    Validators::validateSolution(solution, data);
+        InterSwapNeigh interSwap(rng);
+        while (interSwap.explore(solution.se, data.seData));
+        solution.syncSatelliteDemands();
+        repair.repairFirstEchelon(solution, data);
+        solution.syncCostViol();
+        std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation
+                  << std::endl;
+        Validators::validateSolution(solution, data);
+    }
 
     return 0;
 }

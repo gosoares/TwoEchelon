@@ -17,6 +17,7 @@ void CheapestInsertionRepair::repair(Solution& solution, const Data& data) {
 }
 
 void CheapestInsertionRepair::repairFirstEchelon(Solution& solution, const Data& data) {
+    solution.fe.clear();
     // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
     std::vector<int> demands = solution.satelliteDemands;
     const auto& feData = data.feData;

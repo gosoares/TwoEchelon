@@ -4,6 +4,7 @@
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
+#include "local_search/inter/InterReinsertionNeigh.h"
 #include "local_search/inter/InterSwapNeigh.h"
 #include "local_search/intra/IntraRVND.h"
 #include "local_search/intra/IntraReinsertionNeigh.h"
@@ -40,6 +41,8 @@ int main(int argc, const char* argv[]) {
     std::vector<std::unique_ptr<InterNeighborhood>> interNeighs;
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 1>>());
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
+    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
+    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
 
     IntraRVND intraRVND(rng, intraNeighs);
     InterRVND interRVND(rng, interNeighs, intraRVND);

@@ -42,6 +42,7 @@ set(NEIGHBORHOODS
 
     src/local_search/inter/InterNeighborhood.h
     src/local_search/inter/InterSwapNeigh.h
+    src/local_search/inter/InterReinsertionNeigh.h
     src/local_search/inter/InterRVND.h
 )
 

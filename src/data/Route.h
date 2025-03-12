@@ -112,10 +112,18 @@ struct Route {
     void pop_back() { vertices.pop_back(); }
     bool empty() const { return vertices.empty(); }
     void clear() { vertices.clear(); }
+    auto erase(const std::vector<V>::iterator& pos) { return vertices.erase(pos); }
+    auto erase(const std::vector<V>::iterator& first, const std::vector<V>::iterator& last) {
+        return vertices.erase(first, last);
+    }
     auto& back() { return vertices.back(); }
     const auto& back() const { return vertices.back(); }
-    auto insert(typename std::vector<V>::iterator pos, const V& vertex) { return vertices.insert(pos, vertex); }
-    auto insert(typename std::vector<V>::iterator pos, V&& vertex) { return vertices.insert(pos, vertex); }
+    auto insert(const std::vector<V>::iterator& pos, const V& vertex) { return vertices.insert(pos, vertex); }
+    auto insert(const std::vector<V>::iterator& pos, V&& vertex) { return vertices.insert(pos, vertex); }
+    template <typename InputIt>
+    auto insert(const std::vector<V>::iterator& pos, InputIt first, InputIt last) {
+        return vertices.insert(pos, first, last);
+    }
     auto& operator[](size_t index) { return vertices[index]; }
     const auto& operator[](size_t index) const { return vertices[index]; }
     const auto begin() const { return vertices.begin(); }

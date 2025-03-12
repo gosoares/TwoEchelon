@@ -54,10 +54,18 @@ struct EchelonSolution {
     void pop_back() { routes.pop_back(); }
     bool empty() const { return routes.empty(); }
     void clear() { routes.clear(); }
+    auto erase(const std::vector<Route<V>>::iterator& pos) { return routes.erase(pos); }
+    auto erase(const std::vector<Route<V>>::iterator& first, const std::vector<Route<V>>::iterator& last) {
+        return routes.erase(first, last);
+    }
     auto& back() { return routes.back(); }
     const auto& back() const { return routes.back(); }
-    auto insert(typename std::vector<V>::iterator pos, const V& vertex) { return routes.insert(pos, vertex); }
-    auto insert(typename std::vector<V>::iterator pos, V&& vertex) { return routes.insert(pos, vertex); }
+    auto insert(const std::vector<Route<V>>::iterator& pos, const V& vertex) { return routes.insert(pos, vertex); }
+    auto insert(const std::vector<Route<V>>::iterator& pos, V&& vertex) { return routes.insert(pos, vertex); }
+    template <typename InputIt>
+    auto insert(const std::vector<Route<V>>::iterator& pos, InputIt first, InputIt last) {
+        return routes.insert(pos, first, last);
+    }
     auto& operator[](size_t index) { return routes[index]; }
     const auto& operator[](size_t index) const { return routes[index]; }
     const auto begin() const { return routes.begin(); }

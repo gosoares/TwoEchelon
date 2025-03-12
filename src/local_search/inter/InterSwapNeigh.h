@@ -1,4 +1,12 @@
 #pragma once
+#include <algorithm>
+#include <array>
+#include <numeric>
+#include <vector>
+
+#include "InterNeighborhood.h"
+#include "data/EchelonData.h"
+#include "data/Route.h"
 
 /**
  * @brief Inter-route block swap neighborhood for the 2EVRP
@@ -21,28 +29,11 @@
  * - Block operations are unrolled at compile time
  * - Memory operations are minimized
  */
-
-#include <algorithm>
-#include <array>
-#include <numeric>
-#include <vector>
-
-#include "InterNeighborhood.h"
-#include "data/EchelonData.h"
-#include "data/Route.h"
-#include "data/Solution.h"
-#include "util/RNG.h"
-
 template <std::size_t B1 = 1, std::size_t B2 = 1>
 struct InterSwapNeigh : public InterNeighborhood {
     static_assert(B1 > 0 && B2 > 0, "Block sizes must be greater than zero");
 
-    /**
-     * @brief Constructs the neighborhood with a random number generator
-     * @param rng Random number generator used to shuffle route pairs
-     */
-    InterSwapNeigh(RNG& rng)
-        : rng(rng) {}
+    InterSwapNeigh() = default;
 
     /**
      * @brief Explores the neighborhood for an improving move
@@ -56,7 +47,7 @@ struct InterSwapNeigh : public InterNeighborhood {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    inline bool explore(EchelonSolution<V>& sol, const EchelonData& data);
+    inline bool explore(const EchelonData& data, Route<V>& route1, Route<V>& route2);
 
     /**
      * @brief Evaluates a block swap move between two routes
@@ -93,38 +84,34 @@ struct InterSwapNeigh : public InterNeighborhood {
     template <typename V>
     void apply(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j);
 
-    bool explore(EchelonSolution<FeVertex>& sol, const EchelonData& data) { return explore<FeVertex>(sol, data); }
-    bool explore(EchelonSolution<int>& sol, const EchelonData& data) { return explore<int>(sol, data); }
-
-   private:
-    RNG& rng;
+    bool explore(const EchelonData& data, Route<FeVertex>& route1, Route<FeVertex>& route2) override {
+        return explore<FeVertex>(data, route1, route2);
+    }
+    bool explore(const EchelonData& data, Route<int>& route1, Route<int>& route2) override {
+        return explore<int>(data, route1, route2);
+    }
 };
 
 template <std::size_t B1, std::size_t B2>
 template <typename V>
-bool InterSwapNeigh<B1, B2>::explore(EchelonSolution<V>& sol, const EchelonData& data) {
-    this->rng.shuffle(sol.routePairs.begin(), sol.routePairs.end());
-    for (const auto& [r1, r2] : sol.routePairs) {
-        auto& route1 = sol.routes[r1];
-        auto& route2 = sol.routes[r2];
-        // evaluate swap move for each valid block position in the routes
-        for (size_t i = 0; i + B1 <= route1.size(); i++) {
-            for (size_t j = 0; j + B2 <= route2.size(); j++) {
-                if (this->evaluate(data, route1, route2, i, j)) {
-                    this->apply(data, route1, route2, i, j);
-                    return true;
-                }
+bool InterSwapNeigh<B1, B2>::explore(const EchelonData& data, Route<V>& route1, Route<V>& route2) {
+    // evaluate swap move for each valid block position in the routes
+    for (size_t i = 0; i + B1 <= route1.size(); i++) {
+        for (size_t j = 0; j + B2 <= route2.size(); j++) {
+            if (this->evaluate(data, route1, route2, i, j)) {
+                this->apply(data, route1, route2, i, j);
+                return true;
             }
         }
+    }
 
-        if constexpr (B1 != B2) {
-            // If B1 != B2, we need to check the reverse order as well
-            for (size_t j = 0; j + B1 <= route2.size(); j++) {
-                for (size_t i = 0; i + B2 <= route1.size(); i++) {
-                    if (this->evaluate(data, route2, route1, j, i)) {
-                        this->apply(data, route2, route1, j, i);
-                        return true;
-                    }
+    if constexpr (B1 != B2) {
+        // If B1 != B2, we need to check the reverse order as well
+        for (size_t j = 0; j + B1 <= route2.size(); j++) {
+            for (size_t i = 0; i + B2 <= route1.size(); i++) {
+                if (this->evaluate(data, route2, route1, j, i)) {
+                    this->apply(data, route2, route1, j, i);
+                    return true;
                 }
             }
         }

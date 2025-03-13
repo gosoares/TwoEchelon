@@ -2,6 +2,7 @@
 #define DATA_H
 #pragma once
 
+#include <chrono>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -41,6 +42,8 @@ class Data {
     const int nbSatellites = feData.nbDestinations;
     const int nbCustomers = seData.nbDestinations;
 
+    const std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
+
     Data(const EchelonData& feData, const EchelonData& seData)
         : feData(feData)
         , seData(seData) {};
@@ -51,6 +54,11 @@ class Data {
      * @return Data object containing first and second echelon data
      */
     static Data fromFile(const std::string& path);
+
+    auto elapsedTime() const {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime)
+            .count();
+    }
 
     /**
      * @brief Prints instance information

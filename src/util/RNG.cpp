@@ -8,13 +8,9 @@
 #include <chrono>
 #include <stdexcept>
 
-unsigned int RNG::generateSeed() {
-    return static_cast<unsigned int>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
-}
-
 RNG::RNG(unsigned int seed)
     : realDist(0.0, 1.0)
-    , seed(seed) {
+    , seed(static_cast<unsigned int>(std::chrono::high_resolution_clock::now().time_since_epoch().count())) {
     this->generator.seed(static_cast<unsigned int>(this->seed));
 }
 

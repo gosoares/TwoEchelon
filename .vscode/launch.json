@@ -7,7 +7,8 @@
             "request": "launch",
             "program": "${command:cmake.launchTargetPath}",
             "args": [
-                "instances/Set2a/E-n22-k4-s6-17.dat"
+                "instances/Set2a/E-n22-k4-s6-17.dat",
+                "-v"
             ],
             "stopAtEntry": false,
             "cwd": "${workspaceFolder}",

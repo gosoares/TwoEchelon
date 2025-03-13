@@ -33,7 +33,7 @@ target_link_libraries(RNGTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RNGTest)
 
 # RestrictedCandidateList test
-add_executable(RestrictedCandidateListTest algos/RestrictedCandidateListTest.cpp ../src/util/RNG.cpp)
+add_executable(RestrictedCandidateListTest ../src/util/RNG.cpp)
 target_include_directories(RestrictedCandidateListTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(RestrictedCandidateListTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RestrictedCandidateListTest)
@@ -43,7 +43,7 @@ add_executable(CheapestInsertionRepairTest
     algos/CheapestInsertionRepairTest.cpp
     ../src/util/RNG.cpp
     ../src/data/Data.cpp
-    ../src/algos/CheapestInsertionRepair.cpp
+    ../src/algos/IRepairAlgo.cpp
 )
 target_include_directories(CheapestInsertionRepairTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(CheapestInsertionRepairTest GTest::gtest_main GTest::gtest)

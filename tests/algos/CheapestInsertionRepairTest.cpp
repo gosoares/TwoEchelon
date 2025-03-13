@@ -80,7 +80,7 @@ TEST_F(CheapestInsertionRepairTest, RepairSecondEchelon) {
 
     // Create one route with customer 3 missing
     solution.se.emplace_back(1, std::vector<int>{4, 5});  // Route from satellite 1
-    repair.repair(solution, this->data);
+    repair.completeRepair(solution, this->data);
 
     // All customers should be visited
     std::vector<bool> visited(6, false);

@@ -1,13 +1,13 @@
-#include "CheapestInsertionRepair.h"
+#include "IRepairAlgo.h"
 
-Solution CheapestInsertionRepair::construct(const Data& data) {
+Solution IRepairAlgo::construct(const Data& data) {
     auto solution = Solution(data.nbSatellites);
-    this->repair(solution, data);
+    this->completeRepair(solution, data);
     solution.syncStats();
     return solution;
 }
 
-void CheapestInsertionRepair::repair(Solution& solution, const Data& data) {
+void IRepairAlgo::completeRepair(Solution& solution, const Data& data) {
     // repair second echelon routes
     repair(solution.se, data.seData, data.seData.demands);
     solution.syncSatelliteDemands();
@@ -16,7 +16,7 @@ void CheapestInsertionRepair::repair(Solution& solution, const Data& data) {
     repairFirstEchelon(solution, data);
 }
 
-void CheapestInsertionRepair::repairFirstEchelon(Solution& solution, const Data& data) {
+void IRepairAlgo::repairFirstEchelon(Solution& solution, const Data& data) {
     solution.fe.clear();
     // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
     std::vector<int> demands = solution.satelliteDemands;
@@ -33,7 +33,7 @@ void CheapestInsertionRepair::repairFirstEchelon(Solution& solution, const Data&
     repair(solution.fe, data.feData, demands);
 }
 
-std::vector<FeVertex> CheapestInsertionRepair::getUnvisitedVertices(
+std::vector<FeVertex> IRepairAlgo::getMissingVertices(
     const EchelonSolution<FeVertex>&, const EchelonData& data, const std::vector<int>& demands
 ) const {
     // In the first echelon, the unvisited vertices are the destinations that still have demand to be delivered
@@ -46,8 +46,9 @@ std::vector<FeVertex> CheapestInsertionRepair::getUnvisitedVertices(
     return unvisited;
 }
 
-std::vector<int> CheapestInsertionRepair::
-    getUnvisitedVertices(const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>&) const {
+std::vector<int>
+IRepairAlgo::getMissingVertices(const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>&)
+    const {
     // Create visited flags array initialized to false
     std::vector<bool> visited(data.destinations.back() + 1, false);
 

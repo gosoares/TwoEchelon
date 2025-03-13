@@ -4,6 +4,7 @@
 
 #include <algorithm>  // for std::max and std::min
 
+#include "algos/IRepairAlgo.h"
 #include "data/CostViol.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"
@@ -18,29 +19,9 @@
  * position across all available routes, or creates a new route if beneficial. The cost
  * considers both the increase in route distance and capacity violations.
  */
-struct CheapestInsertionRepair {
+struct CheapestInsertionRepair : public IRepairAlgo {
     CheapestInsertionRepair(RNG& rng)
         : rng(rng) {};
-
-    /**
-     * @brief Constructs a new solution from scratch using cheapest insertion.
-     */
-    Solution construct(const Data& data);
-
-    /**
-     * @brief Repairs an existing solution by inserting unassigned vertices.
-     * First repairs second echelon routes, then creates full-truckload routes for
-     * satellites with excess demand, and finally repairs first echelon routes.
-     */
-    void repair(Solution& solution, const Data& data);
-
-    /**
-     * @brief Repairs the first echelon routes by first creating full-truckload routes for
-     * satellites with excess demand, them calling the general repair method.
-     * @param sol Solution to be repaired
-     * @param data Data specific to the echelon
-     */
-    void repairFirstEchelon(Solution& solution, const Data& data);
 
     /**
      * @brief Repairs a set of routes by inserting unassigned vertices.
@@ -51,6 +32,13 @@ struct CheapestInsertionRepair {
      */
     template <typename V>
     void repair(EchelonSolution<V>& sol, const EchelonData& data, const std::vector<int>& demands);
+
+    void repair(EchelonSolution<FeVertex>& sol, const EchelonData& data, const std::vector<int>& demands) override {
+        return repair<FeVertex>(sol, data, demands);
+    }
+    void repair(EchelonSolution<int>& sol, const EchelonData& data, const std::vector<int>& demands) override {
+        return repair<int>(sol, data, demands);
+    }
 
     /**
      * @brief Inserts a vertex in the cheapest feasible position among all routes.
@@ -74,24 +62,13 @@ struct CheapestInsertionRepair {
      */
     template <typename V>
     inline double getInsertionCost(const Route<V>& route, const EchelonData& data, V vertex, int position) const;
-
-    /**
-     * @brief getUnvisitedVertices: Get the vertices from all destinations in `data` that is not visited by any route in
-     * `routes`. Two implementations are provided, one for each echelon.
-     * */
-    std::vector<FeVertex> getUnvisitedVertices(
-        const EchelonSolution<FeVertex>& solution, const EchelonData& data, const std::vector<int>& demands
-    ) const;
-    std::vector<int> getUnvisitedVertices(
-        const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>& demands
-    ) const;
 };
 
 template <typename V>
 void CheapestInsertionRepair::repair(
     EchelonSolution<V>& sol, const EchelonData& data, const std::vector<int>& demands
 ) {
-    std::vector<V> unvisited = getUnvisitedVertices(sol, data, demands);
+    std::vector<V> unvisited = getMissingVertices(sol, data, demands);
     rng.shuffle(unvisited.begin(), unvisited.end());
 
     for (const auto vertex : unvisited) {

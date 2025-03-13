@@ -29,8 +29,9 @@ set(DATA
 )
 
 set(ALGORITHMS
+    src/algos/IRepairAlgo.h src/algos/IRepairAlgo.cpp
     src/algos/RestrictedCandidateList.h
-    src/algos/CheapestInsertionRepair.h src/algos/CheapestInsertionRepair.cpp
+    src/algos/CheapestInsertionRepair.h
 )
 
 set(NEIGHBORHOODS

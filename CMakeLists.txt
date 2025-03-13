@@ -22,6 +22,9 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(argparse)
 
+find_package(spdlog REQUIRED) # apt install libspdlog-dev / brew install spdlog
+set(SPDLOG_USE_STD_FORMAT ON)
+
 set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
     src/data/Route.h src/data/FeVertex.h
@@ -49,8 +52,11 @@ set(NEIGHBORHOODS
 )
 
 set(UTILS
+    src/util/ExecutionParameters.h
     src/util/RNG.h src/util/RNG.cpp
     src/util/Validators.h
+    src/util/Formatters.h
+    src/util/Logger.h
 )
 
 # Main executable
@@ -62,7 +68,7 @@ add_executable(2ECVRP
     ${UTILS}
 )
 
-target_link_libraries(2ECVRP ilocplex concert cplex m pthread argparse)
+target_link_libraries(2ECVRP PRIVATE ilocplex concert cplex m pthread argparse spdlog::spdlog)
 
 # Add tests directory
 add_subdirectory(tests)

@@ -1,18 +1,12 @@
-/**
- * @file RNG.cpp
- * @brief Implementation of the RNG (Random Number Generator) class
- */
-
 #include "util/RNG.h"
 
 #include <chrono>
 #include <stdexcept>
 
 RNG::RNG(unsigned int seed)
-    : realDist(0.0, 1.0)
-    , seed(static_cast<unsigned int>(std::chrono::high_resolution_clock::now().time_since_epoch().count())) {
-    this->generator.seed(static_cast<unsigned int>(this->seed));
-}
+    : generator(seed)
+    , realDist(0.0, 1.0)
+    , seed(seed) {}
 
 unsigned int RNG::getSeed() const { return this->seed; }
 

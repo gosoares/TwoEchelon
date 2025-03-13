@@ -1,9 +1,9 @@
-#ifndef ROUTE_H
-#define ROUTE_H
 #pragma once
 
 #include <algorithm>
 #include <concepts>
+#include <format>
+#include <print>
 #include <ranges>
 #include <type_traits>
 #include <vector>
@@ -73,7 +73,7 @@ struct Route : private std::vector<V> {
     int id(size_t index) const { return VertexTraits<V>::id((*this)[index]); }
 
     /** @brief Get delivered demand at given position */
-    int demand(size_t index, const EchelonData data) const { return VertexTraits<V>::demand((*this)[index], data); }
+    int demand(size_t index, const EchelonData& data) const { return VertexTraits<V>::demand((*this)[index], data); }
 
     /** @brief Get the id of the vertex after `index` */
     int getPrevId(size_t index) const { return index == 0 ? source : id(index - 1); }
@@ -84,7 +84,7 @@ struct Route : private std::vector<V> {
     bool isFeasible() const { return costViol.isFeasible(); }
 
     /** @brief Counts how many routes in `routes` depart from `source` */
-    static int nbFromSource(const std::vector<Route<V> >& routes, int source) {
+    static int nbFromSource(const std::vector<Route<V>>& routes, int source) {
         return std::ranges::count_if(routes, [source](const Route<V>& r) { return r.source == source; });
     }
 
@@ -123,5 +123,3 @@ using FeRoute = Route<FeVertex>;
 
 /** @brief Second echelon route type */
 using SeRoute = Route<int>;
-
-#endif  // ROUTE_H

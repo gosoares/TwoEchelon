@@ -20,12 +20,14 @@
         "gtest",
         "ilocplex",
         "ILOG",
+        "libspdlog",
         "Makefiles",
         "minknap",
         "pthread",
         "rvnd",
         "RVND",
         "Scal",
+        "spdlog",
         "Wextra",
         "Wregister"
     ],
@@ -130,6 +132,7 @@
         "cfenv": "cpp",
         "coroutine": "cpp",
         "shared_mutex": "cpp",
-        "stdfloat": "cpp"
+        "stdfloat": "cpp",
+        "expected": "cpp"
     },
 }

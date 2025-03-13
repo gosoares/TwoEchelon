@@ -18,13 +18,6 @@ TEST_F(RNGTest, SeedConstructorAndGetter) {
     EXPECT_EQ(rng.getSeed(), seed);
 }
 
-TEST_F(RNGTest, DefaultConstructorGeneratesDifferentSeeds) {
-    RNG rng1;
-    RNG rng2;
-    // Two RNGs created in quick succession should have different seeds
-    EXPECT_NE(rng1.getSeed(), rng2.getSeed());
-}
-
 TEST_F(RNGTest, RandomIntInRange) {
     RNG rng(42);
     const int min = -10;

@@ -1,0 +1,57 @@
+#pragma once
+
+#include "data/CostViol.h"
+#include "data/EchelonData.h"
+#include "data/FeVertex.h"
+#include "data/Route.h"
+#include "data/Solution.h"
+#include "spdlog/fmt/ostr.h"
+
+// #### FeVertex
+inline std::ostream& operator<<(std::ostream& os, const FeVertex& vertex) { return os << vertex.id; }
+template <>
+struct fmt::formatter<FeVertex> : fmt::ostream_formatter {};
+
+// #### CostViol
+inline std::ostream& operator<<(std::ostream& os, const CostViol& costViol) {
+    return os << fmt::format("{{{:9.4f}, {:d}}}", costViol.cost, costViol.violation);
+}
+template <>
+struct fmt::formatter<CostViol> : fmt::ostream_formatter {};
+
+// #### Route
+template <typename V>
+std::ostream& operator<<(std::ostream& os, const Route<V>& route) {
+    std::string verticesStr;
+    for (const V& v : route) {
+        verticesStr += fmt::format(" {}", VertexTraits<V>::id(v));
+    }
+
+    return os << fmt::format(
+               "Route(Source={}, Load={:4d}, CostViol={}): {}", route.source, route.load, route.costViol, verticesStr
+           );
+}
+template <typename V>
+struct fmt::formatter<Route<V>> : fmt::ostream_formatter {};
+
+// #### EchelonSolution
+template <typename V>
+std::ostream& operator<<(std::ostream& os, const EchelonSolution<V>& solution) {
+    for (const Route<V>& route : solution) {
+        os << route << "\n";
+    }
+    return os;
+}
+template <typename V>
+struct fmt::formatter<EchelonSolution<V>> : fmt::ostream_formatter {};
+
+// #### Solution
+inline std::ostream& operator<<(std::ostream& os, const Solution& solution) {
+    os << "Solution(CostViol=" << solution.costViol << "):\n\n";
+    os << "First echelon routes:\n" << solution.fe;
+    os << "\nSecond echelon routes:\n" << solution.se;
+    return os;
+}
+
+template <>
+struct fmt::formatter<Solution> : fmt::ostream_formatter {};

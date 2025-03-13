@@ -2,6 +2,7 @@
 #define RNG_H
 
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <random>
 #include <stdexcept>
@@ -30,7 +31,7 @@ class RNG {
      * @brief Constructor that optionally takes a seed
      * @param seed The seed value for the random number generator. If not provided, one will be generated.
      */
-    explicit RNG(unsigned int seed = generateSeed());
+    explicit RNG(unsigned int seed);
 
     /**
      * @brief Gets the seed used to initialize this RNG
@@ -86,12 +87,6 @@ class RNG {
     }
 
    private:
-    /**
-     * @brief Generates a seed using the current time
-     * @return A seed value generated from the current time
-     */
-    static unsigned int generateSeed();
-
     std::mt19937 generator;                           ///< Mersenne Twister generator
     std::uniform_real_distribution<double> realDist;  ///< Distribution for getRandomDouble
     unsigned int seed;                                ///< Stored seed value

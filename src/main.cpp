@@ -1,6 +1,7 @@
 #include <iostream>
 
 #include "algos/CheapestInsertionRepair.h"
+#include "algos/IteratedLocalSearchAlgo.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
@@ -47,30 +48,11 @@ int main(int argc, const char* argv[]) {
     IntraRVND intraRVND(rng, intraNeighs);
     InterRVND interRVND(rng, interNeighs, intraRVND);
 
-    for (int i = 0; i < 1000; i++) {
-        // construct solution
-        Solution solution = repair.construct(data);
-        std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation
-                  << std::endl;
-        Validators::validateSolution(solution, data);
+    IteratedLocalSearchAlgo ils(repair, interRVND);
 
-        // improve second echelon
-        interRVND.improve(solution.se, data.seData);
-
-        // reconstruct first echelon
-        solution.syncSatelliteDemands();
-        repair.repairFirstEchelon(solution, data);
-        solution.syncCostViol();
-
-        // improve first echelon
-        interRVND.improve(solution.fe, data.feData);
-        solution.syncCostViol();
-
-        std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation
-                  << std::endl
-                  << std::endl;
-        Validators::validateSolution(solution, data);
-    }
+    auto solution = ils.run(data);
+    std::cout << "Solution cost: " << solution.costViol.cost << " viol: " << solution.costViol.violation << std::endl;
+    Validators::validateSolution(solution, data);
 
     return 0;
 }

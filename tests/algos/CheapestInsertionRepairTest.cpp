@@ -173,7 +173,7 @@ TEST_F(CheapestInsertionRepairTest, UnvisitedInFirstEchelonBasedOnDemand) {
     solution.syncSatelliteDemands();  // Total demand for satellite 1 is now 3
 
     solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(1, 2)});  // Only deliver 2 units
-    repair.repairFirstEchelon(solution, this->data);
+    repair.reconstructFirstEchelon(solution, this->data);
 
     // Check that first echelon routes now satisfy the full demand
     int totalDeliveredToSat1 = 0;

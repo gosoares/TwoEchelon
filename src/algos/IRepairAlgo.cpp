@@ -13,10 +13,11 @@ void IRepairAlgo::completeRepair(Solution& solution, const Data& data) {
     solution.syncSatelliteDemands();
 
     // repair first echelon routes
-    repairFirstEchelon(solution, data);
+    reconstructFirstEchelon(solution, data);
 }
 
-void IRepairAlgo::repairFirstEchelon(Solution& solution, const Data& data) {
+void IRepairAlgo::reconstructFirstEchelon(Solution& solution, const Data& data) {
+    solution.syncSatelliteDemands();
     solution.fe.clear();
     // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
     std::vector<int> demands = solution.satelliteDemands;

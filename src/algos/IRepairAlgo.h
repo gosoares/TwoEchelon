@@ -30,7 +30,7 @@ struct IRepairAlgo {
      * @param sol Solution to be repaired
      * @param data Data specific to the echelon
      */
-    void repairFirstEchelon(Solution& solution, const Data& data);
+    void reconstructFirstEchelon(Solution& solution, const Data& data);
 
    protected:
     /**

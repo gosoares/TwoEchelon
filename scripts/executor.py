@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import os
+import subprocess
+import time
+from os import cpu_count, getloadavg, makedirs
+
+from data import ExecutionItem, ExecutionOptions, read_data
+from util import build_project, save_git_commit_hash
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run all instances of TSPrd.")
+    parser.add_argument(
+        "output_folder",
+        action="store",
+        type=str,
+        help="Which folder to save the output files.",
+    )
+    parser.add_argument(
+        "n_threads",
+        action="store",
+        type=int,
+        help="Number of threads to execute concurrently.",
+    )
+    args = parser.parse_args()
+    option = ExecutionOptions(args.output_folder)
+    execute_all_from([option], args.n_threads)
+
+
+def execute_instance(exec: ExecutionItem):
+    """Execute the instance and save the output."""
+    makedirs(exec.output_file.rsplit("/", 1)[0], exist_ok=True)
+    binary_path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../out/build/release/2ECVRP"
+    )
+    run_command = "{} -l info -o {} {}".format(
+        binary_path, exec.output_file, exec.instance.instance_path
+    )
+
+    if os.path.exists(exec.output_file):
+        return exec  # Skip execution if output file already exists (assumed to be complete)
+
+    try:
+        process = subprocess.run(
+            [run_command], shell=True, capture_output=True, text=True
+        )
+        if process.returncode != 0:
+            _log_error(exec, run_command, process=process)
+    except subprocess.SubprocessError as e:
+        _log_error(exec, run_command, error=e)
+
+    return exec
+
+
+def _log_error(exec: ExecutionItem, run_command: str, process=None, error=None):
+    error_file = os.path.join(exec.options.output_folder, "errors.txt")
+    with open(error_file, "a") as f:
+        f.write(f"\n{'='*80}\n")
+        f.write(f"Error running instance: {exec.instance.name}\n")
+        f.write(f"Command: {run_command}\n")
+        if process:
+            f.write(f"Return code: {process.returncode}\n")
+            f.write("\nStandard Output:\n")
+            f.write(process.stdout or "(no output)")
+            f.write("\n\nStandard Error:\n")
+            f.write(process.stderr or "(no error output)")
+            f.write("\n")
+        if error:
+            f.write(f"Error: {error}\n")
+    raise Exception(
+        f"Failed to execute {exec.instance.name}: {str(error)}. "
+        f"Check {error_file} for details."
+    )
+
+
+def execute_all(execs: list[ExecutionItem], n_threads: int):
+    """Execute all items using n_threads."""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=n_threads) as executor:
+        total_elements = len(execs)
+        current_element = 0
+        start_time = time.time()
+        print(" Executed  |   Time   |  Load   | Last Instance")
+        for exec in executor.map(execute_instance, execs):
+            total_cores = cpu_count()
+            current_element += 1
+            current_time = time.time() - start_time
+
+            print(
+                "\r {:4d}/{:4d} | {:02d}:{:02d}:{:02d} | {:2.2f}/{:<2d} | {}".format(
+                    current_element,
+                    total_elements,
+                    int(current_time / 3600),
+                    int(current_time / 60 % 60),
+                    int(current_time % 60),
+                    getloadavg()[0],
+                    total_cores,
+                    f"{exec.instance.set}/{exec.instance.name}({exec.exec_id})",
+                ),
+                end="   ",
+                flush=True,
+            )
+
+
+def execute_all_from(options: list[ExecutionOptions], n_threads: int):
+    """Execute all instances with each of given options using n_threads."""
+    execs = setup_executions(options)
+    execute_all(execs, n_threads)
+
+
+def setup_executions(options: list[ExecutionOptions]) -> list[ExecutionItem]:
+    """Setup the execution and return the list of execution items"""
+
+    build_project()
+
+    for option in options:
+        makedirs(option.output_folder, exist_ok=True)
+        save_git_commit_hash(option.output_folder)
+        with open(os.path.join(option.output_folder, "options.txt"), "w") as f:
+            print(option.__dict__, file=f)
+
+    data = read_data()
+
+    # Create a list of execution items for each combination of instance and execution ID
+    executions: list[ExecutionItem] = []
+    for option in options:
+        for instance in data:
+            for exec_id in range(1, 6):
+                # Create a new execution item for each instance and execution ID
+                executions.append(
+                    ExecutionItem(
+                        instance=instance,
+                        exec_id=exec_id,
+                        options=option,
+                    )
+                )
+
+    return executions
+
+
+if __name__ == "__main__":
+    main()

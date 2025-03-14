@@ -14,7 +14,7 @@
 #include "util/Validators.h"
 
 void run(const Data& data, const ExecutionParameters& params) {
-    Logger::init(params.logLevel);
+    Logger::init(params.logLevel, params.outputFile);
     SPDLOG_LOGGER_INFO(Logger::solution(), "{}", params);
 
     RNG rng(params.seed);
@@ -47,8 +47,20 @@ void run(const Data& data, const ExecutionParameters& params) {
 }
 
 int main(int argc, const char* argv[]) {
-    auto params = ExecutionParameters::fromArgs(argc, argv);
-    Data data = Data::fromFile(params.instancePath);
-    run(data, params);
-    return 0;
+    try {
+        auto params = ExecutionParameters::fromArgs(argc, argv);
+        Data data = Data::fromFile(params.instancePath);
+        run(data, params);
+        return 0;
+    } catch (const std::exception& e) {
+        // Log error and ensure it's flushed
+        spdlog::error("Fatal error: {}", e.what());
+        spdlog::shutdown();
+        return 1;
+    } catch (...) {
+        // Log unknown errors
+        spdlog::error("Fatal error: Unknown exception occurred");
+        spdlog::shutdown();
+        return 2;
+    }
 }

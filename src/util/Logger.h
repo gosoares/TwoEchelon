@@ -4,6 +4,7 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -26,27 +27,27 @@ class Logger {
     static const std::shared_ptr<spdlog::logger> solEvolution() { return instance().solEvolutionLogger; }
 
     // Initialize loggers with custom settings
-    static void init(spdlog::level::level_enum level) {
+    static void init(spdlog::level::level_enum level, std::filesystem::path out) {
         auto& logger = instance();
 
         if (logger.initialized) throw std::runtime_error("Logger is already initialized");
         logger.initialized = true;
 
-        std::string logDir = "out/logs";
         auto consoleSink = std::make_shared<spdlog::sinks::stdout_color_sink_st>();
 
-        // Algorithm logger (file + console)
-        auto algoFileSink = std::make_shared<spdlog::sinks::basic_file_sink_st>(logDir + "/algorithm.log", true);
+        // Algorithm logger (console + file: out with `_algo` suffix)
+        auto algoFile = out.parent_path() / (out.stem().string() + "_algo" + out.extension().string());
+        auto algoFileSink = std::make_shared<spdlog::sinks::basic_file_sink_st>(algoFile);
         logger.algoLogger = std::make_shared<spdlog::logger>("alg", spdlog::sinks_init_list{algoFileSink, consoleSink});
 
         // Solution logger (file + console)
-        auto solutionFileSink = std::make_shared<spdlog::sinks::basic_file_sink_st>(logDir + "/solution.log", true);
+        auto solutionFileSink = std::make_shared<spdlog::sinks::basic_file_sink_st>(out);
         logger.solutionLogger =
             std::make_shared<spdlog::logger>("sol", spdlog::sinks_init_list{solutionFileSink, consoleSink});
 
-        // Solution evolution logger (file + console)
-        auto solEvolutionFileSink =
-            std::make_shared<spdlog::sinks::basic_file_sink_st>(logDir + "/solution_evolution.log", true);
+        // Solution evolution logger (console + file: out with `_evo` suffix)
+        auto solEvoFile = out.parent_path() / (out.stem().string() + "_evo" + out.extension().string());
+        auto solEvolutionFileSink = std::make_shared<spdlog::sinks::basic_file_sink_st>(solEvoFile, true);
         logger.solEvolutionLogger =
             std::make_shared<spdlog::logger>("evo", spdlog::sinks_init_list{solEvolutionFileSink, consoleSink});
 

@@ -54,7 +54,7 @@ set(NEIGHBORHOODS
 set(UTILS
     src/util/ExecutionParameters.h
     src/util/RNG.h src/util/RNG.cpp
-    src/util/Validators.h
+    src/util/Validators.h src/util/Validators.cpp
     src/util/Formatters.h
     src/util/Logger.h
 )
@@ -67,6 +67,8 @@ add_executable(2ECVRP
     ${NEIGHBORHOODS}
     ${UTILS}
 )
+
+add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
 
 target_link_libraries(2ECVRP PRIVATE ilocplex concert cplex m pthread argparse spdlog::spdlog)
 

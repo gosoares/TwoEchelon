@@ -39,6 +39,8 @@ struct InterRVND {
         bool foundAnyImprovement = false;
         bool improved = true;
 
+        solution.syncRoutePairs();
+
         // Continue until no improvement is found in any neighborhood
         while (improved) {
             improved = false;
@@ -51,9 +53,21 @@ struct InterRVND {
 
                 for (const auto& [r1, r2] : solution.routePairs) {
                     if (neighborhood->explore(data, solution[r1], solution[r2])) {
-                        // Apply intra-route optimization on both modified routes
-                        this->intraRVND.improve(solution[r1], data);
-                        this->intraRVND.improve(solution[r2], data);
+                        // Delete route if empty after move, else apply intra-route improvement
+                        if (solution[r2].empty()) {
+                            solution.erase(solution.begin() + r2);
+                            solution.syncRoutePairs();
+                        } else {
+                            this->intraRVND.improve(solution[r2], data);
+                        }
+
+                        if (solution[r1].empty()) {
+                            solution.erase(solution.begin() + r1);
+                            solution.syncRoutePairs();
+                        } else {
+                            this->intraRVND.improve(solution[r1], data);
+                        }
+
                         improved = true;
                         foundAnyImprovement = true;
                         break;

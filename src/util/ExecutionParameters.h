@@ -12,6 +12,7 @@ struct ExecutionParameters {
     unsigned int seed;
     int maxIterations;
     int maxNoImprovementIterations;
+    std::filesystem::path outputFile;
     spdlog::level::level_enum logLevel;
 
     static ExecutionParameters fromArgs(int argc, const char* argv[]) {
@@ -38,6 +39,10 @@ struct ExecutionParameters {
             .default_value("info")
             .choices("trace", "debug", "info", "warn", "error", "critical", "off")
             .nargs(1);
+        program.add_argument("-o", "--output")
+            .help("output file for the solution")
+            .default_value((std::filesystem::path(PROJECT_ROOT) / "out" / "logs" / "execution.log").string())
+            .nargs(1);
 
         try {
             program.parse_args(argc, argv);
@@ -47,14 +52,13 @@ struct ExecutionParameters {
             exit(1);
         }
 
-        auto logLevel = spdlog::level::from_str(program.get<std::string>("log-level"));
-
         return ExecutionParameters{
             .instancePath = program.get<std::string>("instance"),
             .seed = program.get<unsigned int>("seed"),
             .maxIterations = program.get<int>("max-iterations"),
             .maxNoImprovementIterations = program.get<int>("max-no-improvement"),
-            .logLevel = logLevel
+            .outputFile = std::filesystem::path(program.get<std::string>("output")),
+            .logLevel = spdlog::level::from_str(program.get<std::string>("log-level"))
         };
     }
 

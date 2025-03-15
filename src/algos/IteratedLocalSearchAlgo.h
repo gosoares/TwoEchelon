@@ -3,6 +3,7 @@
 #include "algos/IRepairAlgo.h"
 #include "data/CostViol.h"
 #include "data/Data.h"
+#include "data/RoutePool.h"
 #include "data/Solution.h"
 #include "local_search/inter/InterRVND.h"
 
@@ -16,6 +17,8 @@ struct IteratedLocalSearchAlgo {
     IRepairAlgo& constructionAlgo;
     /** Local search algorithm for solution improvement */
     InterRVND& localSearchAlgo;
+
+    RoutePools& routePools;  ///< Route pools for storing routes
 
     /** Maximum number of iterations for the ILS algorithm */
     const int maxIterations;
@@ -32,11 +35,13 @@ struct IteratedLocalSearchAlgo {
     IteratedLocalSearchAlgo(
         IRepairAlgo& constructionAlgo,
         InterRVND& localSearchAlgo,
+        RoutePools& routePools,
         int maxIterations = 20,
         int maxNoImprovementIterations = 100
     )
         : constructionAlgo(constructionAlgo)
         , localSearchAlgo(localSearchAlgo)
+        , routePools(routePools)
         , maxIterations(maxIterations)
         , maxNoImprovementIterations(maxNoImprovementIterations) {}
 

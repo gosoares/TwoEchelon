@@ -123,3 +123,21 @@ using FeRoute = Route<FeVertex>;
 
 /** @brief Second echelon route type */
 using SeRoute = Route<int>;
+
+template <typename V>
+struct std::hash<Route<V>> {
+    size_t operator()(const Route<V>& route) const noexcept {
+        auto int_hash = std::hash<int>{};
+        size_t seed = int_hash(route.source);
+
+        // Hash combine function similar to boost's implementation
+        auto hash_combine = [](size_t& seed, size_t hash) { seed ^= hash + 0x9e3779b9 + (seed << 6) + (seed >> 2); };
+
+        // Combine with each vertex ID in sequence
+        for (size_t i = 0; i < route.size(); ++i) {
+            hash_combine(seed, int_hash(route.id(i)));
+        }
+
+        return seed;
+    }
+};

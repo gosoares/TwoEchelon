@@ -29,6 +29,7 @@ set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
     src/data/Route.h src/data/FeVertex.h
     src/data/Solution.h
+    src/data/RoutePool.h
 )
 
 set(ALGORITHMS

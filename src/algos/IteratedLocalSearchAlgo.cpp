@@ -32,7 +32,8 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
             if (currentSolution.costViol < bestSolution.costViol) {
                 SPDLOG_LOGGER_DEBUG(Logger::algo(), "Found better solution: {}", currentSolution.costViol);
                 bestSolution = currentSolution;
-                noImprovementCount = 0;  // Reset counter on improvement
+                noImprovementCount = 0;         // Reset counter on improvement
+                routePools.push(bestSolution);  // Store the best solution in the route pools
             } else {
                 ++noImprovementCount;  // Increment counter on no improvement
                 SPDLOG_LOGGER_DEBUG(

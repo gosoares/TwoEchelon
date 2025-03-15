@@ -9,13 +9,14 @@
 #include "local_search/intra/IntraReinsertionNeigh.h"
 #include "local_search/intra/IntraSwapNeigh.h"
 #include "local_search/intra/IntraTwoOptNeigh.h"
+#include "spdlog/fmt/ostr.h"
 #include "util/ExecutionParameters.h"
 #include "util/Logger.h"
 #include "util/Validators.h"
 
 void run(const Data& data, const ExecutionParameters& params) {
     Logger::init(params.logLevel, params.outputFile);
-    SPDLOG_LOGGER_INFO(Logger::solution(), "{}", params);
+    SPDLOG_LOGGER_INFO(Logger::algo(), "{}", params);
 
     RNG rng(params.seed);
     CheapestInsertionRepair repair(rng);
@@ -39,11 +40,34 @@ void run(const Data& data, const ExecutionParameters& params) {
     IteratedLocalSearchAlgo ils(repair, interRVND, params.maxIterations, params.maxNoImprovementIterations);
 
     auto solution = ils.run(data);
+    auto execTime = data.elapsedTime();
 
-    SPDLOG_LOGGER_INFO(Logger::solution(), "{}", solution);
-    SPDLOG_LOGGER_INFO(Logger::solution(), "Elapsed time: {}ms", data.elapsedTime());
+    SPDLOG_LOGGER_INFO(Logger::algo(), "{}", solution);
+    SPDLOG_LOGGER_INFO(Logger::algo(), "Elapsed time: {}ms", execTime);
 
     Validators::validateSolution(solution, data);
+
+    std::ofstream output(params.outputFile);
+    fmt::print(output, "TIME {}\n", execTime);
+    fmt::print(output, "COST {}\n", solution.costViol.cost);
+    fmt::print(output, "FEROUTES {}\n", solution.fe.size());
+    for (const auto& route : solution.fe) {
+        fmt::print(output, "{}", route[0]);
+        for (size_t i = 1; i < route.size(); ++i) {
+            fmt::print(output, " {}", route[i]);
+        }
+        fmt::print(output, "\n");
+    }
+    std::sort(solution.se.begin(), solution.se.end(), [](const auto& a, const auto& b) { return a.source < b.source; });
+    fmt::print(output, "SEROUTES {}\n", solution.se.size());
+    for (const auto& route : solution.se) {
+        fmt::print(output, "{}", route.source);
+        for (const auto& vertex : route) {
+            fmt::print(output, " {}", vertex);
+        }
+        fmt::print(output, "\n");
+    }
+    output.close();
 }
 
 int main(int argc, const char* argv[]) {

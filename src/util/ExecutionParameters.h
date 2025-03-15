@@ -41,7 +41,7 @@ struct ExecutionParameters {
             .nargs(1);
         program.add_argument("-o", "--output")
             .help("output file for the solution")
-            .default_value((std::filesystem::path(PROJECT_ROOT) / "out" / "logs" / "execution.log").string())
+            .default_value((std::filesystem::path(PROJECT_ROOT) / "out" / "logs" / "execution.sol").string())
             .nargs(1);
 
         try {

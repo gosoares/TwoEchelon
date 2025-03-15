@@ -27,6 +27,12 @@ def main():
         help="Number of threads to execute concurrently (default: 1).",
     )
     parser.add_argument(
+        "--set",
+        type=str,
+        default="all",
+        help="Which instance set to execute (default: all).",
+    )
+    parser.add_argument(
         "--executions",
         "-e",
         type=int,
@@ -41,15 +47,21 @@ def main():
     )
     args = parser.parse_args()
     option = ExecutionOptions(args.output_folder, nb_executions=args.executions)
-    execute_all_from([option], args.n_threads, args.parallel)
+    execute_all_from([option], args.n_threads, args.parallel, args.set)
 
 
 def execute_all_from(
-    options: list[ExecutionOptions], n_threads: int, use_parallel: bool
+    options: list[ExecutionOptions],
+    n_threads: int,
+    use_parallel: bool,
+    instance_set: str,
 ):
     """Execute all instances with each of given options using n_threads."""
     setup_executions(options)
-    execute_all(options, read_data(), n_threads, use_parallel)
+    instances = read_data()
+    if instance_set.lower() != "all":
+        instances = [i for i in instances if i.set.lower() == instance_set.lower()]
+    execute_all(options, instances, n_threads, use_parallel)
 
 
 def execute_all(
@@ -66,24 +78,25 @@ def execute_all(
             else ExecutionPrinter(exec_options, instances)
         )
 
-        futures = set()
-        for options in exec_options:
-            for instance in instances:
-                for i in range(options.nb_executions):
-                    futures.add(executor.submit(execute_instance, instance, options, i))
+        execs = [
+            (instance, options, i)
+            for options in exec_options
+            for instance in instances
+            for i in range(options.nb_executions)
+        ]
 
-        for future in concurrent.futures.as_completed(futures):
+        for result in executor.map(lambda x: execute_instance(*x), execs):
             try:
-                instance, options, exec_id = future.result()
-                results.notify(instance, options, exec_id)
+                results.notify(*result)
             except Exception as e:
                 print(f"\nError during execution: {str(e)}")
 
 
 class ExecutionPrinter:
     def __init__(self, exec_options: list[ExecutionOptions], instances: list[Instance]):
+        # results[(instance, options)] = [(time, cost)...]
         self.results: dict[
-            tuple[ExecutionOptions, Instance], list[tuple[float, float]]
+            tuple[ExecutionOptions, Instance], list[tuple[int, float]]
         ] = {
             (options, instance): []
             for options in exec_options
@@ -91,8 +104,14 @@ class ExecutionPrinter:
         }
 
         print(
-            "\r{:<25} | {:>10} | {:>10} | {:>9} | {:>10} | {:>9}".format(
-                "Instance", "Time (ms)", "Best Sol", "Best Gap", "Avg Sol", "Avg Gap"
+            "\r{:<25} | {:>10} | {:>10} | {:>9} | {:>10} | {:>9} | {:>8}".format(
+                "Instance",
+                "BKS",
+                "Best Sol",
+                "Best Gap",
+                "Avg Sol",
+                "Avg Gap",
+                "Time(ms)",
             )
         )
 
@@ -107,7 +126,7 @@ class ExecutionPrinter:
             cost = None
             for line in f:
                 if line.startswith("TIME"):
-                    time = float(line.split()[1])
+                    time = int(line.split()[1])
                 elif line.startswith("COST"):
                     cost = float(line.split()[1])
                     break
@@ -138,13 +157,14 @@ class ExecutionPrinter:
                 avg_gap_str = " " if abs(avg_gap) < EPSILON else f"{avg_gap:.2f}%"
 
                 print(
-                    "\r{:<25} | {:>10.2f} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9}".format(
+                    "\r{:<25} | {:>10.2f} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
                         f"{instance.set}/{instance.name}",
-                        sum(times) / len(times),
+                        instance.bks,
                         best_cost,
                         best_gap_str,
                         avg_cost,
                         avg_gap_str,
+                        int(sum(times) / len(times)),
                     )
                 )
 

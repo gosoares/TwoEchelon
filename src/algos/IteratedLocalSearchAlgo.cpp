@@ -54,6 +54,6 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
         }
     }
 
-    SPDLOG_LOGGER_INFO(Logger::algo(), "ILS completed. Final solution: {}", bestGlobalSolution.costViol);
+    SPDLOG_LOGGER_INFO(Logger::algo(), "ILS completed. Solution: {}", bestGlobalSolution);
     return bestGlobalSolution;
 }

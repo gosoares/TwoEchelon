@@ -37,6 +37,7 @@ set(ALGORITHMS
     src/algos/RestrictedCandidateList.h
     src/algos/CheapestInsertionRepair.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
+    src/algos/SetPartitioning.h
 )
 
 set(NEIGHBORHOODS

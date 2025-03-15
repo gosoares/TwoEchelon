@@ -1,5 +1,6 @@
 #include "algos/CheapestInsertionRepair.h"
 #include "algos/IteratedLocalSearchAlgo.h"
+#include "algos/SetPartitioning.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
@@ -41,10 +42,15 @@ void run(const Data& data, const ExecutionParameters& params) {
     IteratedLocalSearchAlgo ils(repair, interRVND, routePools, params.maxIterations, params.maxNoImprovementIterations);
 
     auto solution = ils.run(data);
-    auto execTime = data.elapsedTime();
+    SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", data.elapsedTime());
+    Validators::validateSolution(solution, data);
 
-    SPDLOG_LOGGER_INFO(Logger::algo(), "{}", solution);
-    SPDLOG_LOGGER_INFO(Logger::algo(), "Elapsed time: {}ms", execTime);
+    // Run set partitioning
+    SetPartitioning setPartitioning(routePools.fe, routePools.se);
+    solution = setPartitioning.run(data);
+
+    auto execTime = data.elapsedTime();
+    SPDLOG_LOGGER_INFO(Logger::algo(), "Total Time: {} ms", execTime);
 
     Validators::validateSolution(solution, data);
 

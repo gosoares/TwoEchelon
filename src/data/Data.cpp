@@ -4,8 +4,18 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
+
+std::string extractSetName(const std::string& path) {
+    std::regex setPattern(R"(instances/([^/]+)/)");
+    std::smatch matches;
+    if (std::regex_search(path, matches, setPattern) && matches.size() > 1) {
+        return matches[1].str();
+    }
+    return "";
+}
 
 Data Data::fromFile(const std::string& path) {
     std::ifstream file(path);
@@ -68,6 +78,26 @@ Data Data::fromFile(const std::string& path) {
     // Initialize demands vector with zeros for depot and satellites
     std::vector<int> demands(nbSatellites + 1, 0);
 
+    // Read all customers coordinates and demands from a single line
+    std::istringstream customerStream(getCleanLine(file));
+    while (customerStream >> data) {
+        auto values = parseCommaLine(data);
+        assert(values.size() == 3);
+        coordsX.push_back(values[0]);
+        coordsY.push_back(values[1]);
+        demands.push_back(static_cast<int>(values[2]));
+    }
+    int nbVertices = demands.size();
+    int nbCustomers = nbVertices - (nbSatellites + 1);
+
+    std::string setName = extractSetName(path);
+    if (setName == "Set4a" || setName == "Set4b") {
+        for (size_t i = 0; i < coordsX.size(); ++i) {
+            coordsX[i] = (coordsX[i] - 1000.0) / 100.0;
+            coordsY[i] = (coordsY[i] - 1000.0) / 100.0;
+        }
+    }
+
     // Compute distance matrix for the first echelon
     std::vector<std::vector<double> > feDistances(nbSatellites + 1, std::vector<double>(nbSatellites + 1, 0.0));
     for (int i = 0; i <= nbSatellites; ++i) {
@@ -83,22 +113,10 @@ Data Data::fromFile(const std::string& path) {
         nbFeVehicles,       // maxVehiclesPerSource
         feVehicleCapacity,  // vehicleCapacity
         feDistances,
-        demands,
+        std::vector<int>(nbSatellites + 1, 0),
         std::ranges::iota_view<int, int>(0, 1),                // sources
         std::ranges::iota_view<int, int>(1, nbSatellites + 1)  // destinations
     );
-
-    // Read all customers coordinates and demands from a single line
-    std::istringstream customerStream(getCleanLine(file));
-    while (customerStream >> data) {
-        auto values = parseCommaLine(data);
-        assert(values.size() == 3);
-        coordsX.push_back(values[0]);
-        coordsY.push_back(values[1]);
-        demands.push_back(static_cast<int>(values[2]));
-    }
-    int nbVertices = demands.size();
-    int nbCustomers = nbVertices - (nbSatellites + 1);
 
     // Compute distance matrix for the second echelon
     std::vector<std::vector<double> > seDistances(

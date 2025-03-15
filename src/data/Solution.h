@@ -4,8 +4,8 @@
 #include <ranges>
 #include <vector>
 
-#include "data/FeVertex.h"
 #include "data/Route.h"
+#include "data/Vertex.h"
 
 /**
  * @brief Generic solution representation for a single echelon in the 2ECVRP

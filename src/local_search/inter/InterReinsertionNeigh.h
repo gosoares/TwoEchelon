@@ -7,9 +7,9 @@
 #include "InterNeighborhood.h"
 #include "data/CostViol.h"
 #include "data/EchelonData.h"
-#include "data/FeVertex.h"
 #include "data/Route.h"
 #include "data/Solution.h"
+#include "data/Vertex.h"
 
 /**
  * @brief Inter-route block reinsertion neighborhood for the 2EVRP

@@ -27,7 +27,7 @@ set(SPDLOG_USE_STD_FORMAT ON)
 
 set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
-    src/data/Route.h src/data/FeVertex.h
+    src/data/Route.h src/data/Vertex.h
     src/data/Solution.h
     src/data/RoutePool.h
 )

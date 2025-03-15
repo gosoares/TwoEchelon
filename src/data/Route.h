@@ -5,48 +5,11 @@
 #include <format>
 #include <print>
 #include <ranges>
-#include <type_traits>
 #include <vector>
 
 #include "data/CostViol.h"
 #include "data/EchelonData.h"
-#include "data/FeVertex.h"
-
-/**
- * @brief Concept that defines valid vertex types for routes
- * Valid types are: int (for second echelon) and FeVertex (for first echelon)
- */
-template <typename T>
-concept IsVertex = std::is_same_v<T, int> || std::is_same_v<T, FeVertex>;
-
-/**
- * @brief Traits for accessing vertex properties in a uniform way
- * Specializations provide id and demand access for each vertex type
- */
-template <typename T>
-    requires IsVertex<T>
-struct VertexTraits;
-
-/**
- * @brief The int vertex type represents the vertex id directly
- * It is used for second echelon routes
- * The demand is obtained from the EchelonData object
- */
-template <>
-struct VertexTraits<int> {
-    static int id(int v) { return v; }
-    static int demand(int v, const EchelonData& data) { return data.demands[v]; }
-};
-
-/**
- * @brief The FeVertex type has its own id and demand properties
- * It is used for first echelon routes with split delivery
- */
-template <>
-struct VertexTraits<FeVertex> {
-    static int id(const FeVertex& v) { return v.id; }
-    static int demand(const FeVertex& v, const EchelonData&) { return v.demand; }
-};
+#include "data/Vertex.h"
 
 /**
  * @brief Generic route representation that works with both echelons
@@ -95,7 +58,7 @@ struct Route : private std::vector<V> {
 
         for (const auto& vertex : *this) {
             cost += data.distances[prev][VertexTraits<V>::id(vertex)];
-            this->load += VertexTraits<V>::demand(vertex, data);
+            this->load += data.getDeliveredDemand(vertex);
             prev = VertexTraits<V>::id(vertex);
         }
         cost += data.distances[prev][this->source];

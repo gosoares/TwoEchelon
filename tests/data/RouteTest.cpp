@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
 #include "../../src/data/EchelonData.h"
-#include "../../src/data/FeVertex.h"
 #include "../../src/data/Route.h"
+#include "../../src/data/Vertex.h"
 
 class RouteTest : public ::testing::Test {
    protected:

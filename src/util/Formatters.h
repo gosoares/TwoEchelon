@@ -2,9 +2,9 @@
 
 #include "data/CostViol.h"
 #include "data/EchelonData.h"
-#include "data/FeVertex.h"
 #include "data/Route.h"
 #include "data/Solution.h"
+#include "data/Vertex.h"
 #include "spdlog/fmt/ostr.h"
 
 // #### FeVertex

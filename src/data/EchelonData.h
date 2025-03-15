@@ -5,7 +5,7 @@
 #include <ranges>
 #include <vector>
 
-#include "data/FeVertex.h"
+#include "data/Vertex.h"
 
 /**
  * @brief Data for a single echelon in the 2E-CVRP problem

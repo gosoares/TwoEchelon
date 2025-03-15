@@ -6,7 +6,7 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(script_dir)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Instance:
     """Basic data of an instance."""
 
@@ -39,7 +39,7 @@ def read_data() -> list[Instance]:
     return instances
 
 
-@dataclass
+@dataclass(frozen=True)
 class ExecutionOptions:
     """Options for the execution of the instances."""
 
@@ -49,7 +49,7 @@ class ExecutionOptions:
     inter_moves: list[str] | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class InstanceExec:
     """Execution settings for a instance."""
 

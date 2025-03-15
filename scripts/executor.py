@@ -33,65 +33,163 @@ def main():
         default=5,
         help="Number of times to execute each instance (default: 5).",
     )
+    parser.add_argument(
+        "--parallel",
+        "-p",
+        action="store_true",
+        help="Use parallel printer to show execution progress.",
+    )
     args = parser.parse_args()
     option = ExecutionOptions(args.output_folder, nb_executions=args.executions)
-    execute_all_from([option], args.n_threads)
+    execute_all_from([option], args.n_threads, args.parallel)
 
 
-def execute_all_from(options: list[ExecutionOptions], n_threads: int):
+def execute_all_from(
+    options: list[ExecutionOptions], n_threads: int, use_parallel: bool
+):
     """Execute all instances with each of given options using n_threads."""
     setup_executions(options)
-    execute_all(options, read_data(), n_threads)
+    execute_all(options, read_data(), n_threads, use_parallel)
 
 
 def execute_all(
-    exec_options: list[ExecutionOptions], instances: list[Instance], n_threads: int
+    exec_options: list[ExecutionOptions],
+    instances: list[Instance],
+    n_threads: int,
+    use_parallel: bool,
 ):
     """Execute all items using n_threads."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=n_threads) as executor:
-        total_elements = sum(
-            options.nb_executions * len(instances) for options in exec_options
+        results = (
+            ParallelExecutionPrinter(exec_options, instances)
+            if use_parallel
+            else ExecutionPrinter(exec_options, instances)
         )
-        current_element = 0
-        start_time = time.time()
 
-        print("\r Executed  |   Time   |  Load   | Last Instance")
         futures = set()
-
         for options in exec_options:
             for instance in instances:
                 for i in range(options.nb_executions):
                     futures.add(executor.submit(execute_instance, instance, options, i))
 
         for future in concurrent.futures.as_completed(futures):
-            instance, exec_id = future.result()
+            try:
+                instance, options, exec_id = future.result()
+                results.notify(instance, options, exec_id)
+            except Exception as e:
+                print(f"\nError during execution: {str(e)}")
 
-            total_cores = cpu_count()
-            current_element += 1
-            current_time = time.time() - start_time
 
-            print(
-                "\r {:4d}/{:4d} | {:02d}:{:02d}:{:02d} | {:2.2f}/{:<2d} | {}".format(
-                    current_element,
-                    total_elements,
-                    int(current_time / 3600),
-                    int(current_time / 60 % 60),
-                    int(current_time % 60),
-                    getloadavg()[0],
-                    total_cores,
-                    f"{instance.set}/{instance.name}({exec_id})",
-                ),
-                end="   ",
-                flush=True,
+class ExecutionPrinter:
+    def __init__(self, exec_options: list[ExecutionOptions], instances: list[Instance]):
+        self.results: dict[
+            tuple[ExecutionOptions, Instance], list[tuple[float, float]]
+        ] = {
+            (options, instance): []
+            for options in exec_options
+            for instance in instances
+        }
+
+        print(
+            "\r{:<25} | {:>10} | {:>10} | {:>9} | {:>10} | {:>9}".format(
+                "Instance", "Time (ms)", "Best Sol", "Best Gap", "Avg Sol", "Avg Gap"
             )
+        )
+
+    def notify(self, instance: Instance, options: ExecutionOptions, exec_id: int):
+        """Notify the completion of a execution"""
+        output_file = get_output_file(instance, options, exec_id)
+        if not os.path.exists(output_file):
+            raise FileNotFoundError(f"Output file {output_file} not found.")
+
+        with open(output_file, "r") as f:
+            time = None
+            cost = None
+            for line in f:
+                if line.startswith("TIME"):
+                    time = float(line.split()[1])
+                elif line.startswith("COST"):
+                    cost = float(line.split()[1])
+                    break
+
+            if time is None or cost is None:
+                raise ValueError(f"Invalid output file format: {output_file}")
+
+            key = (options, instance)
+            self.results[key].append((time, cost))
+
+            if len(self.results[key]) == options.nb_executions:
+                times, costs = zip(*self.results[key])
+                best_cost = min(costs)
+                avg_cost = sum(costs) / len(costs)
+                best_gap = (
+                    (round(best_cost, 2) - instance.bks) / instance.bks * 100
+                    if instance.bks > 0
+                    else float("inf")
+                )
+                avg_gap = (
+                    (round(avg_cost, 2) - instance.bks) / instance.bks * 100
+                    if instance.bks > 0
+                    else float("inf")
+                )
+
+                EPSILON = 1e-2  # tolerance for floating point comparison
+                best_gap_str = " " if abs(best_gap) < EPSILON else f"{best_gap:.2f}%"
+                avg_gap_str = " " if abs(avg_gap) < EPSILON else f"{avg_gap:.2f}%"
+
+                print(
+                    "\r{:<25} | {:>10.2f} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9}".format(
+                        f"{instance.set}/{instance.name}",
+                        sum(times) / len(times),
+                        best_cost,
+                        best_gap_str,
+                        avg_cost,
+                        avg_gap_str,
+                    )
+                )
+
+
+class ParallelExecutionPrinter:
+    def __init__(
+        self,
+        exec_options: list[ExecutionOptions],
+        instances: list[Instance],
+    ):
+        self.current_element = 0
+        self.total_elements = sum(
+            options.nb_executions * len(instances) for options in exec_options
+        )
+        self.start_time = time.time()
+        self.cpu_count = cpu_count()
+
+        print("\r Executed  |   Time   |  Load   | Last Instance")
+
+    def notify(self, instance: Instance, _: ExecutionOptions, exec_id: int):
+        """Notify the completion of a execution"""
+
+        self.current_element += 1
+        current_time = time.time() - self.start_time
+
+        print(
+            "\r {:4d}/{:4d} | {:02d}:{:02d}:{:02d} | {:2.2f}/{:<2d} | {}".format(
+                self.current_element,
+                self.total_elements,
+                int(current_time / 3600),
+                int(current_time / 60 % 60),
+                int(current_time % 60),
+                getloadavg()[0],
+                self.cpu_count,
+                f"{instance.set}/{instance.name}({exec_id})",
+            ),
+            end="                              ",
+            flush=True,
+        )
 
 
 def execute_instance(instance: Instance, options: ExecutionOptions, exec_id: int):
     """Execute the instance and save the output."""
 
-    output_file = os.path.join(
-        options.output_folder, instance.set, f"{instance.name}_{exec_id}.txt"
-    )
+    output_file = get_output_file(instance, options, exec_id)
     makedirs(output_file.rsplit("/", 1)[0], exist_ok=True)
     binary_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "../out/build/release/2ECVRP"
@@ -112,7 +210,14 @@ def execute_instance(instance: Instance, options: ExecutionOptions, exec_id: int
         except subprocess.SubprocessError as e:
             _log_error(instance, options, run_command, error=e)
 
-    return instance, exec_id
+    return instance, options, exec_id
+
+
+def get_output_file(instance: Instance, options: ExecutionOptions, exec_id: int) -> str:
+    """Get the output file for the execution."""
+    return os.path.join(
+        options.output_folder, instance.set, f"{instance.name}_{exec_id}.sol"
+    )
 
 
 def _log_error(

@@ -25,7 +25,7 @@ def build_project():
     #     shell=True,
     # )
 
-    print("Building the project...", end=" ")
+    print("\rBuilding the project...", end="", flush=True)
 
     # Configure the project using CMake
     status_sum = subprocess.run(
@@ -44,4 +44,4 @@ def build_project():
     if status_sum > 0:  # some error happened
         raise Exception("There was an error building the project.")
 
-    print("Built.\n")
+    print("\r                                     ", end="")

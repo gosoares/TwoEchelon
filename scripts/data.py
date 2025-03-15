@@ -44,21 +44,22 @@ class ExecutionOptions:
     """Options for the execution of the instances."""
 
     output_folder: str
+    nb_executions: str  # How many times execute each instance
     intra_moves: list[str] | None = None
     inter_moves: list[str] | None = None
 
 
 @dataclass
-class ExecutionItem:
-    """Execution item for a single execution."""
+class InstanceExec:
+    """Execution settings for a instance."""
 
     instance: Instance
-    exec_id: int
     options: ExecutionOptions
 
-    def __post_init__(self):
-        self.output_file = os.path.join(
+    def output_file(self, exec_id: int) -> str:
+        """Output file for the execution."""
+        return os.path.join(
             self.options.output_folder,
             self.instance.set,
-            f"{self.instance.name}_{self.exec_id}.txt",
+            f"{self.instance.name}_{exec_id}.txt",
         )

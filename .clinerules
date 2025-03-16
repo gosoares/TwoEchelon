@@ -28,7 +28,7 @@ The vertex 0 (depot) must be present in both echelons' data structures to mainta
 
 # Rules:
 - We are using CMakePresets to build the project, for build information check `CMakeLists.txt` and `CMakePresets.json`
-- New source files, including headers, must be added to the executable source files in `CMakeLists.txt`
+- New source files, including headers, must be added to the executable source files in `CMakeLists.txt`, or there will be include errors
 - Build files are saved to `out/build/{presetName}` per CMakePreset settings
 - Prefer using modern C++ syntax
 - When referring to class members in class method and constructors, always prefix it with `this->`.

@@ -10,6 +10,7 @@
 #include "local_search/intra/IntraReinsertionNeigh.h"
 #include "local_search/intra/IntraSwapNeigh.h"
 #include "local_search/intra/IntraTwoOptNeigh.h"
+#include "local_search/intra/NewRouteReinsertionNeigh.h"
 #include "spdlog/fmt/ostr.h"
 #include "util/ExecutionParameters.h"
 #include "util/Logger.h"
@@ -25,8 +26,10 @@ void run(const Data& data, const ExecutionParameters& params) {
     std::vector<std::unique_ptr<IntraNeighborhood>> intraNeighs;
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 1>>());
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 2>>());
+    intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<2, 2>>());
     intraNeighs.emplace_back(std::make_unique<IntraReinsertionNeigh<1>>());
     intraNeighs.emplace_back(std::make_unique<IntraReinsertionNeigh<2>>());
+    intraNeighs.emplace_back(std::make_unique<NewRouteReinsertionNeigh<1>>());
     intraNeighs.emplace_back(std::make_unique<IntraTwoOptNeigh>());
 
     std::vector<std::unique_ptr<InterNeighborhood>> interNeighs;

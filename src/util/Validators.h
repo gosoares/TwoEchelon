@@ -7,6 +7,7 @@
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"
+#include "util/Logger.h"
 
 /**
  * @brief Utility class for validating routes and solutions in the Two-Echelon VRP.
@@ -61,24 +62,24 @@ bool Validators::validateRoute(const Route<V>& route, const EchelonData& data) {
     // Use small epsilon for double comparison
     const double epsilon = 1e-10;
     if (std::abs(route.costViol.cost - calculatedCost) > epsilon) {
-        throw std::runtime_error(
-            "Invalid route cost: stored cost is " + std::to_string(route.costViol.cost) + " but calculated cost is " +
-            std::to_string(calculatedCost)
-        );
+        const auto msg = "Invalid route cost: stored cost is " + std::to_string(route.costViol.cost) +
+                         " but calculated cost is " + std::to_string(calculatedCost);
+        SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
+        throw std::runtime_error(msg);
     }
 
     if (route.load != calculatedLoad) {
-        throw std::runtime_error(
-            "Invalid route load: stored load is " + std::to_string(route.load) + " but calculated load is " +
-            std::to_string(calculatedLoad)
-        );
+        const auto msg = "Invalid route load: stored load is " + std::to_string(route.load) +
+                         " but calculated load is " + std::to_string(calculatedLoad);
+        SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
+        throw std::runtime_error(msg);
     }
 
     if (route.costViol.violation != calculatedViol) {
-        throw std::runtime_error(
-            "Invalid route violation: stored violation is " + std::to_string(route.costViol.violation) +
-            " but calculated violation is " + std::to_string(calculatedViol)
-        );
+        const auto msg = "Invalid route violation: stored violation is " + std::to_string(route.costViol.violation) +
+                         " but calculated violation is " + std::to_string(calculatedViol);
+        SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
+        throw std::runtime_error(msg);
     }
 
     return true;

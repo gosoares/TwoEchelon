@@ -78,20 +78,8 @@ void run(const Data& data, const ExecutionParameters& params) {
 }
 
 int main(int argc, const char* argv[]) {
-    try {
-        auto params = ExecutionParameters::fromArgs(argc, argv);
-        Data data = Data::fromFile(params.instancePath);
-        run(data, params);
-        return 0;
-    } catch (const std::exception& e) {
-        // Log error and ensure it's flushed
-        spdlog::error("Fatal error: {}", e.what());
-        spdlog::shutdown();
-        return 1;
-    } catch (...) {
-        // Log unknown errors
-        spdlog::error("Fatal error: Unknown exception occurred");
-        spdlog::shutdown();
-        return 2;
-    }
+    auto params = ExecutionParameters::fromArgs(argc, argv);
+    Data data = Data::fromFile(params.instancePath);
+    run(data, params);
+    return 0;
 }

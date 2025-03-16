@@ -93,7 +93,12 @@ def execute_all(
 
 
 class ExecutionPrinter:
-    def __init__(self, exec_options: list[ExecutionOptions], instances: list[Instance]):
+    def __init__(
+        self,
+        exec_options: list[ExecutionOptions],
+        instances: list[Instance],
+        print_to_terminal: bool = True,
+    ):
         # results[(instance, options)] = [(time, cost)...]
         self.results: dict[
             tuple[ExecutionOptions, Instance], list[tuple[int, float]]
@@ -102,18 +107,26 @@ class ExecutionPrinter:
             for options in exec_options
             for instance in instances
         }
+        self.print_to_terminal = print_to_terminal
 
-        print(
-            "\r{:<25} | {:>10} | {:>10} | {:>9} | {:>10} | {:>9} | {:>8}".format(
-                "Instance",
-                "BKS",
-                "Best Sol",
-                "Best Gap",
-                "Avg Sol",
-                "Avg Gap",
-                "Time(ms)",
-            )
+        header = "{:<25} | {:>10} | {:>10} | {:>9} | {:>10} | {:>9} | {:>8}".format(
+            "Instance",
+            "BKS",
+            "Best Sol",
+            "Best Gap",
+            "Avg Sol",
+            "Avg Gap",
+            "Time(ms)",
         )
+
+        if self.print_to_terminal:
+            print("\r" + header)
+
+        # Create summary file with header
+        for options in exec_options:
+            summary_file = os.path.join(options.output_folder, "summary.txt")
+            with open(summary_file, "w") as f:
+                f.write(header + "\n")
 
     def notify(self, instance: Instance, options: ExecutionOptions, exec_id: int):
         """Notify the completion of a execution"""
@@ -137,36 +150,45 @@ class ExecutionPrinter:
             key = (options, instance)
             self.results[key].append((time, cost))
 
-            if len(self.results[key]) == options.nb_executions:
-                times, costs = zip(*self.results[key])
-                best_cost = min(costs)
-                avg_cost = sum(costs) / len(costs)
-                best_gap = (
-                    (round(best_cost, 2) - instance.bks) / instance.bks * 100
-                    if instance.bks > 0
-                    else float("inf")
-                )
-                avg_gap = (
-                    (round(avg_cost, 2) - instance.bks) / instance.bks * 100
-                    if instance.bks > 0
-                    else float("inf")
-                )
+            times, costs = zip(*self.results[key])
+            best_cost = min(costs)
+            avg_cost = sum(costs) / len(costs)
+            best_gap = (round(best_cost, 2) - instance.bks) / instance.bks * 100
+            avg_gap = (round(avg_cost, 2) - instance.bks) / instance.bks * 100
 
-                EPSILON = 1e-2  # tolerance for floating point comparison
-                best_gap_str = " " if abs(best_gap) < EPSILON else f"{best_gap:.2f}%"
-                avg_gap_str = " " if abs(avg_gap) < EPSILON else f"{avg_gap:.2f}%"
+            best_gap_str = " " if abs(best_gap) < 1e-2 else f"{best_gap:.2f}%"
+            avg_gap_str = " " if abs(avg_gap) < 1e-2 else f"{avg_gap:.2f}%"
+            result_line = "{:<25} | {:>10.2f} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
+                f"{instance.set}/{instance.name}",
+                instance.bks,
+                best_cost,
+                best_gap_str,
+                avg_cost,
+                avg_gap_str,
+                int(sum(times) / len(times)),
+            )
 
+            nb_executed = len(self.results[key])
+            finished_instance = (
+                nb_executed == options.nb_executions
+            )  # whether all executions of that instance are finished
+
+            if self.print_to_terminal:
                 print(
-                    "\r{:<25} | {:>10.2f} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
-                        f"{instance.set}/{instance.name}",
-                        instance.bks,
-                        best_cost,
-                        best_gap_str,
-                        avg_cost,
-                        avg_gap_str,
-                        int(sum(times) / len(times)),
-                    )
+                    f"\r{result_line}",
+                    end=(
+                        "                         \n"
+                        if finished_instance
+                        else f"  {nb_executed}/{options.nb_executions}"
+                    ),
+                    flush=True,
                 )
+
+            # Write header to all output folders summary files
+            if finished_instance:
+                summary_file = os.path.join(options.output_folder, "summary.txt")
+                with open(summary_file, "a") as f:
+                    f.write(result_line + "\n")
 
 
 class ParallelExecutionPrinter:
@@ -175,6 +197,7 @@ class ParallelExecutionPrinter:
         exec_options: list[ExecutionOptions],
         instances: list[Instance],
     ):
+        self.file_printer = ExecutionPrinter(exec_options, instances, False)
         self.current_element = 0
         self.total_elements = sum(
             options.nb_executions * len(instances) for options in exec_options
@@ -184,8 +207,9 @@ class ParallelExecutionPrinter:
 
         print("\r Executed  |   Time   |  Load   | Last Instance")
 
-    def notify(self, instance: Instance, _: ExecutionOptions, exec_id: int):
+    def notify(self, instance: Instance, options: ExecutionOptions, exec_id: int):
         """Notify the completion of a execution"""
+        self.file_printer.notify(instance, options, exec_id)
 
         self.current_element += 1
         current_time = time.time() - self.start_time
@@ -199,7 +223,7 @@ class ParallelExecutionPrinter:
                 int(current_time % 60),
                 getloadavg()[0],
                 self.cpu_count,
-                f"{instance.set}/{instance.name}({exec_id})",
+                f"{instance.set}/{instance.name}  ({exec_id+1}/{options.nb_executions})",
             ),
             end="                              ",
             flush=True,
@@ -262,7 +286,7 @@ def _log_error(
         if error:
             f.write(f"Error: {error}\n")
     raise Exception(
-        f"Failed to execute {exec.instance.name}: {str(error)}. "
+        f"Failed to execute {instance.name}: {str(error)}. "
         f"Check {error_file} for details."
     )
 

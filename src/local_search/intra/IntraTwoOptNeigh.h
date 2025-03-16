@@ -40,7 +40,7 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    inline bool explore(Route<V>& route, const EchelonData& data) {
+    inline bool explore(const EchelonData& data, Route<V>& route) {
         // For each first edge
         for (size_t pos1 = 0; pos1 < route.size(); pos1++) {
             // For each second edge
@@ -83,6 +83,10 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
         route.syncStats(data);
     }
 
-    bool explore(Route<int>& route, const EchelonData& data) override { return explore<int>(route, data); }
-    bool explore(Route<FeVertex>& route, const EchelonData& data) override { return explore<FeVertex>(route, data); };
+    bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) override {
+        return explore<int>(data, sol[r_index]);
+    }
+    bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) override {
+        return explore<FeVertex>(data, sol[r_index]);
+    };
 };

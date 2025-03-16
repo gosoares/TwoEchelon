@@ -28,11 +28,11 @@ struct IntraRVND {
      * @return true if any improvement was found, false otherwise
      */
     template <typename V>
-    bool improve(Route<V>& route, const EchelonData& data);
+    bool improve(const EchelonData& data, EchelonSolution<V>& sol, size_t r_index);
 };
 
 template <typename V>
-inline bool IntraRVND::improve(Route<V>& route, const EchelonData& data) {
+inline bool IntraRVND::improve(const EchelonData& data, EchelonSolution<V>& sol, size_t r_index) {
     bool foundAnyImprovement = false;
     bool improved = true;
 
@@ -41,7 +41,7 @@ inline bool IntraRVND::improve(Route<V>& route, const EchelonData& data) {
         this->rng.shuffle(this->neighborhoods.begin(), this->neighborhoods.end());
 
         for (const auto& neighborhood : this->neighborhoods) {
-            if (neighborhood->explore(route, data)) {
+            if (neighborhood->explore(data, sol, r_index)) {
                 improved = true;
                 foundAnyImprovement = true;
                 break;

@@ -41,7 +41,7 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    inline bool explore(Route<V>& route, const EchelonData& data) {
+    inline bool explore(const EchelonData& data, Route<V>& route) {
         // For each block position
         for (size_t i = 0; i + B <= route.size(); i++) {
             // Evaluate positions before the block
@@ -112,6 +112,10 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
         route.syncStats(data);
     }
 
-    bool explore(Route<int>& route, const EchelonData& data) override { return explore<int>(route, data); }
-    bool explore(Route<FeVertex>& route, const EchelonData& data) override { return explore<FeVertex>(route, data); };
+    bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) override {
+        return explore<int>(data, sol[r_index]);
+    }
+    bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) override {
+        return explore<FeVertex>(data, sol[r_index]);
+    };
 };

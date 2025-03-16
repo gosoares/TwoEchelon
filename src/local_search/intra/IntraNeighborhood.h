@@ -1,7 +1,7 @@
 #pragma once
 
 #include "data/EchelonData.h"
-#include "data/Route.h"
+#include "data/Solution.h"
 
 /**
  * @brief Base class for intra-route neighborhood structures in 2EVRP local search
@@ -15,10 +15,10 @@ struct IntraNeighborhood {
 
     /**
      * @brief Explores the neighborhood for an improving move
-     * @param route The route to explore
      * @param data Problem instance data
+     * @param route The route to explore
      * @return true if an improving move was found and applied
      */
-    virtual bool explore(Route<int>& route, const EchelonData& data) = 0;
-    virtual bool explore(Route<FeVertex>& route, const EchelonData& data) = 0;
+    virtual bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) = 0;
+    virtual bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) = 0;
 };

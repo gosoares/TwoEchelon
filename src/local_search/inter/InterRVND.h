@@ -39,6 +39,11 @@ struct InterRVND {
         bool foundAnyImprovement = false;
         bool improved = true;
 
+        // starting with intra rvnd in each route
+        for (size_t r = 0; r < solution.size(); ++r) {
+            this->intraRVND.improve(data, solution, r);
+        }
+
         solution.syncRoutePairs();
 
         // Continue until no improvement is found in any neighborhood
@@ -58,14 +63,14 @@ struct InterRVND {
                             solution.erase(solution.begin() + r2);
                             solution.syncRoutePairs();
                         } else {
-                            this->intraRVND.improve(solution[r2], data);
+                            this->intraRVND.improve(data, solution, r2);
                         }
 
                         if (solution[r1].empty()) {
                             solution.erase(solution.begin() + r1);
                             solution.syncRoutePairs();
                         } else {
-                            this->intraRVND.improve(solution[r1], data);
+                            this->intraRVND.improve(data, solution, r1);
                         }
 
                         improved = true;

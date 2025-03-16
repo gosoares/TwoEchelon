@@ -48,7 +48,12 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
         // Update the best global solution if the current one is better
         if (bestSolution.costViol < bestGlobalSolution.costViol) {
             SPDLOG_LOGGER_INFO(
-                Logger::algo(), "IT: {}  CV: {}  T: {:6} ms", it + 1, bestSolution.costViol, data.elapsedTime()
+                Logger::algo(),
+                "IT: {:>3}  C: {:8.2f}{}  T: {:6} ms",
+                it + 1,
+                bestSolution.costViol.cost,
+                bestSolution.isFeasible() ? "" : std::format("({} viol)", bestSolution.costViol.violation),
+                data.elapsedTime()
             );
             bestGlobalSolution = bestSolution;
         }

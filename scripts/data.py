@@ -49,17 +49,15 @@ class ExecutionOptions:
     inter_moves: list[str] | None = None
 
 
-@dataclass(frozen=True)
-class InstanceExec:
-    """Execution settings for a instance."""
+def get_output_file(instance: Instance, options: ExecutionOptions, exec_id: int) -> str:
+    """Get the output file for the execution."""
+    return os.path.join(
+        options.output_folder, instance.set, f"{instance.name}_{exec_id}.sol"
+    )
 
-    instance: Instance
-    options: ExecutionOptions
 
-    def output_file(self, exec_id: int) -> str:
-        """Output file for the execution."""
-        return os.path.join(
-            self.options.output_folder,
-            self.instance.set,
-            f"{self.instance.name}_{exec_id}.txt",
-        )
+def get_log_file(instance: Instance, options: ExecutionOptions, exec_id: int) -> str:
+    """Get the log file for the execution."""
+    return os.path.join(
+        options.output_folder, instance.set, f"{instance.name}_{exec_id}.log"
+    )

@@ -29,7 +29,6 @@ struct VertexTraits;
 /**
  * @brief The int vertex type represents the vertex id directly
  * It is used for second echelon routes
- * The demand is obtained from the EchelonData object
  */
 template <>
 struct VertexTraits<int> {
@@ -37,7 +36,7 @@ struct VertexTraits<int> {
 };
 
 /**
- * @brief The FeVertex type has its own id and demand properties
+ * @brief The FeVertex type has its own id property
  * It is used for first echelon routes with split delivery
  */
 template <>

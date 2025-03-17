@@ -33,7 +33,10 @@ target_link_libraries(RNGTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RNGTest)
 
 # RestrictedCandidateList test
-add_executable(RestrictedCandidateListTest ../src/util/RNG.cpp)
+add_executable(RestrictedCandidateListTest 
+    algos/RestrictedCandidateListTest.cpp
+    ../src/util/RNG.cpp
+)
 target_include_directories(RestrictedCandidateListTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(RestrictedCandidateListTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RestrictedCandidateListTest)
@@ -50,9 +53,13 @@ target_link_libraries(CheapestInsertionRepairTest GTest::gtest_main GTest::gtest
 gtest_discover_tests(CheapestInsertionRepairTest)
 
 # Validators test
-add_executable(ValidatorsTest util/ValidatorsTest.cpp ../src/data/Data.cpp)
+add_executable(ValidatorsTest 
+    util/ValidatorsTest.cpp 
+    ../src/util/Validators.cpp
+    ../src/data/Data.cpp
+)
 target_include_directories(ValidatorsTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(ValidatorsTest GTest::gtest_main GTest::gtest)
+target_link_libraries(ValidatorsTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(ValidatorsTest)
 
 # Create a custom target that depends on all test targets

@@ -51,7 +51,11 @@ class Logger {
     }
 
    private:
-    Logger() = default;
+    Logger() {
+        // empty logger, needs initialization to set up sinks
+        algoLogger = std::make_shared<spdlog::logger>("alg", spdlog::sinks_init_list{});
+        algoLogger->set_level(spdlog::level::off);
+    };
     ~Logger() = default;
 
     bool initialized = false;

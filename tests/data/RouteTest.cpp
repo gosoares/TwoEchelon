@@ -142,10 +142,8 @@ TEST_F(RouteTest, TestNbFromSource) {
 TEST_F(RouteTest, TestVertexTraits) {
     // Test int vertex traits
     EXPECT_EQ(VertexTraits<int>::id(5), 5);
-    EXPECT_EQ(VertexTraits<int>::demand(4, se_data), 4);
 
     // Test FeVertex traits
     FeVertex vertex{2, 4};
     EXPECT_EQ(VertexTraits<FeVertex>::id(vertex), 2);
-    EXPECT_EQ(VertexTraits<FeVertex>::demand(vertex, fe_data), 4);
 }

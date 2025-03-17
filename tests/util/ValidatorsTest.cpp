@@ -82,7 +82,6 @@ TEST(ValidatorsTest, ValidateSolutionWithDuplicateCustomer) {
 
     solution.se = EchelonSolution<int>({route1, route2});
     solution.satelliteDemands = {0, 20};
-    solution.costViol = {4, 0};
 
     EXPECT_THROW(Validators::validateSolution(solution, data), std::runtime_error);
 }
@@ -108,7 +107,6 @@ TEST(ValidatorsTest, ValidateSolutionWithInvalidSatelliteDemand) {
 
     solution.se = EchelonSolution<int>({route});
     solution.satelliteDemands = {0, 15};  // Should be 10
-    solution.costViol = {2, 0};
 
     EXPECT_THROW(Validators::validateSolution(solution, data), std::runtime_error);
 }
@@ -168,6 +166,7 @@ TEST(ValidatorsTest, ValidateValidSolution) {
     feRoute.syncStats(feData);
     seRoute1.syncStats(seData), seRoute2.syncStats(seData);
 
+    // Create EchelonSolutions and add routes
     solution.fe = EchelonSolution<FeVertex>({feRoute});
     solution.se = EchelonSolution<int>({seRoute1, seRoute2});
     solution.syncStats();

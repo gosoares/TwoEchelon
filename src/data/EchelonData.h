@@ -35,6 +35,8 @@ class EchelonData {
     const std::ranges::iota_view<int, int> sources;
     const std::ranges::iota_view<int, int> destinations;
 
+    const int minNbRoutes;  // min number of routs calculates from customers demands and vehicle capacity
+
     EchelonData(
         int nbSources,
         int nbDestinations,
@@ -44,7 +46,8 @@ class EchelonData {
         std::vector<std::vector<double>> distances,
         std::vector<int> demands,
         std::ranges::iota_view<int, int> sources,
-        std::ranges::iota_view<int, int> destinations
+        std::ranges::iota_view<int, int> destinations,
+        int minNbRoutes = 0
     )
         : nbSources(nbSources)
         , nbDestinations(nbDestinations)
@@ -54,7 +57,8 @@ class EchelonData {
         , distances(distances)
         , demands(demands)
         , sources(sources)
-        , destinations(destinations) {};
+        , destinations(destinations)
+        , minNbRoutes(minNbRoutes) {};
 
     /** @brief get distance between two vertices, supports any combination of vertices types */
     double distance(int from, int to) const { return this->distances[from][to]; }

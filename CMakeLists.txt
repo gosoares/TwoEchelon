@@ -38,6 +38,9 @@ set(ALGORITHMS
     src/algos/CheapestInsertionRepair.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
     src/algos/SetPartitioning.h
+
+    src/algos/destroy/DestroyAlgo.h
+    src/algos/destroy/RandomRouteRemoval.h
 )
 
 set(NEIGHBORHOODS

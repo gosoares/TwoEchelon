@@ -62,6 +62,15 @@ target_include_directories(ValidatorsTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(ValidatorsTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(ValidatorsTest)
 
+# RandomRouteRemoval test
+add_executable(RandomRouteRemovalTest 
+    algos/destroy/RandomRouteRemovalTest.cpp
+    ../src/util/RNG.cpp
+)
+target_include_directories(RandomRouteRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(RandomRouteRemovalTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(RandomRouteRemovalTest)
+
 # Create a custom target that depends on all test targets
 add_custom_target(AllTests)
 get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory

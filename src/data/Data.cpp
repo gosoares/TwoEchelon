@@ -4,6 +4,7 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <numeric>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -56,7 +57,7 @@ Data Data::fromFile(const std::string& path) {
     assert(l2Values.size() == 5);
     int maxVehiclesPerSatellite = static_cast<int>(l2Values[0]);
     int nbL2Vehicles = static_cast<int>(l2Values[1]);
-    int l2VehicleCapacity = static_cast<int>(l2Values[2]);
+    int seVehicleCapacity = static_cast<int>(l2Values[2]);
     double l2CostPerDistance = l2Values[3];
     double l2FixedCost = l2Values[4];
     assert(l2CostPerDistance == 1.0 && l2FixedCost == 0.0);
@@ -85,10 +86,11 @@ Data Data::fromFile(const std::string& path) {
         assert(values.size() == 3);
         coordsX.push_back(values[0]);
         coordsY.push_back(values[1]);
-        demands.push_back(static_cast<int>(values[2]));
+        demands.push_back(static_cast<int>(round(values[2])));
     }
     int nbVertices = demands.size();
     int nbCustomers = nbVertices - (nbSatellites + 1);
+    int sumDemands = std::accumulate(demands.begin(), demands.end(), 0);
 
     std::string setName = extractSetName(path);
     if (setName == "Set4a" || setName == "Set4b") {
@@ -114,8 +116,9 @@ Data Data::fromFile(const std::string& path) {
         feVehicleCapacity,  // vehicleCapacity
         feDistances,
         std::vector<int>(nbSatellites + 1, 0),
-        std::ranges::iota_view<int, int>(0, 1),                // sources
-        std::ranges::iota_view<int, int>(1, nbSatellites + 1)  // destinations
+        std::ranges::iota_view<int, int>(0, 1),                    // sources
+        std::ranges::iota_view<int, int>(1, nbSatellites + 1),     // destinations
+        ceil(static_cast<double>(sumDemands) / feVehicleCapacity)  // minNbRoutes
     );
 
     // Compute distance matrix for the second echelon
@@ -136,11 +139,12 @@ Data Data::fromFile(const std::string& path) {
         nbCustomers,              // nbDestinations
         nbL2Vehicles,             // nbVehicles
         maxVehiclesPerSatellite,  // maxVehiclesPerSource
-        l2VehicleCapacity,        // vehicleCapacity
+        seVehicleCapacity,        // vehicleCapacity
         seDistances,
         demands,
-        std::ranges::iota_view<int, int>(1, nbSatellites + 1),          // sources
-        std::ranges::iota_view<int, int>(nbSatellites + 1, nbVertices)  // destinations
+        std::ranges::iota_view<int, int>(1, nbSatellites + 1),           // sources
+        std::ranges::iota_view<int, int>(nbSatellites + 1, nbVertices),  // destinations
+        ceil(static_cast<double>(sumDemands) / seVehicleCapacity)        // minNbRoutes
     );
 
     return Data(feData, seData);

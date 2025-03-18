@@ -178,6 +178,7 @@ struct SetPartitioning {
         SPDLOG_LOGGER_INFO(Logger::algo(), "Starting set partitioning. Using {} se routes.", seRoutes.size());
 
         cplex.setOut(env.getNullStream());  // suppress output
+        cplex.setParam(IloCplex::Param::Threads, 1);
         cplex.solve();
 
         // ############ Build Solution ##############

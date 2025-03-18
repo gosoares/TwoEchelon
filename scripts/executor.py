@@ -71,22 +71,22 @@ def execute_all(
     n_threads: int,
     use_parallel: bool,
 ):
+    FilePrinterClass = ExecutionPrinter if True else LogPrinter
+    results = (
+        ParallelExecutionPrinter(exec_options, instances, FilePrinterClass)
+        if use_parallel
+        else FilePrinterClass(exec_options, instances)
+    )
+
+    execs = [
+        (instance, options, i)
+        for options in exec_options
+        for instance in instances
+        for i in range(options.nb_executions)
+    ]
+
     """Execute all items using n_threads."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=n_threads) as executor:
-        FilePrinterClass = LogPrinter if True else ExecutionPrinter
-        results = (
-            ParallelExecutionPrinter(exec_options, instances, FilePrinterClass)
-            if use_parallel
-            else FilePrinterClass(exec_options, instances)
-        )
-
-        execs = [
-            (instance, options, i)
-            for options in exec_options
-            for instance in instances
-            for i in range(options.nb_executions)
-        ]
-
         for result in executor.map(lambda x: execute_instance(*x), execs):
             try:
                 results.notify(*result)

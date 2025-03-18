@@ -1,7 +1,9 @@
 #include "algos/CheapestInsertionRepair.h"
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/SetPartitioning.h"
+#include "algos/destroy/MultiDestroyAlgo.h"
 #include "algos/destroy/RandomRouteRemoval.h"
+#include "algos/destroy/RelatedVertexRemoval.h"
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
@@ -25,7 +27,9 @@ void run(const Data& data, const ExecutionParameters& params) {
     RNG rng(params.seed);
     CheapestInsertionRepair repair(rng);
 
-    RandomRouteRemoval destroy(rng, 0.3);
+    RelatedVertexRemoval relatedVertexRemoval(rng, 0.2);
+    RandomRouteRemoval randomRouteRemoval(rng, 0.3);
+    MultiDestroyAlgo destroy({relatedVertexRemoval, randomRouteRemoval});
     DestroyAndRepairAlgo perturbation(destroy, repair);
 
     std::vector<std::unique_ptr<IntraNeighborhood>> intraNeighs;

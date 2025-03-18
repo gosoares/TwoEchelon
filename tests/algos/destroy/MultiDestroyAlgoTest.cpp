@@ -1,0 +1,148 @@
+#include <gtest/gtest.h>
+
+#include "algos/destroy/MultiDestroyAlgo.h"
+#include "data/Data.h"
+#include "util/RNG.h"
+
+/**
+ * Mock destroy algorithm that returns a predefined set of vertices
+ */
+struct MockDestroyAlgo : public DestroyAlgo {
+    std::vector<int> seResult;       // Result for second echelon
+    std::vector<FeVertex> feResult;  // Result for first echelon
+
+    explicit MockDestroyAlgo(std::vector<int> seResult = {}, std::vector<FeVertex> feResult = {})
+        : seResult(std::move(seResult))
+        , feResult(std::move(feResult)) {}
+
+    std::vector<int> destroy([[maybe_unused]] const EchelonData& data, [[maybe_unused]] EchelonSolution<int>& solution)
+        override {
+        return seResult;
+    }
+
+    std::vector<FeVertex> destroy(
+        [[maybe_unused]] const EchelonData& data, [[maybe_unused]] EchelonSolution<FeVertex>& solution
+    ) override {
+        return feResult;
+    }
+};
+
+class MultiDestroyAlgoTest : public ::testing::Test {
+   protected:
+    // Initialize test data in the constructor
+    MultiDestroyAlgoTest()
+        : data(initData()) {}
+
+    static EchelonData initData() {
+        // Simple data with 1 depot (0), 2 satellites (1-2), and 3 customers (3-5)
+        const int nbSources = 1;
+        const int nbDestinations = 5;
+        const int nbVehicles = 3;
+        const int maxVehiclesPerSource = 2;
+        const int vehicleCapacity = 100;
+
+        // Simple distance matrix
+        std::vector<std::vector<double>> distances(6, std::vector<double>(6, 1.0));
+
+        // Simple demands (0 for depot and satellites, 10 for customers)
+        std::vector<int> demands(6, 0);
+        demands[3] = demands[4] = demands[5] = 10;
+
+        return EchelonData(
+            nbSources,
+            nbDestinations,
+            nbVehicles,
+            maxVehiclesPerSource,
+            vehicleCapacity,
+            std::move(distances),
+            std::move(demands),
+            std::views::iota(0, nbSources),
+            std::views::iota(1, nbDestinations + 1)
+        );
+    }
+
+    const EchelonData data;
+};
+
+TEST_F(MultiDestroyAlgoTest, EmptySolution) {
+    // Create mock destroy algorithms that return empty results
+    MockDestroyAlgo algo1;
+    MockDestroyAlgo algo2;
+
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{algo1, algo2};
+    MultiDestroyAlgo multiDestroy(std::move(algos));
+
+    EchelonSolution<int> solution;
+
+    auto removed = multiDestroy.destroy(data, solution);
+    EXPECT_TRUE(removed.empty());
+}
+
+TEST_F(MultiDestroyAlgoTest, CombinesResults) {
+    // First mock returns vertices 1,2
+    MockDestroyAlgo algo1({1, 2});
+    // Second mock returns vertices 3,4
+    MockDestroyAlgo algo2({3, 4});
+
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{algo1, algo2};
+    MultiDestroyAlgo multiDestroy(std::move(algos));
+
+    EchelonSolution<int> solution;
+    auto removed = multiDestroy.destroy(data, solution);
+
+    // Should combine results from both algorithms
+    EXPECT_EQ(removed.size(), 4);
+    EXPECT_TRUE(std::find(removed.begin(), removed.end(), 1) != removed.end());
+    EXPECT_TRUE(std::find(removed.begin(), removed.end(), 2) != removed.end());
+    EXPECT_TRUE(std::find(removed.begin(), removed.end(), 3) != removed.end());
+    EXPECT_TRUE(std::find(removed.begin(), removed.end(), 4) != removed.end());
+}
+
+TEST_F(MultiDestroyAlgoTest, AppliesInOrder) {
+    // Create mock algorithms that return different results
+    MockDestroyAlgo algo1({1});
+    MockDestroyAlgo algo2({2});
+    MockDestroyAlgo algo3({3});
+
+    // Test different orderings
+    std::vector<std::reference_wrapper<DestroyAlgo>> order1{algo1, algo2, algo3};
+    std::vector<std::reference_wrapper<DestroyAlgo>> order2{algo3, algo2, algo1};
+
+    MultiDestroyAlgo multiDestroy1(std::move(order1));
+    MultiDestroyAlgo multiDestroy2(std::move(order2));
+
+    EchelonSolution<int> solution;
+
+    // Results should preserve the order of operations
+    auto removed1 = multiDestroy1.destroy(data, solution);
+    ASSERT_EQ(removed1.size(), 3);
+    EXPECT_EQ(removed1[0], 1);  // First algo's result
+    EXPECT_EQ(removed1[1], 2);  // Second algo's result
+    EXPECT_EQ(removed1[2], 3);  // Third algo's result
+
+    auto removed2 = multiDestroy2.destroy(data, solution);
+    ASSERT_EQ(removed2.size(), 3);
+    EXPECT_EQ(removed2[0], 3);  // First algo's result
+    EXPECT_EQ(removed2[1], 2);  // Second algo's result
+    EXPECT_EQ(removed2[2], 1);  // Third algo's result
+}
+
+TEST_F(MultiDestroyAlgoTest, FirstEchelonDestroy) {
+    // Create mock algorithms that return FeVertex objects
+    MockDestroyAlgo algo1({}, {FeVertex{1, 10}, FeVertex{2, 20}});
+    MockDestroyAlgo algo2({}, {FeVertex{3, 30}});
+
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{algo1, algo2};
+    MultiDestroyAlgo multiDestroy(std::move(algos));
+
+    EchelonSolution<FeVertex> solution;
+    auto removed = multiDestroy.destroy(data, solution);
+
+    ASSERT_EQ(removed.size(), 3);
+    EXPECT_EQ(removed[0].id, 1);
+    EXPECT_EQ(removed[0].demand, 10);
+    EXPECT_EQ(removed[1].id, 2);
+    EXPECT_EQ(removed[1].demand, 20);
+    EXPECT_EQ(removed[2].id, 3);
+    EXPECT_EQ(removed[2].demand, 30);
+}

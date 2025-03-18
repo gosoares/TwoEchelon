@@ -72,7 +72,7 @@ target_link_libraries(RandomRouteRemovalTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RandomRouteRemovalTest)
 
 # RelatedVertexRemoval test
-add_executable(RelatedVertexRemovalTest 
+add_executable(RelatedVertexRemovalTest
     algos/destroy/RelatedVertexRemovalTest.cpp
     ../src/util/RNG.cpp
     ../src/data/Data.cpp
@@ -80,6 +80,16 @@ add_executable(RelatedVertexRemovalTest
 target_include_directories(RelatedVertexRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(RelatedVertexRemovalTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RelatedVertexRemovalTest)
+
+# MultiDestroyAlgo test
+add_executable(MultiDestroyAlgoTest
+    algos/destroy/MultiDestroyAlgoTest.cpp
+    ../src/util/RNG.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(MultiDestroyAlgoTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(MultiDestroyAlgoTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(MultiDestroyAlgoTest)
 
 # DestroyAndRepair test
 add_executable(DestroyAndRepairAlgoTest

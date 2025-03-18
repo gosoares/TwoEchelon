@@ -33,20 +33,20 @@
  */
 class Data {
    public:
-    const EchelonData feData;  // first echelon data
-    const EchelonData seData;  // second echelon data
+    const EchelonData fe;  // first echelon data
+    const EchelonData se;  // second echelon data
 
-    const std::ranges::iota_view<int, int>& satellites = feData.destinations;
-    const std::ranges::iota_view<int, int>& customers = seData.destinations;
+    const std::ranges::iota_view<int, int>& satellites = fe.destinations;
+    const std::ranges::iota_view<int, int>& customers = se.destinations;
 
-    const int nbSatellites = feData.nbDestinations;
-    const int nbCustomers = seData.nbDestinations;
+    const int nbSatellites = fe.nbDestinations;
+    const int nbCustomers = se.nbDestinations;
 
     const std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
 
     Data(const EchelonData& feData, const EchelonData& seData)
-        : feData(feData)
-        , seData(seData) {};
+        : fe(feData)
+        , se(seData) {};
 
     /**
      * @brief Creates a Data instance from a problem file

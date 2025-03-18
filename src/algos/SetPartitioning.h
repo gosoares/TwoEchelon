@@ -19,7 +19,7 @@ struct SetPartitioning {
         const auto feVertices = std::ranges::iota_view<int, int>(0, nbFeVertices);
         const auto& satellites = data.satellites;
         const auto& customers = data.customers;
-        const auto feVehicles = std::ranges::iota_view<int, int>(0, data.feData.nbVehicles);
+        const auto feVehicles = std::ranges::iota_view<int, int>(0, data.fe.nbVehicles);
 
         const std::vector<PoolRoute> seRoutes =
             this->sePool.routes | std::views::values | std::ranges::to<std::vector>();
@@ -42,8 +42,8 @@ struct SetPartitioning {
             x[i] = IloArray<IloBoolVarArray>(env, nbFeVertices);
             I[i] = IloArray<IloNumVarArray>(env, nbFeVertices);
             for (int j : feVertices) {
-                x[i][j] = IloAdd(model, IloBoolVarArray(env, data.feData.nbVehicles));
-                I[i][j] = IloAdd(model, IloNumVarArray(env, data.feData.nbVehicles, 0, IloInfinity));
+                x[i][j] = IloAdd(model, IloBoolVarArray(env, data.fe.nbVehicles));
+                I[i][j] = IloAdd(model, IloNumVarArray(env, data.fe.nbVehicles, 0, IloInfinity));
             }
         }
 
@@ -54,7 +54,7 @@ struct SetPartitioning {
         // W[i,v] = total demand delivered to satellite i by vehicle v
         IloArray<IloNumVarArray> W(env, nbFeVertices);
         for (int i : satellites) {
-            W[i] = IloAdd(model, IloNumVarArray(env, data.feData.nbVehicles, 0, IloInfinity));
+            W[i] = IloAdd(model, IloNumVarArray(env, data.fe.nbVehicles, 0, IloInfinity));
         }
 
         // y[r] = 1 if route r is selected
@@ -64,7 +64,7 @@ struct SetPartitioning {
         IloExpr obj(env);
         for (const auto& [i, j, v] : std::views::cartesian_product(feVertices, feVertices, feVehicles)) {
             // first echelon costs
-            obj += data.feData.distance(i, j) * x[i][j][v];
+            obj += data.fe.distance(i, j) * x[i][j][v];
         }
         for (const auto& [r, route] : std::views::enumerate(seRoutes)) {
             // second echelon costs
@@ -113,7 +113,7 @@ struct SetPartitioning {
 
         // Vehicle capacity constraint
         for (const auto& [i, j, v] : std::views::cartesian_product(feVertices, feVertices, feVehicles)) {
-            model.add(I[i][j][v] <= data.feData.vehicleCapacity * x[i][j][v]);
+            model.add(I[i][j][v] <= data.fe.vehicleCapacity * x[i][j][v]);
         }
 
         // No incoming load to depot
@@ -162,7 +162,7 @@ struct SetPartitioning {
             for (int r : vertexRoutes[i]) {
                 nbVehicles += y[r];
             }
-            model.add(nbVehicles <= data.seData.maxVehiclesPerSource);
+            model.add(nbVehicles <= data.se.maxVehiclesPerSource);
             nbVehicles.end();
         }
 
@@ -171,7 +171,7 @@ struct SetPartitioning {
         for (int r = 0; r < seRoutes.size(); ++r) {
             totalVehicles += y[r];
         }
-        model.add(totalVehicles <= data.seData.nbVehicles);
+        model.add(totalVehicles <= data.se.nbVehicles);
         totalVehicles.end();
 
         // ############ Solve Model ##############
@@ -209,7 +209,7 @@ struct SetPartitioning {
                     feRoute.push_back(FeVertex{satellite, static_cast<int>(std::round(cplex.getValue(W[satellite][v])))}
                     );
                 }
-                feRoute.syncStats(data.feData);
+                feRoute.syncStats(data.fe);
             }
         }
 

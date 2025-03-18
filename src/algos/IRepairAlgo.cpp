@@ -9,7 +9,7 @@ Solution IRepairAlgo::construct(const Data& data) {
 
 void IRepairAlgo::completeRepair(Solution& solution, const Data& data) {
     // repair second echelon routes
-    repair(solution.se, data.seData, data.seData.demands);
+    repair(solution.se, data.se, data.se.demands);
     solution.syncSatelliteDemands();
 
     // repair first echelon routes
@@ -21,17 +21,17 @@ void IRepairAlgo::reconstructFirstEchelon(Solution& solution, const Data& data) 
     solution.fe.clear();
     // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
     std::vector<int> demands = solution.satelliteDemands;
-    const auto& feData = data.feData;
+    const auto& feData = data.fe;
     for (auto satellite : data.satellites) {
         while (demands[satellite] > feData.vehicleCapacity) {
             solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(satellite, feData.vehicleCapacity)});
-            solution.fe.back().syncStats(data.feData);
+            solution.fe.back().syncStats(data.fe);
             demands[satellite] -= feData.vehicleCapacity;
         }
     }
 
     // repair first echelon routes with remaining demand
-    repair(solution.fe, data.feData, demands);
+    repair(solution.fe, data.fe, demands);
 }
 
 std::vector<FeVertex> IRepairAlgo::getMissingVertices(

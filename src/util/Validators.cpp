@@ -3,10 +3,10 @@
 bool Validators::validateSolution(const Solution& solution, const Data& data) {
     // Validate individual routes
     for (const auto& route : solution.fe) {
-        validateRoute(route, data.feData);
+        validateRoute(route, data.fe);
     }
     for (const auto& route : solution.se) {
-        validateRoute(route, data.seData);
+        validateRoute(route, data.se);
     }
 
     // Validate satellite demands match the sum of delivered demands
@@ -72,12 +72,12 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
     // Check satellite vehicle limits
     for (int satellite : data.satellites) {
         int routeCount = solution.satelliteRouteCount(satellite);
-        if (routeCount > data.seData.maxVehiclesPerSource) {
+        if (routeCount > data.se.maxVehiclesPerSource) {
             auto msg = std::format(
                 "Satellite {} has {} routes but maximum allowed is {}",
                 satellite,
                 routeCount,
-                data.seData.maxVehiclesPerSource
+                data.se.maxVehiclesPerSource
             );
             SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
             throw std::runtime_error(msg);
@@ -85,16 +85,16 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
     }
 
     // Check echelon vehicle limits
-    if (solution.fe.size() > data.feData.nbVehicles) {
+    if (solution.fe.size() > data.fe.nbVehicles) {
         auto msg = std::format(
-            "First echelon has {} routes but maximum allowed is {}", solution.fe.size(), data.feData.nbVehicles
+            "First echelon has {} routes but maximum allowed is {}", solution.fe.size(), data.fe.nbVehicles
         );
         SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
         throw std::runtime_error(msg);
     }
-    if (solution.se.size() > data.seData.nbVehicles) {
+    if (solution.se.size() > data.se.nbVehicles) {
         auto msg = std::format(
-            "Second echelon has {} routes but maximum allowed is {}", solution.se.size(), data.seData.nbVehicles
+            "Second echelon has {} routes but maximum allowed is {}", solution.se.size(), data.se.nbVehicles
         );
         SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
         throw std::runtime_error(msg);

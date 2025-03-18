@@ -20,11 +20,11 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
         int noImprovementCount = 0;
         while (noImprovementCount < this->maxNoImprovementIterations) {
             // Perform local search on the second echelon routes
-            this->localSearchAlgo.improve(currentSolution.se, data.seData);
+            this->localSearchAlgo.improve(currentSolution.se, data.se);
 
             // Reconstruct first echelon routes and improve them
             this->constructionAlgo.reconstructFirstEchelon(currentSolution, data);
-            this->localSearchAlgo.improve(currentSolution.fe, data.feData);
+            this->localSearchAlgo.improve(currentSolution.fe, data.fe);
             currentSolution.syncStats();
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);
 
@@ -42,7 +42,7 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
             }
 
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "Perturbing solution");
-            this->perturbationAlgo.perturb(currentSolution.se, data.seData);
+            this->perturbationAlgo.perturb(currentSolution.se, data.se);
         }
 
         // Update the best global solution if the current one is better

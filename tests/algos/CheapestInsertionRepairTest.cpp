@@ -167,9 +167,9 @@ TEST_F(CheapestInsertionRepairTest, UnvisitedInFirstEchelonBasedOnDemand) {
 
     // Create first echelon route that only partially satisfies satellite 1's demand
     solution.se.emplace_back(1, std::vector<int>{4});  // Route from satellite 1 with demand 1
-    solution.se.back().syncStats(this->data.seData);
+    solution.se.back().syncStats(this->data.se);
     solution.se.emplace_back(1, std::vector<int>{5});  // Another route from satellite 1 with demand 2
-    solution.se.back().syncStats(this->data.seData);
+    solution.se.back().syncStats(this->data.se);
     solution.syncSatelliteDemands();  // Total demand for satellite 1 is now 3
 
     solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(1, 2)});  // Only deliver 2 units

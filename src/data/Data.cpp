@@ -153,8 +153,8 @@ Data Data::fromFile(const std::string& path) {
 #include <iostream>
 
 void Data::print() const {
-    auto feData = this->feData;
-    auto seData = this->seData;
+    auto feData = this->fe;
+    auto seData = this->se;
 
     std::cout << "Instance information:" << std::endl;
     std::cout << "First echelon:" << std::endl;

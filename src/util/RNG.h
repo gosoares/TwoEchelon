@@ -5,6 +5,7 @@
 #include <chrono>
 #include <functional>
 #include <random>
+#include <ranges>
 #include <stdexcept>
 #include <vector>
 
@@ -84,6 +85,19 @@ class RNG {
     template <typename RandomIt>
     void shuffle(RandomIt first, RandomIt last) {
         std::shuffle(first, last, this->generator);
+    }
+
+    /**
+     * @brief Gets a random element from an iota_view range
+     * @param range An iota_view range of integers
+     * @return A randomly selected integer from the range
+     * @throws Inherits any exceptions from getRandomInt if range is empty
+     */
+    int getRandomElement(std::ranges::iota_view<int, int> range) {
+        auto size = std::ranges::distance(range.begin(), range.end());
+        if (size == 0) throw std::invalid_argument("Cannot get random element from empty range");
+        auto randomIndex = this->getRandomInt(0, static_cast<int>(size) - 1);
+        return range[randomIndex];
     }
 
    private:

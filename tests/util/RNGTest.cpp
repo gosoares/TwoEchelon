@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <ranges>
 #include <set>
 #include <vector>
 
@@ -149,4 +150,41 @@ TEST_F(RNGTest, ConsistentRandomWithSameSeed) {
     for (int i = 0; i < 100; ++i) {
         EXPECT_EQ(rng1.getRandomDouble(), rng2.getRandomDouble());
     }
+}
+
+TEST_F(RNGTest, RandomElementFromIotaView) {
+    RNG rng(42);
+    auto range = std::views::iota(0, 5);  // Range [0,1,2,3,4]
+
+    // Test multiple selections are within range
+    for (int i = 0; i < 1000; ++i) {
+        int value = rng.getRandomElement(range);
+        EXPECT_GE(value, 0);
+        EXPECT_LE(value, 4);
+    }
+
+    // Verify all elements can be selected (may fail with very small probability)
+    std::set<int> selected;
+    for (int i = 0; i < 1000; ++i) {
+        selected.insert(rng.getRandomElement(range));
+    }
+    EXPECT_EQ(selected.size(), 5);
+}
+
+TEST_F(RNGTest, RandomElementFromSingleElementRange) {
+    RNG rng(42);
+    auto range = std::views::iota(42, 43);  // Single element range [42]
+
+    // Should always return 42
+    for (int i = 0; i < 100; ++i) {
+        EXPECT_EQ(rng.getRandomElement(range), 42);
+    }
+}
+
+TEST_F(RNGTest, RandomElementFromEmptyRange) {
+    RNG rng(42);
+    auto range = std::views::iota(0, 0);  // Empty range
+
+    // Should throw when range is empty
+    EXPECT_THROW(rng.getRandomElement(range), std::invalid_argument);
 }

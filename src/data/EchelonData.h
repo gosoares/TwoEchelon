@@ -58,7 +58,8 @@ class EchelonData {
         , demands(demands)
         , sources(sources)
         , destinations(destinations)
-        , minNbRoutes(minNbRoutes) {};
+        , minNbRoutes(minNbRoutes)
+        , neighborsByDistance(initNeighborsByDistance(distances, destinations)) {};
 
     /** @brief get distance between two vertices, supports any combination of vertices types */
     double distance(int from, int to) const { return this->distances[from][to]; }
@@ -68,6 +69,31 @@ class EchelonData {
 
     int getDeliveredDemand(int vertex) const { return this->demands[vertex]; }
     int getDeliveredDemand(FeVertex vertex) const { return vertex.demand; }
+
+   private:
+    /** Helper function to initialize neighborsByDistance */
+    static std::vector<std::vector<int>> initNeighborsByDistance(
+        const std::vector<std::vector<double>>& distances, const std::ranges::iota_view<int, int>& destinations
+    ) {
+        const int listSize = destinations.back() + 1;
+        std::vector<int> allDestinations(destinations.begin(), destinations.end());
+        std::vector<std::vector<int>> neighborsByDistance(listSize, allDestinations);
+
+        for (int v : destinations) {
+            std::vector<int>& neighbors = neighborsByDistance[v];
+
+            // Sort by distance to vertex v
+            std::sort(neighbors.begin(), neighbors.end(), [&distances, v](int a, int b) {
+                return distances[v][a] < distances[v][b];
+            });
+        }
+
+        return neighborsByDistance;
+    }
+
+   public:
+    /** For each destination vertex, contains all other destination vertices sorted by distance */
+    const std::vector<std::vector<int>> neighborsByDistance;
 };
 
 #endif  // ECHELON_DATA_H

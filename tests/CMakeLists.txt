@@ -81,6 +81,16 @@ target_include_directories(RelatedVertexRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/
 target_link_libraries(RelatedVertexRemovalTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RelatedVertexRemovalTest)
 
+# BiasedVertexRemoval test
+add_executable(BiasedVertexRemovalTest
+    algos/destroy/BiasedVertexRemovalTest.cpp
+    ../src/util/RNG.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(BiasedVertexRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(BiasedVertexRemovalTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(BiasedVertexRemovalTest)
+
 # MultiDestroyAlgo test
 add_executable(MultiDestroyAlgoTest
     algos/destroy/MultiDestroyAlgoTest.cpp

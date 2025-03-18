@@ -43,6 +43,7 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
 
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "Perturbing solution");
             this->perturbationAlgo.perturb(currentSolution.se, data.se);
+            for (auto& route : currentSolution.se) route.syncStats(data.se);
         }
 
         // Update the best global solution if the current one is better

@@ -71,6 +71,17 @@ target_include_directories(RandomRouteRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/sr
 target_link_libraries(RandomRouteRemovalTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(RandomRouteRemovalTest)
 
+# DestroyAndRepair test
+add_executable(DestroyAndRepairAlgoTest
+    algos/perturbation/DestroyAndRepairAlgoTest.cpp
+    ../src/util/RNG.cpp
+    ../src/data/Data.cpp
+    ../src/algos/IRepairAlgo.cpp
+)
+target_include_directories(DestroyAndRepairAlgoTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(DestroyAndRepairAlgoTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(DestroyAndRepairAlgoTest)
+
 # Create a custom target that depends on all test targets
 add_custom_target(AllTests)
 get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory

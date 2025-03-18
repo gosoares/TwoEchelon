@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <type_traits>
 #include <vector>
 
 #include "algos/destroy/DestroyAlgo.h"
@@ -32,7 +33,9 @@ struct RandomRouteRemoval : public DestroyAlgo {
     double routeRatio;  ///< Ratio of routes to be removed
 
     template <typename V>
-    void destroy(const EchelonData& data, EchelonSolution<V>& solution) {
+    std::vector<V> destroy(const EchelonData& data, EchelonSolution<V>& solution) {
+        std::vector<V> removedVertices;
+
         const int nbRoutes = static_cast<int>(round(data.minNbRoutes * routeRatio));
 
         // Generate indices vector
@@ -48,12 +51,23 @@ struct RandomRouteRemoval : public DestroyAlgo {
         // Sort indices in reverse order to safely remove routes
         std::sort(indices.begin(), indices.begin() + removeCount, std::greater<>());
 
+        // Collect vertices from routes to be removed
+        for (int i = 0; i < removeCount; ++i) {
+            const auto& route = solution[indices[i]];
+            removedVertices.insert(removedVertices.end(), route.begin(), route.end());
+        }
+
         // Remove routes starting from highest index
         for (int i = 0; i < removeCount; ++i) {
             solution.erase(solution.begin() + indices[i]);
         }
+
+        return removedVertices;
     }
 
-    void destroy(const EchelonData& d, EchelonSolution<FeVertex>& s) override { destroy<FeVertex>(d, s); }
-    void destroy(const EchelonData& d, EchelonSolution<int>& s) override { destroy<int>(d, s); }
+    std::vector<FeVertex> destroy(const EchelonData& d, EchelonSolution<FeVertex>& s) override {
+        return destroy<FeVertex>(d, s);
+    }
+
+    std::vector<int> destroy(const EchelonData& d, EchelonSolution<int>& s) override { return destroy<int>(d, s); }
 };

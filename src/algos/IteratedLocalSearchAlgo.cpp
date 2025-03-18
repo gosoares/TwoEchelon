@@ -42,7 +42,7 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
             }
 
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "Perturbing solution");
-            currentSolution = this->constructionAlgo.construct(data);  // !FIXME perturbation
+            this->perturbationAlgo.perturb(currentSolution.se, data.seData);
         }
 
         // Update the best global solution if the current one is better

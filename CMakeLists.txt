@@ -41,6 +41,9 @@ set(ALGORITHMS
 
     src/algos/destroy/DestroyAlgo.h
     src/algos/destroy/RandomRouteRemoval.h
+
+    src/algos/perturbation/IPerturbationAlgo.h
+    src/algos/perturbation/DestroyAndRepairAlgo.h
 )
 
 set(NEIGHBORHOODS

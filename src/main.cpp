@@ -1,6 +1,8 @@
 #include "algos/CheapestInsertionRepair.h"
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/SetPartitioning.h"
+#include "algos/destroy/RandomRouteRemoval.h"
+#include "algos/perturbation/DestroyAndRepairAlgo.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
@@ -23,6 +25,9 @@ void run(const Data& data, const ExecutionParameters& params) {
     RNG rng(params.seed);
     CheapestInsertionRepair repair(rng);
 
+    RandomRouteRemoval destroy(rng, 0.3);
+    DestroyAndRepairAlgo perturbation(destroy, repair);
+
     std::vector<std::unique_ptr<IntraNeighborhood>> intraNeighs;
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 1>>());
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 2>>());
@@ -42,7 +47,9 @@ void run(const Data& data, const ExecutionParameters& params) {
     InterRVND interRVND(rng, interNeighs, intraRVND);
 
     RoutePools routePools;
-    IteratedLocalSearchAlgo ils(repair, interRVND, routePools, params.maxIterations, params.maxNoImprovementIterations);
+    IteratedLocalSearchAlgo ils(
+        repair, interRVND, perturbation, routePools, params.maxIterations, params.maxNoImprovementIterations
+    );
 
     auto solution = ils.run(data);
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", data.elapsedTime());

@@ -13,7 +13,8 @@ struct DestroyAlgo {
      * Partially destroys a solution
      * @param data Problem instance data
      * @param solution Solution to be partially destroyed
+     * @return Vector of removed vertices
      */
-    virtual void destroy(const EchelonData& data, EchelonSolution<int>& solution) = 0;
-    virtual void destroy(const EchelonData& data, EchelonSolution<FeVertex>& solution) = 0;
+    virtual std::vector<int> destroy(const EchelonData& data, EchelonSolution<int>& solution) = 0;
+    virtual std::vector<FeVertex> destroy(const EchelonData& data, EchelonSolution<FeVertex>& solution) = 0;
 };

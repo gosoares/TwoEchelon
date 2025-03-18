@@ -1,6 +1,7 @@
 #pragma once
 
 #include "algos/IRepairAlgo.h"
+#include "algos/perturbation/IPerturbationAlgo.h"
 #include "data/CostViol.h"
 #include "data/Data.h"
 #include "data/RoutePool.h"
@@ -13,10 +14,9 @@
  * to explore the solution space effectively.
  */
 struct IteratedLocalSearchAlgo {
-    /** Construction heuristic used to generate initial solutions */
-    IRepairAlgo& constructionAlgo;
-    /** Local search algorithm for solution improvement */
-    InterRVND& localSearchAlgo;
+    IRepairAlgo& constructionAlgo;        ///< Construction heuristic used to generate initial solutions
+    InterRVND& localSearchAlgo;           ///< Local search algorithm for solution improvement
+    IPerturbationAlgo& perturbationAlgo;  ///< Perturbation algorithm for solution diversification
 
     RoutePools& routePools;  ///< Route pools for storing routes
 
@@ -35,12 +35,14 @@ struct IteratedLocalSearchAlgo {
     IteratedLocalSearchAlgo(
         IRepairAlgo& constructionAlgo,
         InterRVND& localSearchAlgo,
+        IPerturbationAlgo& perturbationAlgo,
         RoutePools& routePools,
         int maxIterations = 20,
         int maxNoImprovementIterations = 100
     )
         : constructionAlgo(constructionAlgo)
         , localSearchAlgo(localSearchAlgo)
+        , perturbationAlgo(perturbationAlgo)
         , routePools(routePools)
         , maxIterations(maxIterations)
         , maxNoImprovementIterations(maxNoImprovementIterations) {}

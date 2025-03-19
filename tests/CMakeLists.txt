@@ -130,6 +130,15 @@ target_include_directories(NewRouteReinsertionNeighTest PRIVATE ${CMAKE_SOURCE_D
 target_link_libraries(NewRouteReinsertionNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(NewRouteReinsertionNeighTest)
 
+# InterTwoOptNeigh test
+add_executable(InterTwoOptNeighTest
+    local_search/inter/InterTwoOptNeighTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterTwoOptNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterTwoOptNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterTwoOptNeighTest)
+
 # Create a custom target that depends on all test targets
 add_custom_target(AllTests)
 get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory

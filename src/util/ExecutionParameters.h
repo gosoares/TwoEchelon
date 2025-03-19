@@ -20,18 +20,19 @@ struct ExecutionParameters {
         program.add_argument("instance").help("path to the instance file to solve");
         program.add_argument("-s", "--seed")
             .help("random seed (default: current time)")
-            .default_value(static_cast<unsigned int>(std::chrono::high_resolution_clock::now().time_since_epoch().count(
-            )))
+            .default_value(
+                static_cast<unsigned int>(std::chrono::high_resolution_clock::now().time_since_epoch().count())
+            )
             .nargs(1)
             .scan<'u', unsigned int>();
         program.add_argument("-m", "--max-iterations")
             .help("maximum number of iterations")
-            .default_value(20)
+            .default_value(80)
             .nargs(1)
             .scan<'i', int>();
         program.add_argument("-n", "--max-no-improvement")
             .help("maximum number of iterations without improvement")
-            .default_value(100)
+            .default_value(200)
             .nargs(1)
             .scan<'i', int>();
         program.add_argument("-l", "--log-level")

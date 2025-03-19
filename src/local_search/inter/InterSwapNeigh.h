@@ -139,17 +139,13 @@ struct InterSwapNeigh : public InterNeighborhood {
         const auto newDist2 = data.distance(b2Prev, b1First) + data.distance(b1Last, b2Next);
         const auto deltaCost = newDist1 + newDist2 - oldDist1 - oldDist2;
 
-        // calculate load with fold expressions
-        const auto block1Load = [&]<size_t... I>(std::index_sequence<I...>) {
-            return (... + data.getDeliveredDemand(route1[i + I]));
-        }(std::make_index_sequence<B1>{});
-        const auto block2Load = [&]<size_t... I>(std::index_sequence<I...>) {
-            return (... + data.getDeliveredDemand(route2[j + I]));
-        }(std::make_index_sequence<B2>{});
+        // Get block loads using the new cumulative load feature
+        const auto block1Load = route1.getBlockLoad(i, i + B1 - 1);
+        const auto block2Load = route2.getBlockLoad(j, j + B2 - 1);
 
         // Check capacity violations
-        const auto r1Viol = std::max<int>(0, route1.load - block1Load + block2Load - data.vehicleCapacity);
-        const auto r2Viol = std::max<int>(0, route2.load - block2Load + block1Load - data.vehicleCapacity);
+        const auto r1Viol = std::max<int>(0, route1.load() - block1Load + block2Load - data.vehicleCapacity);
+        const auto r2Viol = std::max<int>(0, route2.load() - block2Load + block1Load - data.vehicleCapacity);
 
         return CostViol(route1.costViol.cost + route2.costViol.cost + deltaCost, r1Viol + r2Viol);
     }

@@ -46,7 +46,7 @@ struct RoutePool {
                 vertices.push_back(route.id(i));
             }
 
-            routes[hash] = {route.source, vertices, route.load, route.costViol.cost, solutionCost};
+            routes[hash] = {route.source, vertices, route.load(), route.costViol.cost, solutionCost};
         } else {
             // Update existing route
             it->second.solutionCost = std::min(it->second.solutionCost, solutionCost);

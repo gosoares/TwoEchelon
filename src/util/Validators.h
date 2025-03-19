@@ -68,8 +68,8 @@ bool Validators::validateRoute(const Route<V>& route, const EchelonData& data) {
         throw std::runtime_error(msg);
     }
 
-    if (route.load != calculatedLoad) {
-        const auto msg = "Invalid route load: stored load is " + std::to_string(route.load) +
+    if (route.load() != calculatedLoad) {
+        const auto msg = "Invalid route load: stored load is " + std::to_string(route.load()) +
                          " but calculated load is " + std::to_string(calculatedLoad);
         SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
         throw std::runtime_error(msg);

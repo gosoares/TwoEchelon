@@ -1,5 +1,7 @@
 #pragma once
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
 #include <vector>
 
@@ -7,6 +9,7 @@
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "local_search/intra/IntraNeighborhood.h"
+#include "util/Logger.h"
 
 template <std::size_t B = 1>
 struct NewRouteReinsertionNeigh : public IntraNeighborhood {
@@ -70,7 +73,7 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
         }(std::make_index_sequence<B>{});
 
         const auto newRouteViol = std::max<int>(0, newRouteLoad - data.vehicleCapacity);
-        const auto sourceRouteViol = std::max<int>(0, route.load - newRouteLoad - data.vehicleCapacity);
+        const auto sourceRouteViol = std::max<int>(0, route.load() - newRouteLoad - data.vehicleCapacity);
 
         return CostViol(route.costViol.cost + deltaCost, newRouteViol + sourceRouteViol);
     }

@@ -103,7 +103,7 @@ struct Solution {
     void syncSatelliteDemands() {
         std::ranges::fill(this->satelliteDemands, 0);
         for (const auto& route : this->se) {
-            this->satelliteDemands[route.source] += route.load;
+            this->satelliteDemands[route.source] += route.load();
         }
     }
 

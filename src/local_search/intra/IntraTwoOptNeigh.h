@@ -81,6 +81,7 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
         const auto newDist = data.distance(pos1Prev, route[pos2]) + data.distance(route[pos1], pos2Next);
         const auto deltaCost = newDist - oldDist;
 
+        // Load/violation doesn't change since we're just reversing vertices
         return CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
     }
 

@@ -129,13 +129,12 @@ struct InterReinsertionNeigh : public InterNeighborhood {
                              data.distance(blockLast, dstNext);
         const auto deltaCost = newDist - oldDist;
 
-        const auto blockLoad = [&]<size_t... I>(std::index_sequence<I...>) {
-            return (... + data.getDeliveredDemand(srcRoute[srcPos + I]));
-        }(std::make_index_sequence<B>{});
+        // Get block load using the new cumulative load feature
+        const auto blockLoad = srcRoute.getBlockLoad(srcPos, srcPos + B - 1);
 
         // Check capacity violations
-        const auto srcNewViol = std::max(0, srcRoute.load - blockLoad - data.vehicleCapacity);
-        const auto dstNewViol = std::max(0, dstRoute.load + blockLoad - data.vehicleCapacity);
+        const auto srcNewViol = std::max(0, srcRoute.load() - blockLoad - data.vehicleCapacity);
+        const auto dstNewViol = std::max(0, dstRoute.load() + blockLoad - data.vehicleCapacity);
 
         return CostViol(srcRoute.costViol.cost + dstRoute.costViol.cost + deltaCost, srcNewViol + dstNewViol);
     }

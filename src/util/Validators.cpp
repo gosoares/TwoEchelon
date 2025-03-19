@@ -12,7 +12,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
     // Validate satellite demands match the sum of delivered demands
     std::vector<int> calculatedSatelliteDemands(data.nbSatellites + 1, 0);
     for (const auto& route : solution.se) {
-        calculatedSatelliteDemands[route.source] += route.load;
+        calculatedSatelliteDemands[route.source] += route.load();
     }
     for (int i = 1; i <= data.nbSatellites; i++) {
         if (solution.satelliteDemands[i] != calculatedSatelliteDemands[i]) {

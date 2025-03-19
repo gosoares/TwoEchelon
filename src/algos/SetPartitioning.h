@@ -206,7 +206,8 @@ struct SetPartitioning {
             if (!route.empty()) {
                 auto& feRoute = solution.fe.newRoute(0);
                 for (int satellite : route) {
-                    feRoute.push_back(FeVertex{satellite, static_cast<int>(std::round(cplex.getValue(W[satellite][v])))}
+                    feRoute.push_back(
+                        FeVertex{satellite, static_cast<int>(std::round(cplex.getValue(W[satellite][v])))}
                     );
                 }
                 feRoute.syncStats(data.fe);
@@ -219,8 +220,7 @@ struct SetPartitioning {
                 const auto& poolRoute = seRoutes[r];
                 auto& seRoute = solution.se.newRoute(poolRoute.source);
                 seRoute.insert(seRoute.end(), poolRoute.vertices.begin(), poolRoute.vertices.end());
-                seRoute.load = poolRoute.load;
-                seRoute.costViol.cost = poolRoute.routeCost;
+                seRoute.syncStats(data.se);
             }
         }
         solution.syncStats();

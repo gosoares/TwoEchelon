@@ -101,13 +101,13 @@ TEST_F(CheapestInsertionRepairTest, RespectVehicleCapacity) {
 
     // Check that no route exceeds vehicle capacity
     for (const auto& route : solution.se) {
-        EXPECT_LE(route.load, this->seData.vehicleCapacity)
-            << "Route load " << route.load << " exceeds vehicle capacity " << this->seData.vehicleCapacity;
+        EXPECT_LE(route.load(), this->seData.vehicleCapacity)
+            << "Route load " << route.load() << " exceeds vehicle capacity " << this->seData.vehicleCapacity;
     }
 
     for (const auto& route : solution.fe) {
-        EXPECT_LE(route.load, this->feData.vehicleCapacity)
-            << "Route load " << route.load << " exceeds vehicle capacity " << this->feData.vehicleCapacity;
+        EXPECT_LE(route.load(), this->feData.vehicleCapacity)
+            << "Route load " << route.load() << " exceeds vehicle capacity " << this->feData.vehicleCapacity;
     }
 }
 
@@ -144,7 +144,7 @@ TEST_F(CheapestInsertionRepairTest, SyncSatelliteDemands) {
     // Calculate expected satellite demands from second echelon routes
     std::vector<int> expectedDemands(this->data.nbSatellites, 0);
     for (const auto& route : solution.se) {
-        expectedDemands[route.source - 1] += route.load;  // -1 because satellites start at 1
+        expectedDemands[route.source - 1] += route.load();  // -1 because satellites start at 1
     }
 
     // Check that first echelon satisfies these demands

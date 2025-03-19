@@ -61,9 +61,14 @@ TEST_F(RouteTest, TestSecondEchelonRouteSyncStats) {
     // Load = demand[3] + demand[4] = 3 + 4 = 7
     // No violation since load (7) < capacity (10)
     EXPECT_DOUBLE_EQ(route.costViol.cost, 10.0);
-    EXPECT_EQ(route.load, 7);
+    EXPECT_EQ(route.load(), 7);
     EXPECT_EQ(route.costViol.violation, 0);
     EXPECT_TRUE(route.isFeasible());
+
+    // Test cumulative loads
+    EXPECT_EQ(route.getBlockLoad(0, 0), 3);  // first vertex
+    EXPECT_EQ(route.getBlockLoad(1, 1), 4);  // second vertex
+    EXPECT_EQ(route.getBlockLoad(0, 1), 7);  // both vertices
 }
 
 TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
@@ -74,9 +79,14 @@ TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
     // Load = 8 + 4 = 12
     // Violation = max(0, 12 - 10) = 2 since load > capacity
     EXPECT_DOUBLE_EQ(route.costViol.cost, 9.0);
-    EXPECT_EQ(route.load, 12);
+    EXPECT_EQ(route.load(), 12);
     EXPECT_EQ(route.costViol.violation, 2);
     EXPECT_FALSE(route.isFeasible());
+
+    // Test cumulative loads
+    EXPECT_EQ(route.getBlockLoad(0, 0), 8);   // first vertex
+    EXPECT_EQ(route.getBlockLoad(1, 1), 4);   // second vertex
+    EXPECT_EQ(route.getBlockLoad(0, 1), 12);  // both vertices
 }
 
 TEST_F(RouteTest, TestVectorLikeInterface) {
@@ -85,6 +95,7 @@ TEST_F(RouteTest, TestVectorLikeInterface) {
     // Test push_back and size
     route.push_back(3);
     EXPECT_EQ(route.size(), 1);
+    route.syncStats(se_data);
 
     // Test operator[]
     EXPECT_EQ(route[0], 3);

@@ -86,7 +86,8 @@ void CheapestInsertionRepair::cheapestInsertion(EchelonSolution<V>& sol, const E
     for (auto& route : sol) {
         // compute the violation added to the route if the vertex is inserted
         int addedViol = std::max<int>(
-            0, std::min<int>(route.load, data.vehicleCapacity) + data.getDeliveredDemand(vertex) - data.vehicleCapacity
+            0,
+            std::min<int>(route.load(), data.vehicleCapacity) + data.getDeliveredDemand(vertex) - data.vehicleCapacity
         );
 
         for (size_t pos = 0; pos <= route.size(); ++pos) {
@@ -120,12 +121,10 @@ void CheapestInsertionRepair::cheapestInsertion(EchelonSolution<V>& sol, const E
     // insert the vertex in the best position
     if (insertionRoute) {
         insertionRoute->insert(insertionRoute->begin() + insertionPos, vertex);
-        insertionRoute->costViol += cheapestCostViol;
-        insertionRoute->load += data.getDeliveredDemand(vertex);
+        insertionRoute->syncStats(data);
     } else {
         sol.emplace_back(insertionSource, std::vector<V>{vertex});
-        sol.back().costViol = cheapestCostViol;
-        sol.back().load = data.getDeliveredDemand(vertex);
+        sol.back().syncStats(data);
     }
 }
 

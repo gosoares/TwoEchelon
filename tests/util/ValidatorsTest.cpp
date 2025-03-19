@@ -23,8 +23,8 @@ TEST(ValidatorsTest, ValidateRouteWithInvalidCost) {
 
     Route<int> route(0);
     route.push_back(1);
+    route.syncStats(data);     // This will set the correct load
     route.costViol.cost = 15;  // Should be 20 (10 + 10)
-    route.load = 0;
 
     EXPECT_THROW(Validators::validateRoute(route, data), std::runtime_error);
 }
@@ -37,7 +37,8 @@ TEST(ValidatorsTest, ValidateRouteWithInvalidLoad) {
     Route<int> route(0);
     route.push_back(1);
     route.costViol.cost = 20;
-    route.load = 30;  // Should be 20
+    route.syncStats(data);         // This will set load to 20
+    route.cumulativeLoad[1] = 30;  // Corrupt the load value to test validation
 
     EXPECT_THROW(Validators::validateRoute(route, data), std::runtime_error);
 }
@@ -52,7 +53,7 @@ TEST(ValidatorsTest, ValidateRouteWithCapacityViolation) {
     Route<int> route(0);
     route.push_back(1);
     route.costViol.cost = 20;
-    route.load = 20;
+    route.cumulativeLoad.back() = 20;
     route.costViol.violation = 0;  // Should be 10 (20 - 10)
 
     EXPECT_THROW(Validators::validateRoute(route, data), std::runtime_error);
@@ -77,8 +78,8 @@ TEST(ValidatorsTest, ValidateSolutionWithDuplicateCustomer) {
     route2.push_back(2);       // Customer 2 appears twice
     route1.costViol = {2, 0};  // Cost = 2 (1 + 1)
     route2.costViol = {2, 0};  // Cost = 2 (1 + 1)
-    route1.load = 10;
-    route2.load = 10;
+    route1.cumulativeLoad.back() = 10;
+    route2.cumulativeLoad.back() = 10;
 
     solution.se = EchelonSolution<int>({route1, route2});
     solution.satelliteDemands = {0, 20};
@@ -103,7 +104,7 @@ TEST(ValidatorsTest, ValidateSolutionWithInvalidSatelliteDemand) {
     Route<int> route(1);
     route.push_back(2);
     route.costViol = {2, 0};  // Cost = 2 (1 + 1)
-    route.load = 10;
+    route.cumulativeLoad.back() = 10;
 
     solution.se = EchelonSolution<int>({route});
     solution.satelliteDemands = {0, 15};  // Should be 10

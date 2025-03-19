@@ -139,6 +139,7 @@ struct IntraSwapNeigh : public IntraNeighborhood {
             deltaCost = newDist - oldDist;
         }
 
+        // Load/violation doesn't change since we're just reordering vertices within the same route
         return CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
     }
 

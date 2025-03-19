@@ -28,7 +28,7 @@ std::ostream& operator<<(std::ostream& os, const Route<V>& route) {
     }
 
     return os << fmt::format(
-               "Route(Source={}, Load={:4d}, CostViol={}): {}", route.source, route.load, route.costViol, verticesStr
+               "Route(Source={}, Load={:4d}, CostViol={}): {}", route.source, route.load(), route.costViol, verticesStr
            );
 }
 template <typename V>

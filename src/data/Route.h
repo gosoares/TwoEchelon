@@ -22,15 +22,26 @@ template <typename V>
     requires IsVertex<V>
 struct Route : private std::vector<V> {
     using Base = std::vector<V>;
+
     int source;  ///< Starting vertex of the route (depot or satellite)
 
     // Computed values
-    int load = 0;
+    std::vector<int> cumulativeLoad;  ///<  cumulativeLoad[i+1] = sum of loads up to position i
     CostViol costViol = CostViol::zero();
 
+    /** @brief Default constructor with source vertex and optional vertices */
     Route(int source, std::vector<V> vertices = {})
         : Base(std::move(vertices))
-        , source(source) {}
+        , source(source)
+        , cumulativeLoad(1, 0) {}
+
+    /** @brief Get the total load of the route */
+    int load() const { return this->cumulativeLoad.back(); }
+
+    /** @brief Get the sum of loads of vertices in positions [start, end] */
+    int getBlockLoad(size_t start, size_t end) const {
+        return this->cumulativeLoad[end + 1] - this->cumulativeLoad[start];
+    }
 
     /** @brief Get vertex id at given position */
     int id(size_t index) const { return VertexTraits<V>::id((*this)[index]); }
@@ -51,20 +62,22 @@ struct Route : private std::vector<V> {
         return std::ranges::count_if(routes, [source](const Route<V>& r) { return r.source == source; });
     }
 
+    /** @brief Update route statistics (cumulative loads and costs) */
     void syncStats(const EchelonData& data) {
         double cost = 0.0;
-        this->load = 0;
+        this->cumulativeLoad.resize(this->size() + 1);
+        this->cumulativeLoad[0] = 0;  // sentinel
         int prev = this->source;
 
-        for (const auto& vertex : *this) {
+        for (const auto& [i, vertex] : std::views::enumerate(*this)) {
             cost += data.distances[prev][VertexTraits<V>::id(vertex)];
-            this->load += data.getDeliveredDemand(vertex);
+            this->cumulativeLoad[i + 1] = this->cumulativeLoad[i] + data.getDeliveredDemand(vertex);
             prev = VertexTraits<V>::id(vertex);
         }
         cost += data.distances[prev][this->source];
 
         this->costViol.cost = cost;
-        this->costViol.violation = std::max(0, this->load - data.vehicleCapacity);
+        this->costViol.violation = std::max(0, this->load() - data.vehicleCapacity);
     }
 
     // Make selected vector operations public

@@ -47,7 +47,63 @@ struct InterSwapNeigh : public InterNeighborhood {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    inline bool explore(const EchelonData& data, Route<V>& route1, Route<V>& route2);
+    inline bool explore(const EchelonData& data, Route<V>& route1, Route<V>& route2) {
+        CostViol bestCost = route1.costViol + route2.costViol;  // Initialize with current cost
+        size_t bestSourcePos = -1, bestDstPos = -1;
+        bool fromRoute1 = true;
+
+        // evaluate swap move for each valid block position in the routes
+        for (size_t i = 0; i + B1 <= route1.size(); i++) {
+            for (size_t j = 0; j + B2 <= route2.size(); j++) {
+                auto eval = this->evaluate(data, route1, route2, i, j);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestSourcePos = i;
+                    bestDstPos = j;
+                    fromRoute1 = true;
+                }
+            }
+        }
+
+        if constexpr (B1 != B2) {
+            // If B1 != B2, we need to check the reverse order as well
+            for (size_t j = 0; j + B1 <= route2.size(); j++) {
+                for (size_t i = 0; i + B2 <= route1.size(); i++) {
+                    auto eval = this->evaluate(data, route2, route1, j, i);
+                    if (eval < bestCost) {
+                        bestCost = eval;
+                        bestSourcePos = j;
+                        bestDstPos = i;
+                        fromRoute1 = false;
+                    }
+                }
+            }
+        }
+
+        // Apply the best move if it improves the solution
+        if (bestSourcePos != -1 && bestDstPos != -1) {
+            SPDLOG_LOGGER_DEBUG(
+                Logger::algo(),
+                "IntraSwapNeigh Move: {} -> {} ({}[{}] -> {}[{}])",
+                route1.costViol + route2.costViol,
+                bestCost,
+                bestSourcePos,
+                fromRoute1 ? B1 : B2,
+                bestDstPos,
+                fromRoute1 ? B2 : B1
+            );
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "IntraSwapNeigh Move: Before: {}    {}", route1, route2);
+            if (fromRoute1) {
+                this->apply(data, route1, route2, bestSourcePos, bestDstPos);
+            } else {
+                this->apply(data, route2, route1, bestSourcePos, bestDstPos);
+            }
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "IntraSwapNeigh Move: After : {}    {}", route1, route2);
+            return true;  // Move was applied
+        }
+
+        return false;
+    }
 
     /**
      * @brief Evaluates a block swap move between two routes
@@ -62,10 +118,41 @@ struct InterSwapNeigh : public InterNeighborhood {
      * @param route2 Second route (block size B2)
      * @param i Position in route1
      * @param j Position in route2
-     * @return true if move improves solution cost or reduces violations
+     * @return CostViol the sum of the cost and capacity violations
      */
     template <typename V>
-    inline bool evaluate(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j);
+    inline CostViol evaluate(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j) {
+        // Cache endpoints to avoid repeated function calls
+        const auto b1Prev = route1.getPrevId(i);
+        const auto b1Next = route1.getNextId(i + B1 - 1);
+        const auto b1First = route1[i];
+        const auto b1Last = route1[i + B1 - 1];
+        const auto b2Prev = route2.getPrevId(j);
+        const auto b2Next = route2.getNextId(j + B2 - 1);
+        const auto b2First = route2[j];
+        const auto b2Last = route2[j + B2 - 1];
+
+        // Group distance calculations for better instruction pipelining
+        const auto oldDist1 = data.distance(b1Prev, b1First) + data.distance(b1Last, b1Next);
+        const auto oldDist2 = data.distance(b2Prev, b2First) + data.distance(b2Last, b2Next);
+        const auto newDist1 = data.distance(b1Prev, b2First) + data.distance(b2Last, b1Next);
+        const auto newDist2 = data.distance(b2Prev, b1First) + data.distance(b1Last, b2Next);
+        const auto deltaCost = newDist1 + newDist2 - oldDist1 - oldDist2;
+
+        // calculate load with fold expressions
+        const auto block1Load = [&]<size_t... I>(std::index_sequence<I...>) {
+            return (... + data.getDeliveredDemand(route1[i + I]));
+        }(std::make_index_sequence<B1>{});
+        const auto block2Load = [&]<size_t... I>(std::index_sequence<I...>) {
+            return (... + data.getDeliveredDemand(route2[j + I]));
+        }(std::make_index_sequence<B2>{});
+
+        // Check capacity violations
+        const auto r1Viol = std::max<int>(0, route1.load - block1Load + block2Load - data.vehicleCapacity);
+        const auto r2Viol = std::max<int>(0, route2.load - block2Load + block1Load - data.vehicleCapacity);
+
+        return CostViol(route1.costViol.cost + route2.costViol.cost + deltaCost, r1Viol + r2Viol);
+    }
 
     /**
      * @brief Applies a block swap move between two routes
@@ -82,7 +169,33 @@ struct InterSwapNeigh : public InterNeighborhood {
      * @param j Position in route2
      */
     template <typename V>
-    void apply(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j);
+    void apply(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j) {
+        constexpr std::size_t common_size = std::min(B1, B2);
+
+        // First swap common elements in-place
+        [&]<std::size_t... I>(std::index_sequence<I...>) {
+            (..., std::swap(route1[i + I], route2[j + I]));
+        }(std::make_index_sequence<common_size>{});
+
+        // Handle remaining elements if blocks have different sizes
+        if constexpr (B1 > B2) {
+            // Move remaining elements from route1 to route2
+            const auto first = route1.begin() + i + B2;
+            const auto last = route1.begin() + i + B1;
+            route2.insert(route2.begin() + j + B2, first, last);
+            route1.erase(first, last);
+        } else if constexpr (B2 > B1) {
+            // Move remaining elements from route2 to route1
+            const auto first = route2.begin() + j + B1;
+            const auto last = route2.begin() + j + B2;
+            route1.insert(route1.begin() + i + B1, first, last);
+            route2.erase(first, last);
+        }
+
+        // Update route statistics
+        route1.syncStats(data);
+        route2.syncStats(data);
+    }
 
     bool explore(const EchelonData& data, Route<FeVertex>& route1, Route<FeVertex>& route2) override {
         return explore<FeVertex>(data, route1, route2);
@@ -91,104 +204,3 @@ struct InterSwapNeigh : public InterNeighborhood {
         return explore<int>(data, route1, route2);
     }
 };
-
-template <std::size_t B1, std::size_t B2>
-template <typename V>
-bool InterSwapNeigh<B1, B2>::explore(const EchelonData& data, Route<V>& route1, Route<V>& route2) {
-    // evaluate swap move for each valid block position in the routes
-    for (size_t i = 0; i + B1 <= route1.size(); i++) {
-        for (size_t j = 0; j + B2 <= route2.size(); j++) {
-            if (this->evaluate(data, route1, route2, i, j)) {
-                this->apply(data, route1, route2, i, j);
-                return true;
-            }
-        }
-    }
-
-    if constexpr (B1 != B2) {
-        // If B1 != B2, we need to check the reverse order as well
-        for (size_t j = 0; j + B1 <= route2.size(); j++) {
-            for (size_t i = 0; i + B2 <= route1.size(); i++) {
-                if (this->evaluate(data, route2, route1, j, i)) {
-                    this->apply(data, route2, route1, j, i);
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
-}
-
-template <std::size_t B1, std::size_t B2>
-template <typename V>
-bool InterSwapNeigh<B1, B2>::evaluate(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j) {
-    // Cache endpoints to avoid repeated function calls
-    const auto b1Prev = route1.getPrevId(i);
-    const auto b1Next = route1.getNextId(i + B1 - 1);
-    const auto b1First = route1[i];
-    const auto b1Last = route1[i + B1 - 1];
-    const auto b2Prev = route2.getPrevId(j);
-    const auto b2Next = route2.getNextId(j + B2 - 1);
-    const auto b2First = route2[j];
-    const auto b2Last = route2[j + B2 - 1];
-
-    // Group distance calculations for better instruction pipelining
-    const auto oldDist1 = data.distance(b1Prev, b1First) + data.distance(b1Last, b1Next);
-    const auto oldDist2 = data.distance(b2Prev, b2First) + data.distance(b2Last, b2Next);
-    const auto newDist1 = data.distance(b1Prev, b2First) + data.distance(b2Last, b1Next);
-    const auto newDist2 = data.distance(b2Prev, b1First) + data.distance(b1Last, b2Next);
-    const auto deltaCost = newDist1 + newDist2 - oldDist1 - oldDist2;
-
-    // Initialize loads with current route loads
-    auto r1Load = route1.load;
-    auto r2Load = route2.load;
-
-    // Update loads with fold expressions
-    [&]<std::size_t... I>(std::index_sequence<I...>) {
-        (..., (r1Load -= data.getDeliveredDemand(route1[i + I])));  // Remove block1 from route1
-        (..., (r2Load += data.getDeliveredDemand(route1[i + I])));  // Add block1 to route2
-    }(std::make_index_sequence<B1>{});
-
-    [&]<std::size_t... I>(std::index_sequence<I...>) {
-        (..., (r1Load += data.getDeliveredDemand(route2[j + I])));  // Add block2 to route1
-        (..., (r2Load -= data.getDeliveredDemand(route2[j + I])));  // Remove block2 from route2
-    }(std::make_index_sequence<B2>{});
-
-    // Check capacity violations
-    const auto r1Viol = std::max<int>(0, r1Load - data.vehicleCapacity);
-    const auto r2Viol = std::max<int>(0, r2Load - data.vehicleCapacity);
-
-    const auto newCostViol = CostViol(route1.costViol.cost + route2.costViol.cost + deltaCost, r1Viol + r2Viol);
-
-    return newCostViol < (route1.costViol + route2.costViol);
-}
-
-template <std::size_t B1, std::size_t B2>
-template <typename V>
-void InterSwapNeigh<B1, B2>::apply(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j) {
-    constexpr std::size_t common_size = std::min(B1, B2);
-
-    // First swap common elements in-place
-    [&]<std::size_t... I>(std::index_sequence<I...>) {
-        (..., std::swap(route1[i + I], route2[j + I]));
-    }(std::make_index_sequence<common_size>{});
-
-    // Handle remaining elements if blocks have different sizes
-    if constexpr (B1 > B2) {
-        // Move remaining elements from route1 to route2
-        const auto first = route1.begin() + i + B2;
-        const auto last = route1.begin() + i + B1;
-        route2.insert(route2.begin() + j + B2, first, last);
-        route1.erase(first, last);
-    } else if constexpr (B2 > B1) {
-        // Move remaining elements from route2 to route1
-        const auto first = route2.begin() + j + B1;
-        const auto last = route2.begin() + j + B2;
-        route1.insert(route1.begin() + i + B1, first, last);
-        route2.erase(first, last);
-    }
-
-    // Update route statistics
-    route1.syncStats(data);
-    route2.syncStats(data);
-}

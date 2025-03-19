@@ -19,19 +19,42 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
         auto availableSatellites =
             data.sources | std::views::filter([&](int s) { return sol.nbFromSource(s) < data.maxVehiclesPerSource; });
 
+        CostViol bestCost = sol[r_index].costViol;
+        int bestSat = -1;
+        int bestPos = -1;
+
         for (size_t pos = 0; pos + B <= sol[r_index].size(); pos++) {
             for (int sat : availableSatellites) {
-                if (this->evaluate(data, sol[r_index], pos, sat)) {
-                    this->apply(data, sol, r_index, pos, sat);
-                    return true;
+                auto eval = this->evaluate(data, sol[r_index], pos, sat);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestSat = sat;
+                    bestPos = pos;
                 }
             }
         }
+
+        if (bestSat != -1) {
+            SPDLOG_LOGGER_DEBUG(
+                Logger::algo(),
+                "NewRouteReinsertion Move: {} -> {} | {} -> {} -> {}",
+                sol[r_index].costViol.cost,
+                bestCost.cost,
+                bestSat,
+                bestPos,
+                bestSat
+            );
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "NewRouteReinsertion Move: Before: {}", sol[r_index]);
+            this->apply(data, sol, r_index, bestPos, bestSat);
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "NewRouteReinsertion: After: {}   {}", sol[r_index], sol.back());
+            return true;
+        }
+
         return false;
     }
 
     template <typename V>
-    inline bool evaluate(const EchelonData& data, Route<V>& route, int pos, int satellite) {
+    inline CostViol evaluate(const EchelonData& data, Route<V>& route, int pos, int satellite) {
         const auto bPrev = route.getPrevId(pos);          // Vertex before block
         const auto bNext = route.getNextId(pos + B - 1);  // Vertex after block
         const auto bFirst = route[pos];                   // First vertex in block
@@ -49,8 +72,7 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
         const auto newRouteViol = std::max<int>(0, newRouteLoad - data.vehicleCapacity);
         const auto sourceRouteViol = std::max<int>(0, route.load - newRouteLoad - data.vehicleCapacity);
 
-        const auto newCostViol = CostViol(route.costViol.cost + deltaCost, newRouteViol + sourceRouteViol);
-        return newCostViol < route.costViol;
+        return CostViol(route.costViol.cost + deltaCost, newRouteViol + sourceRouteViol);
     }
 
     template <typename V>

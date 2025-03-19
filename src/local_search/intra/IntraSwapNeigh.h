@@ -7,6 +7,7 @@
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"
+#include "util/Logger.h"
 
 /**
  * @brief Intra-route block swap neighborhood for the 2EVRP
@@ -44,17 +45,21 @@ struct IntraSwapNeigh : public IntraNeighborhood {
      */
     template <typename V>
     inline bool explore(const EchelonData& data, Route<V>& route) {
-        // Skip if route is too small for blocks
-        if (route.size() < B1 + B2) {
-            return false;
-        }
+        if (route.size() < B1 + B2) return false;  // Not enough vertices to swap
+
+        CostViol bestCost = route.costViol;  // Initialize with current cost
+        size_t bestSourcePos = -1, bestDstPos = -1;
+        bool b1First = true;
+        route.syncStats(data);
 
         // First try blocks of size B1 swapping with blocks of size B2 after them
         for (size_t i = 0; i + B1 <= route.size() - B2; i++) {
             for (size_t j = i + B1; j + B2 <= route.size(); j++) {
-                if (this->evaluate<B1, B2>(data, route, i, j)) {
-                    this->apply<B1, B2>(data, route, i, j);
-                    return true;
+                auto eval = this->evaluate<B1, B2>(data, route, i, j);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestSourcePos = i, bestDstPos = j;
+                    b1First = true;
                 }
             }
         }
@@ -64,12 +69,36 @@ struct IntraSwapNeigh : public IntraNeighborhood {
             for (size_t i = 0; i + B2 <= route.size() - B1; i++) {
                 for (size_t j = i + B2; j + B1 <= route.size(); j++) {
                     // Note: we swap the order of blocks in evaluate and apply
-                    if (this->evaluate<B2, B1>(data, route, i, j)) {
-                        this->apply<B2, B1>(data, route, i, j);
-                        return true;
+                    auto eval = this->evaluate<B2, B1>(data, route, i, j);
+                    if (eval < bestCost) {
+                        bestCost = eval;
+                        bestSourcePos = i, bestDstPos = j;
+                        b1First = false;
                     }
                 }
             }
+        }
+
+        // Apply the best move if it improves the solution
+        if (bestSourcePos != -1 && bestDstPos != -1) {
+            SPDLOG_LOGGER_DEBUG(
+                Logger::algo(),
+                "IntraSwapNeigh Move: {} -> {} ({}[{}] -> {}[{}])",
+                route.costViol.cost,
+                bestCost.cost,
+                bestSourcePos,
+                b1First ? B1 : B2,
+                bestDstPos,
+                b1First ? B2 : B1
+            );
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "IntraSwapNeigh Move: Before: {}", route);
+            if (b1First) {
+                this->apply<B1, B2>(data, route, bestSourcePos, bestDstPos);
+            } else {
+                this->apply<B2, B1>(data, route, bestSourcePos, bestDstPos);
+            }
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "IntraSwapNeigh Move: After : {}", route);
+            return true;  // Move was applied
         }
 
         return false;
@@ -79,7 +108,7 @@ struct IntraSwapNeigh : public IntraNeighborhood {
      * @brief Evaluates a block swap move within a route
      */
     template <std::size_t Block1, std::size_t Block2, typename V>
-    inline bool evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
+    inline CostViol evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
         // Cache endpoints for efficient access
         const auto b1Prev = route.getPrevId(i);
         const auto b1Next = route.getNextId(i + Block1 - 1);
@@ -99,15 +128,18 @@ struct IntraSwapNeigh : public IntraNeighborhood {
             deltaCost = newDist - oldDist;
 
         } else {  // Special case for adjacent blocks
-            const auto oldDist =
-                data.distance(b1Prev, b1First) + data.distance(b1Last, b2First) + data.distance(b2Last, b2Next);
-            const auto newDist =
-                data.distance(b1Prev, b2First) + data.distance(b2Last, b1First) + data.distance(b1Last, b2Next);
+            // For adjacent blocks, we just need to consider the connections at the ends and between blocks
+            const auto oldDist = data.distance(b1Prev, b1First) +  // Connection to first block
+                                 data.distance(b1Last, b2First) +  // Connection between blocks
+                                 data.distance(b2Last, b2Next);    // Connection from second block
+
+            const auto newDist = data.distance(b1Prev, b2First) +  // Connection to second block (now first)
+                                 data.distance(b2Last, b1First) +  // New connection between swapped blocks
+                                 data.distance(b1Last, b2Next);    // Connection from first block (now second)
             deltaCost = newDist - oldDist;
         }
 
-        const auto newCostViol = CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
-        return newCostViol < route.costViol;
+        return CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
     }
 
     /**

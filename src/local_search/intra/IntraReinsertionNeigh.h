@@ -42,25 +42,37 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
      */
     template <typename V>
     inline bool explore(const EchelonData& data, Route<V>& route) {
+        CostViol bestCost = route.costViol;  // Initialize with current cost
+        size_t bestSourcePos = -1, bestDstPos = -1;
+
         // For each block position
         for (size_t i = 0; i + B <= route.size(); i++) {
             // Evaluate positions before the block
             for (size_t j = 0; j < i; j++) {
-                if (this->evaluate(data, route, i, j)) {
-                    this->apply(data, route, i, j);
-                    return true;
+                auto eval = this->evaluate(data, route, i, j);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestSourcePos = i, bestDstPos = j;
                 }
             }
 
             // Evaluate positions after the block
             // Start at i+B+1 to skip the current position
             for (size_t j = i + B + 1; j <= route.size(); j++) {
-                if (this->evaluate(data, route, i, j)) {
-                    this->apply(data, route, i, j);
-                    return true;
+                auto eval = this->evaluate(data, route, i, j);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestSourcePos = i, bestDstPos = j;
                 }
             }
         }
+
+        // Apply the best move if it improves the solution
+        if (bestSourcePos != -1 && bestDstPos != -1) {
+            this->apply(data, route, bestSourcePos, bestDstPos);
+            return true;  // Move was applied
+        }
+
         return false;
     }
 
@@ -68,7 +80,7 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
      * @brief Evaluates reinserting a block at a new position
      */
     template <typename V>
-    inline bool evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
+    inline CostViol evaluate(const EchelonData& data, Route<V>& route, int i, int j) {
         // Cache endpoints for efficient access
         const auto bPrev = route.getPrevId(i);          // Vertex before block
         const auto bNext = route.getNextId(i + B - 1);  // Vertex after block
@@ -91,9 +103,7 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
         const auto newDist = data.distance(bPrev, bNext) + data.distance(jPrev, bFirst) + data.distance(bLast, jNext);
         const auto deltaCost = newDist - oldDist;
 
-        // Check if move improves solution
-        const auto newCostViol = CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
-        return newCostViol < route.costViol;
+        return CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
     }
 
     /**

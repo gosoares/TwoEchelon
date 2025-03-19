@@ -47,12 +47,18 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      */
     template <typename V>
     inline bool explore(const EchelonData& data, Route<V>& route1, Route<V>& route2) {
+        CostViol bestCost = route1.costViol + route2.costViol;  // Initialize with current cost
+        size_t bestSourcePos = -1, bestDstPos = -1;
+        bool fromRoute1 = true;
+
         // Try moving blocks from route1 to route2
         for (size_t sourcePos = 0; sourcePos + B <= route1.size(); sourcePos++) {
             for (size_t dstPos = 0; dstPos <= route2.size(); dstPos++) {
-                if (this->evaluate(data, route1, route2, sourcePos, dstPos)) {
-                    this->apply(data, route1, route2, sourcePos, dstPos);
-                    return true;
+                CostViol eval = this->evaluate(data, route1, route2, sourcePos, dstPos);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestSourcePos = sourcePos, bestDstPos = dstPos;
+                    fromRoute1 = true;
                 }
             }
         }
@@ -60,12 +66,25 @@ struct InterReinsertionNeigh : public InterNeighborhood {
         // Try moving blocks from route2 to route1
         for (size_t sourcePos = 0; sourcePos + B <= route2.size(); sourcePos++) {
             for (size_t dstPost = 0; dstPost <= route1.size(); dstPost++) {
-                if (this->evaluate(data, route2, route1, sourcePos, dstPost)) {
-                    this->apply(data, route2, route1, sourcePos, dstPost);
-                    return true;
+                CostViol eval = this->evaluate(data, route2, route1, sourcePos, dstPost);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestSourcePos = sourcePos, bestDstPos = dstPost;
+                    fromRoute1 = false;
                 }
             }
         }
+
+        // Apply the best move if it improves the solution
+        if (bestSourcePos != -1 && bestDstPos != -1) {
+            if (fromRoute1) {
+                this->apply(data, route1, route2, bestSourcePos, bestDstPos);
+            } else {
+                this->apply(data, route2, route1, bestSourcePos, bestDstPos);
+            }
+            return true;  // Move was applied
+        }
+
         return false;
     }
 
@@ -82,10 +101,10 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      * @param dstRoute Destination route to insert the block
      * @param i Starting position of block in source route
      * @param j Insertion position in destination route
-     * @return true if move improves solution cost or reduces violations
+     * @return CostViol the sum of the cost and capacity violations
      */
     template <typename V>
-    inline bool evaluate(const EchelonData& data, Route<V>& srcRoute, Route<V>& dstRoute, int srcPos, int dstPos) {
+    inline CostViol evaluate(const EchelonData& data, Route<V>& srcRoute, Route<V>& dstRoute, int srcPos, int dstPos) {
         // Cache endpoints for efficient access
         const auto blockPrev = srcRoute.getPrevId(srcPos);          // Vertex before block in source
         const auto blockNext = srcRoute.getNextId(srcPos + B - 1);  // Vertex after block in source
@@ -110,24 +129,15 @@ struct InterReinsertionNeigh : public InterNeighborhood {
                              data.distance(blockLast, dstNext);
         const auto deltaCost = newDist - oldDist;
 
-        // Initialize loads with current route loads
-        auto srcLoad = srcRoute.load;
-        auto dstLoad = dstRoute.load;
-
-        // Update loads with fold expressions
-        [&]<std::size_t... I>(std::index_sequence<I...>) -> void {
-            (..., (srcLoad -= data.getDeliveredDemand(srcRoute[srcPos + I])));  // Remove block from source
-            (..., (dstLoad += data.getDeliveredDemand(srcRoute[srcPos + I])));  // Add block to destination
+        const auto blockLoad = [&]<size_t... I>(std::index_sequence<I...>) {
+            return (... + data.getDeliveredDemand(srcRoute[srcPos + I]));
         }(std::make_index_sequence<B>{});
 
         // Check capacity violations
-        const auto srcViol = std::max<int>(0, srcLoad - data.vehicleCapacity);
-        const auto dstViol = std::max<int>(0, dstLoad - data.vehicleCapacity);
+        const auto srcNewViol = std::max(0, srcRoute.load - blockLoad - data.vehicleCapacity);
+        const auto dstNewViol = std::max(0, dstRoute.load + blockLoad - data.vehicleCapacity);
 
-        const auto newCostViol =
-            CostViol(srcRoute.costViol.cost + dstRoute.costViol.cost + deltaCost, srcViol + dstViol);
-
-        return newCostViol < (srcRoute.costViol + dstRoute.costViol);
+        return CostViol(srcRoute.costViol.cost + dstRoute.costViol.cost + deltaCost, srcNewViol + dstNewViol);
     }
 
     /**

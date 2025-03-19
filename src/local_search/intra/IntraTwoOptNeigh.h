@@ -41,16 +41,28 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
      */
     template <typename V>
     inline bool explore(const EchelonData& data, Route<V>& route) {
+        CostViol bestCost = route.costViol;  // Initialize with current cost
+        size_t bestPos1 = -1, bestPos2 = -1;
+
         // For each first edge
         for (size_t pos1 = 0; pos1 < route.size(); pos1++) {
             // For each second edge
             for (size_t pos2 = pos1 + 3; pos2 < route.size(); pos2++) {
-                if (this->evaluate(data, route, pos1, pos2)) {
-                    this->apply(data, route, pos1, pos2);
-                    return true;
+                auto eval = this->evaluate(data, route, pos1, pos2);
+                if (eval < bestCost) {
+                    bestCost = eval;
+                    bestPos1 = pos1;
+                    bestPos2 = pos2;
                 }
             }
         }
+
+        // Apply the best move if it improves the solution
+        if (bestPos1 != -1 && bestPos2 != -1) {
+            this->apply(data, route, bestPos1, bestPos2);
+            return true;  // Move was applied
+        }
+
         return false;
     }
 
@@ -58,7 +70,7 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
      * @brief Evaluates a two-opt move
      */
     template <typename V>
-    inline bool evaluate(const EchelonData& data, Route<V>& route, int pos1, int pos2) {
+    inline CostViol evaluate(const EchelonData& data, Route<V>& route, int pos1, int pos2) {
         // Get vertex indices
         const auto pos1Prev = route.getPrevId(pos1);
         const auto pos2Next = route.getNextId(pos2);
@@ -69,8 +81,7 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
         const auto newDist = data.distance(pos1Prev, route[pos2]) + data.distance(route[pos1], pos2Next);
         const auto deltaCost = newDist - oldDist;
 
-        const auto newCostViol = CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
-        return newCostViol < route.costViol;
+        return CostViol(route.costViol.cost + deltaCost, route.costViol.violation);
     }
 
     /**

@@ -1,9 +1,9 @@
+import json
 import os
-import re
 import time
 from os import cpu_count, getloadavg
 
-from data import ExecutionOptions, Instance, get_log_file, get_output_file
+from data import ExecutionOptions, Instance, get_output_file
 
 
 class LogPrinter:
@@ -41,45 +41,17 @@ class LogPrinter:
 
     def notify(self, instance: Instance, options: ExecutionOptions, exec_id: int):
         """Notify the completion of a execution"""
-        log_file = get_log_file(instance, options, exec_id)
-        if not os.path.exists(log_file):
-            raise FileNotFoundError(f"Log file {log_file} not found.")
+        output_file = get_output_file(instance, options, exec_id)
+        if not os.path.exists(output_file):
+            raise FileNotFoundError(f"Output file {output_file} not found.")
 
-        with open(log_file, "r") as f:
-            content = f.read()
-            ils_time = None
-            ils_cost = None
-            total_time = None
-            final_cost = None
+        with open(output_file, "r") as f:
+            data = json.load(f)
 
-            # Get ILS cost from completion line
-            ils_match = re.search(
-                r"ILS completed\. Solution: Solution\(CostViol={\s*(\d+\.?\d*),\s*\d+}\)",
-                content,
-            )
-            if ils_match:
-                ils_cost = float(ils_match.group(1))
-
-            # Get ILS time
-            ils_time_match = re.search(r"ILS Time:\s*(\d+)\s*ms", content)
-            if ils_time_match:
-                ils_time = int(ils_time_match.group(1))
-
-            # Get SP cost (final solution)
-            sp_match = re.search(
-                r"SetPartitioning finished\. Solution: Solution\(CostViol={\s*(\d+\.?\d*),\s*\d+}\)",
-                content,
-            )
-            if sp_match:
-                final_cost = float(sp_match.group(1))
-
-            # Get total time
-            time_match = re.search(r"Total Time:\s*(\d+)\s*ms", content)
-            if time_match:
-                total_time = int(time_match.group(1))
-
-            if not all([ils_time, ils_cost, total_time, final_cost]):
-                raise ValueError(f"Invalid log file format: {log_file}")
+            ils_time = data["ils_time"]
+            ils_cost = data["ils_cost"]
+            total_time = data["execution_time"]
+            final_cost = data["cost"]
 
             # Calculate SP time as total - ILS time
             sp_time = total_time - ils_time
@@ -195,17 +167,9 @@ class ExecutionPrinter:
             raise FileNotFoundError(f"Output file {output_file} not found.")
 
         with open(output_file, "r") as f:
-            time = None
-            cost = None
-            for line in f:
-                if line.startswith("TIME"):
-                    time = int(line.split()[1])
-                elif line.startswith("COST"):
-                    cost = float(line.split()[1])
-                    break
-
-            if time is None or cost is None:
-                raise ValueError(f"Invalid output file format: {output_file}")
+            data = json.load(f)
+            time = data["execution_time"]
+            cost = data["cost"]
 
             key = (options, instance)
             self.results[key].append((time, cost))

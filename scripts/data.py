@@ -54,10 +54,3 @@ def get_output_file(instance: Instance, options: ExecutionOptions, exec_id: int)
     return os.path.join(
         options.output_folder, instance.set, f"{instance.name}_{exec_id}.sol"
     )
-
-
-def get_log_file(instance: Instance, options: ExecutionOptions, exec_id: int) -> str:
-    """Get the log file for the execution."""
-    return os.path.join(
-        options.output_folder, instance.set, f"{instance.name}_{exec_id}.log"
-    )

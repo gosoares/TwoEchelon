@@ -40,7 +40,7 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
         if (bestSat != -1) {
             SPDLOG_LOGGER_DEBUG(
                 Logger::algo(),
-                "NewRouteReinsertion Move: {} -> {} | {} -> {} -> {}",
+                "NewRouteReinsertion Move: {} -> {} | {} -> [{}] -> {}",
                 sol[r_index].costViol.cost,
                 bestCost.cost,
                 bestSat,

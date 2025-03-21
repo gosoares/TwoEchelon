@@ -36,6 +36,9 @@ struct EchelonSolution : private std::vector<Route<V>> {
 
     /** @brief Synchronize `this->routePairs` with the current routes */
     void syncRoutePairs() {
+        if (2 * this->routePairs.size() == this->size() * (this->size() - 1))
+            return;  // No need to update if size is the same
+
         this->routePairs.clear();
         for (int i = 0; i < this->size(); ++i) {
             for (int j = i + 1; j < this->size(); ++j) {

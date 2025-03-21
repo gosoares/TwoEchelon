@@ -44,8 +44,6 @@ struct InterRVND {
             this->intraRVND.improve(data, solution, r);
         }
 
-        solution.syncRoutePairs();
-
         // Continue until no improvement is found in any neighborhood
         while (improved) {
             improved = false;
@@ -54,6 +52,7 @@ struct InterRVND {
             this->rng.shuffle(this->neighborhoods.begin(), this->neighborhoods.end());
             for (const auto& neighborhood : this->neighborhoods) {
                 // Shuffle route pairs to explore in a random order
+                solution.syncRoutePairs();
                 this->rng.shuffle(solution.routePairs.begin(), solution.routePairs.end());
 
                 for (const auto& [r1, r2] : solution.routePairs) {
@@ -61,14 +60,12 @@ struct InterRVND {
                         // Delete route if empty after move, else apply intra-route improvement
                         if (solution[r2].empty()) {
                             solution.erase(solution.begin() + r2);
-                            solution.syncRoutePairs();
                         } else {
                             this->intraRVND.improve(data, solution, r2);
                         }
 
                         if (solution[r1].empty()) {
                             solution.erase(solution.begin() + r1);
-                            solution.syncRoutePairs();
                         } else {
                             this->intraRVND.improve(data, solution, r1);
                         }

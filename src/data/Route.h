@@ -84,6 +84,7 @@ struct Route : private std::vector<V> {
     using Base::back;
     using Base::begin;
     using Base::clear;
+    using Base::emplace_back;
     using Base::empty;
     using Base::end;
     using Base::erase;

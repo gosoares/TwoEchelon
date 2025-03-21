@@ -139,6 +139,26 @@ target_include_directories(InterTwoOptNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(InterTwoOptNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(InterTwoOptNeighTest)
 
+# JsonSerializer test
+add_executable(JsonSerializerTest
+    util/JsonSerializerTest.cpp
+    ../src/data/Data.cpp
+)
+
+target_include_directories(JsonSerializerTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(JsonSerializerTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${JSON_INC_DIR}
+)
+target_link_libraries(JsonSerializerTest
+    GTest::gtest_main
+    GTest::gtest
+    nlohmann_json::nlohmann_json
+    spdlog::spdlog
+    argparse
+)
+gtest_discover_tests(JsonSerializerTest)
+
 # Create a custom target that depends on all test targets
 add_custom_target(AllTests)
 get_property(AllTargets DIRECTORY . PROPERTY BUILDSYSTEM_TARGETS) # Get all targets in this directory

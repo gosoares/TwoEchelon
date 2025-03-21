@@ -19,6 +19,7 @@
 #include "local_search/intra/NewRouteReinsertionNeigh.h"
 #include "spdlog/fmt/ostr.h"
 #include "util/ExecutionParameters.h"
+#include "util/JsonSerializer.h"
 #include "util/Logger.h"
 #include "util/Validators.h"
 
@@ -60,40 +61,23 @@ void run(const Data& data, const ExecutionParameters& params) {
         repair, interRVND, perturbation, routePools, params.maxIterations, params.maxNoImprovementIterations
     );
 
-    auto solution = ils.run(data);
-    SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", data.elapsedTime());
-    Validators::validateSolution(solution, data);
+    // Run ILS
+    auto ilsSolution = ils.run(data);
+    auto ilsTime = data.elapsedTime();
+    auto ilsCost = ilsSolution.costViol.cost;
+    SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);
+    Validators::validateSolution(ilsSolution, data);
 
     // Run set partitioning
     SetPartitioning setPartitioning(routePools.fe, routePools.se);
-    solution = setPartitioning.run(data);
-
+    auto solution = setPartitioning.run(data);
     auto execTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "Total Time: {} ms", execTime);
 
     Validators::validateSolution(solution, data);
 
-    std::ofstream output(params.outputFile);
-    fmt::print(output, "TIME {}\n", execTime);
-    fmt::print(output, "COST {}\n", solution.costViol.cost);
-    fmt::print(output, "FEROUTES {}\n", solution.fe.size());
-    for (const auto& route : solution.fe) {
-        fmt::print(output, "{}", route[0]);
-        for (size_t i = 1; i < route.size(); ++i) {
-            fmt::print(output, " {}", route[i]);
-        }
-        fmt::print(output, "\n");
-    }
-    std::sort(solution.se.begin(), solution.se.end(), [](const auto& a, const auto& b) { return a.source < b.source; });
-    fmt::print(output, "SEROUTES {}\n", solution.se.size());
-    for (const auto& route : solution.se) {
-        fmt::print(output, "{}", route.source);
-        for (const auto& vertex : route) {
-            fmt::print(output, " {}", vertex);
-        }
-        fmt::print(output, "\n");
-    }
-    output.close();
+    // Write solution to JSON file
+    JsonSerializer::solution(solution, params, execTime, ilsCost, ilsTime);
 }
 
 int main(int argc, const char* argv[]) {

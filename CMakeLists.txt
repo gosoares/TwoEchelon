@@ -20,7 +20,14 @@ FetchContent_Declare(
     argparse
     GIT_REPOSITORY https://github.com/p-ranav/argparse.git
 )
-FetchContent_MakeAvailable(argparse)
+FetchContent_Declare(
+    nlohmann_json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG v3.11.3
+)
+FetchContent_MakeAvailable(argparse nlohmann_json)
+
+get_target_property(JSON_INC_DIR nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES) # Include directories for json library
 
 find_package(spdlog REQUIRED) # apt install libspdlog-dev / brew install spdlog
 set(SPDLOG_USE_STD_FORMAT ON)
@@ -70,6 +77,7 @@ set(UTILS
     src/util/Validators.h src/util/Validators.cpp
     src/util/Formatters.h
     src/util/Logger.h
+    src/util/JsonSerializer.h
 )
 
 # Main executable
@@ -83,7 +91,21 @@ add_executable(2ECVRP
 
 add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
 
-target_link_libraries(2ECVRP PRIVATE ilocplex concert cplex m pthread argparse spdlog::spdlog)
+target_link_libraries(2ECVRP PRIVATE
+    ilocplex
+    concert
+    cplex
+    m
+    pthread
+    argparse
+    spdlog::spdlog
+    nlohmann_json::nlohmann_json
+)
+
+target_include_directories(2ECVRP PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${JSON_INC_DIR}
+)
 
 # Add tests directory
 add_subdirectory(tests)

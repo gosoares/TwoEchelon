@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Tuple
 
-from .models import TwoEchelonSolution, VehicleRoute, VehicleSpecs
+from models import TwoEchelonSolution, VehicleRoute, VehicleSpecs
 
 
 class SolutionMetrics(NamedTuple):
@@ -149,6 +149,10 @@ def parse_sol_file(file_path: str) -> SolutionMetrics:
     with open(path) as f:
         lines = [line.strip() for line in f if line.strip()]
 
+    return parse_sol_file_content(lines)
+
+
+def parse_sol_file_content(lines: List[str]) -> SolutionMetrics:
     # Parse metrics
     time = float(lines[0].split()[1])
     cost = float(lines[1].split()[1])
@@ -199,6 +203,25 @@ def load_solution(
     """
     instance_data = parse_dat_file(dat_path)
     solution_data = parse_sol_file(sol_path)
+
+    solution = TwoEchelonSolution(
+        trucks=instance_data["trucks"],
+        city_freighters=instance_data["city_freighters"],
+        depot=instance_data["depot"],
+        satellites=instance_data["satellites"],
+        customers=instance_data["customers"],
+        first_echelon=solution_data.first_echelon,
+        second_echelon=solution_data.second_echelon,
+    )
+
+    return solution, solution_data.cost, solution_data.time
+
+
+def load_solution_with_data(
+    dat_path: str, sol_data: list[str]
+) -> Tuple[TwoEchelonSolution, float, float, Dict]:
+    instance_data = parse_dat_file(dat_path)
+    solution_data = parse_sol_file_content(sol_data)
 
     solution = TwoEchelonSolution(
         trucks=instance_data["trucks"],

@@ -2,8 +2,7 @@ import math
 from typing import Dict, List, Optional, Tuple
 
 import plotly.graph_objects as go
-
-from .models import TwoEchelonSolution
+from models import TwoEchelonSolution
 
 
 class PlotlyRenderer:

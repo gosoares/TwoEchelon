@@ -77,7 +77,16 @@ void run(const Data& data, const ExecutionParameters& params) {
     Validators::validateSolution(solution, data);
 
     // Write solution to JSON file
-    JsonSerializer::solution(solution, params, execTime, ilsCost, ilsTime);
+    auto result =
+        JsonSerializer::result(solution, params, execTime, ilsCost, ilsTime, routePools, ils.improvedSolutions);
+
+    // Write to file with indentation
+    std::ofstream output(params.outputFile);
+    if (!output.is_open()) {
+        throw std::runtime_error("Failed to open output file: " + params.outputFile.string());
+    }
+    output << result.dump(2);
+    output.close();
 }
 
 int main(int argc, const char* argv[]) {

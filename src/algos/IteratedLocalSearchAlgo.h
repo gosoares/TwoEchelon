@@ -8,6 +8,13 @@
 #include "data/Solution.h"
 #include "local_search/inter/InterRVND.h"
 
+// Represents a solution that improved on the previous best solution
+struct IlsImprovedSolution {
+    Solution solution;  ///< The improved solution
+    int iteration;      ///< The iteration number when the improvement was found
+    int time;           ///< The time taken to find the improvement
+};
+
 /**
  * Implements the Iterated Local Search meta-heuristic for the 2ECVRP.
  * Combines construction heuristic with local search and perturbation steps
@@ -24,6 +31,8 @@ struct IteratedLocalSearchAlgo {
     const int maxIterations;
     /** Maximum iterations without improvement before termination */
     const int maxNoImprovementIterations;
+
+    std::vector<IlsImprovedSolution> improvedSolutions;  ///< List of improved solutions found during the run
 
     /**
      * Initialize the ILS algorithm with the given components and parameters.

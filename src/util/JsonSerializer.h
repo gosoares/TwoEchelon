@@ -23,8 +23,14 @@
  * @param outputFile Path to the output file
  */
 struct JsonSerializer {
-    static void solution(
-        const Solution& solution, const ExecutionParameters& params, int execTime, double ilsCost, int ilsTime
+    static nlohmann::ordered_json result(
+        const Solution& solution,
+        const ExecutionParameters& params,
+        int execTime,
+        double ilsCost,
+        int ilsTime,
+        const RoutePools& routePools,
+        const std::vector<IlsImprovedSolution>& ilsSolutions
     ) {
         nlohmann::ordered_json j;
 
@@ -33,11 +39,9 @@ struct JsonSerializer {
         j["set"] = path.parent_path().filename().string();
         j["name"] = path.stem().string();
 
-        // Algorithm results
-        j["cost"] = solution.costViol.cost;
         j["execution_time"] = execTime;
-        j["ils_cost"] = ilsCost;
-        j["ils_time"] = ilsTime;
+
+        j["solution"] = JsonSerializer::solution(solution);
 
         // Parameters
         j["params"] = {
@@ -45,6 +49,24 @@ struct JsonSerializer {
             {"maxIterations", params.maxIterations},
             {"maxNoImprovementIterations", params.maxNoImprovementIterations}
         };
+
+        j["nb_route_pool"] = {{"fe", routePools.fe.routes.size()}, {"se", routePools.se.routes.size()}};
+
+        j["ils_solutions"] = nlohmann::ordered_json::array();
+        for (const auto& ilsSolution : ilsSolutions) {
+            nlohmann::ordered_json ilsJson;
+            ilsJson["iteration"] = ilsSolution.iteration;
+            ilsJson["time"] = ilsSolution.time;
+            ilsJson["solution"] = JsonSerializer::solution(ilsSolution.solution);
+            j["ils_solutions"].push_back(ilsJson);
+        }
+
+        return j;
+    }
+
+    static nlohmann::ordered_json solution(const Solution& solution) {
+        nlohmann::ordered_json j;
+        j["cost"] = solution.costViol.cost;
 
         // First echelon routes
         j["fe_routes"] = nlohmann::ordered_json::array();
@@ -84,12 +106,6 @@ struct JsonSerializer {
             j["se_routes"].push_back(routeJson);
         }
 
-        // Write to file with indentation
-        std::ofstream output(params.outputFile);
-        if (!output.is_open()) {
-            throw std::runtime_error("Failed to open output file: " + params.outputFile.string());
-        }
-        output << j.dump(2);
-        output.close();
+        return j;
     }
 };

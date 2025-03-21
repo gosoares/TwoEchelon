@@ -48,10 +48,10 @@ class LogPrinter:
         with open(output_file, "r") as f:
             data = json.load(f)
 
-            ils_time = data["ils_time"]
-            ils_cost = data["ils_cost"]
+            ils_time = data["ils_solutions"][-1]["time"]
+            ils_cost = data["ils_solutions"][-1]["solution"]["cost"]
             total_time = data["execution_time"]
-            final_cost = data["cost"]
+            final_cost = data["solution"]["cost"]
 
             # Calculate SP time as total - ILS time
             sp_time = total_time - ils_time
@@ -169,7 +169,7 @@ class ExecutionPrinter:
         with open(output_file, "r") as f:
             data = json.load(f)
             time = data["execution_time"]
-            cost = data["cost"]
+            cost = data["solution"]["cost"]
 
             key = (options, instance)
             self.results[key].append((time, cost))

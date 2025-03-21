@@ -1,0 +1,57 @@
+from pathlib import Path
+
+from dash import Dash, Input, Output, callback, dcc, html
+from models.instance import Instance
+from views.instance_graph import InstanceGraph
+from views.instance_selector import InstanceSelector
+
+# Configure app with assets folder
+assets_path = (Path(__file__).parent / "assets").resolve()
+app = Dash(__name__, assets_folder=str(assets_path))
+
+# Create layout
+app.layout = html.Div(
+    [
+        html.H1(
+            "Two-Echelon Vehicle Routing Problem",
+            style={"color": "#1e40af", "textAlign": "center", "marginBottom": "40px"},
+        ),
+        # Instance Selector Component
+        InstanceSelector(app, Instance.get_set_names()),
+        # Selected Instance Info
+        html.Div(
+            ("No instance selected"),
+            id="selected-instance-info",
+            style={
+                "marginTop": "20px",
+                "padding": "20px",
+                "borderRadius": "12px",
+                "backgroundColor": "#f0f9ff",
+                "border": "1px solid #bae6fd",
+                "color": "#0c4a6e",
+                "fontSize": "16px",
+            },
+        ),
+    ],
+    style={
+        "maxWidth": "1200px",
+        "margin": "0 auto",
+        "padding": "20px",
+        "fontFamily": '"Segoe UI", Roboto, sans-serif',
+    },
+)
+
+
+@callback(
+    Output("selected-instance-info", "children"),
+    Input("selected_instance", "data"),
+)
+def update_selected_info(instance_dict: dict):
+    return dcc.Graph(
+        figure=InstanceGraph(Instance.from_dict(instance_dict)),
+        style={"width": "100%", "aspectRatio": "1.3"},
+    )
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=8052)

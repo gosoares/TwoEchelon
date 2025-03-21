@@ -1,0 +1,187 @@
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Self
+
+
+@dataclass
+class Depot:  # depot or satellite
+    x: float
+    y: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        return cls(**data)
+
+
+@dataclass
+class Customer:
+    x: float
+    y: float
+    demand: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        return cls(**data)
+
+
+@dataclass
+class VehicleSpecs:
+    count: int
+    max_per_location: int  # Only used for city freighters
+    capacity: int
+    cost_per_distance: float
+    fixed_cost: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        return cls(**data)
+
+
+@dataclass
+class Instance:
+    """Class representing an instance of the 2EVRP problem."""
+
+    set: str
+    name: str
+
+    depot: Depot
+    satellites: dict[int, Depot]
+    customers: dict[int, Customer]
+
+    trucks: VehicleSpecs
+    city_freighters: VehicleSpecs
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "set": self.set,
+            "name": self.name,
+            "depot": self.depot.to_dict(),
+            "satellites": {k: v.to_dict() for k, v in self.satellites.items()},
+            "customers": {k: v.to_dict() for k, v in self.customers.items()},
+            "trucks": self.trucks.to_dict(),
+            "city_freighters": self.city_freighters.to_dict(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        return cls(
+            set=data["set"],
+            name=data["name"],
+            depot=Depot.from_dict(data["depot"]),
+            satellites={
+                int(k): Depot.from_dict(v) for k, v in data["satellites"].items()
+            },
+            customers={
+                int(k): Customer.from_dict(v) for k, v in data["customers"].items()
+            },
+            trucks=VehicleSpecs.from_dict(data["trucks"]),
+            city_freighters=VehicleSpecs.from_dict(data["city_freighters"]),
+        )
+
+    @staticmethod
+    def read(set_name: str, instance_name: str) -> Self:
+        """Read the instance from a .dat file."""
+        file_path = Instance.get_instance_folder() / set_name / instance_name
+
+        path = Path(file_path)
+
+        if not path.exists():
+            raise FileNotFoundError(f"Instance file not found: {file_path}")
+
+        with open(path) as f:
+            lines = [
+                line.strip() for line in f if line.strip() and not line.startswith("!")
+            ]
+
+        if len(lines) != 4:
+            raise ValueError(
+                f"Invalid .dat file format. Expected 4 data lines, got {len(lines)}"
+            )
+
+        # Parse vehicles
+        trucks = Instance._parse_truck_line(lines[0])
+        city_freighters = Instance._parse_city_freighter_line(lines[1])
+
+        # Parse locations
+        locations = [
+            Depot(*map(float, coord_pair.strip().split(",")))
+            for coord_pair in lines[2].strip().split()
+        ]
+        depot = locations[0]
+        satellites = {1 + i: s for i, s in enumerate(locations[1:])}
+
+        # Parse customers
+        customer_data = [c.strip().split(",") for c in lines[3].strip().split()]
+        customer_data = [
+            Customer(float(x), float(y), int(d)) for x, y, d in customer_data
+        ]
+        customers = {
+            1 + len(satellites) + i: data for i, data in enumerate(customer_data)
+        }
+
+        return Instance(
+            set=set_name,
+            name=instance_name,
+            depot=depot,
+            satellites=satellites,
+            customers=customers,
+            trucks=trucks,
+            city_freighters=city_freighters,
+        )
+
+    @staticmethod
+    def get_instance_folder() -> Path:
+        """Return the folder path of the instance."""
+        return Path(__file__).parent.parent.parent / "instances"
+
+    @staticmethod
+    def get_set_names() -> dict[str, list[str]]:
+        instances_folder = Instance.get_instance_folder()
+        sets = {}
+
+        for set_dir in instances_folder.iterdir():
+            if set_dir.is_dir() and set_dir.name.lower().startswith("set"):
+                instance_files = [
+                    f.name
+                    for f in set_dir.iterdir()
+                    if f.is_file() and f.suffix == ".dat"
+                ]
+                instance_files.sort()
+                sets[set_dir.name] = instance_files
+
+        return dict(sorted(sets.items()))  # Return sorted by set name
+
+    @staticmethod
+    def _parse_truck_line(line: str) -> VehicleSpecs:
+        """Parse truck specification line from .dat file."""
+        count, capacity, cost_dist, fixed_cost = map(float, line.strip().split(","))
+        return VehicleSpecs(
+            count=int(count),
+            max_per_location=0,  # Not used for trucks
+            capacity=int(capacity),
+            cost_per_distance=cost_dist,
+            fixed_cost=fixed_cost,
+        )
+
+    @staticmethod
+    def _parse_city_freighter_line(line: str) -> VehicleSpecs:
+        """Parse city freighter specification line from .dat file."""
+        max_per_sat, count, capacity, cost_dist, fixed_cost = map(
+            float, line.strip().split(",")
+        )
+        return VehicleSpecs(
+            count=int(count),
+            max_per_location=int(max_per_sat),
+            capacity=int(capacity),
+            cost_per_distance=cost_dist,
+            fixed_cost=fixed_cost,
+        )

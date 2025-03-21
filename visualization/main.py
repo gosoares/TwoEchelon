@@ -2,6 +2,7 @@ from pathlib import Path
 
 from dash import Dash, Input, Output, callback, dcc, html
 from models.instance import Instance
+from models.solution_data import SolutionData
 from views.instance_graph import InstanceGraph
 from views.instance_selector import InstanceSelector
 
@@ -17,7 +18,7 @@ app.layout = html.Div(
             style={"color": "#1e40af", "textAlign": "center", "marginBottom": "40px"},
         ),
         # Instance Selector Component
-        InstanceSelector(app, Instance.get_set_names()),
+        InstanceSelector(app, instance_store="selected_instance"),
         # Selected Instance Info
         html.Div(
             ("No instance selected"),
@@ -47,8 +48,16 @@ app.layout = html.Div(
     Input("selected_instance", "data"),
 )
 def update_selected_info(instance_dict: dict):
+    instance = Instance.from_dict(instance_dict)
+    graph = InstanceGraph(instance)
+
+    sol_file = instance.get_default_solution_file()
+    if sol_file.exists():
+        solution_data = SolutionData.from_file(sol_file)
+        graph.add_solution(solution_data.solution)
+
     return dcc.Graph(
-        figure=InstanceGraph(Instance.from_dict(instance_dict)),
+        figure=graph,
         style={"width": "100%", "aspectRatio": "1.3"},
     )
 

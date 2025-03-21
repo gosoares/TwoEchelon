@@ -60,32 +60,16 @@ class Instance:
     trucks: VehicleSpecs
     city_freighters: VehicleSpecs
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "set": self.set,
-            "name": self.name,
-            "depot": self.depot.to_dict(),
-            "satellites": {k: v.to_dict() for k, v in self.satellites.items()},
-            "customers": {k: v.to_dict() for k, v in self.customers.items()},
-            "trucks": self.trucks.to_dict(),
-            "city_freighters": self.city_freighters.to_dict(),
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        return cls(
-            set=data["set"],
-            name=data["name"],
-            depot=Depot.from_dict(data["depot"]),
-            satellites={
-                int(k): Depot.from_dict(v) for k, v in data["satellites"].items()
-            },
-            customers={
-                int(k): Customer.from_dict(v) for k, v in data["customers"].items()
-            },
-            trucks=VehicleSpecs.from_dict(data["trucks"]),
-            city_freighters=VehicleSpecs.from_dict(data["city_freighters"]),
-        )
+    def __getitem__(self, index: int) -> Customer:
+        """Get a customer by its index."""
+        if index == 0:
+            return self.depot
+        elif index in self.satellites:
+            return self.satellites[index]
+        elif index in self.customers:
+            return self.customers[index]
+        else:
+            raise KeyError(f"Invalid index: {index}")
 
     @staticmethod
     def read(set_name: str, instance_name: str) -> Self:
@@ -138,6 +122,15 @@ class Instance:
             city_freighters=city_freighters,
         )
 
+    def get_default_solution_file(self) -> Path:
+        """Return the default solution file path."""
+        return (
+            Path(__file__).parent.parent
+            / "solutions"
+            / self.set
+            / f"{self.name.removesuffix(".dat")}.sol"
+        )
+
     @staticmethod
     def get_instance_folder() -> Path:
         """Return the folder path of the instance."""
@@ -184,4 +177,31 @@ class Instance:
             capacity=int(capacity),
             cost_per_distance=cost_dist,
             fixed_cost=fixed_cost,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "set": self.set,
+            "name": self.name,
+            "depot": self.depot.to_dict(),
+            "satellites": {k: v.to_dict() for k, v in self.satellites.items()},
+            "customers": {k: v.to_dict() for k, v in self.customers.items()},
+            "trucks": self.trucks.to_dict(),
+            "city_freighters": self.city_freighters.to_dict(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        return cls(
+            set=data["set"],
+            name=data["name"],
+            depot=Depot.from_dict(data["depot"]),
+            satellites={
+                int(k): Depot.from_dict(v) for k, v in data["satellites"].items()
+            },
+            customers={
+                int(k): Customer.from_dict(v) for k, v in data["customers"].items()
+            },
+            trucks=VehicleSpecs.from_dict(data["trucks"]),
+            city_freighters=VehicleSpecs.from_dict(data["city_freighters"]),
         )

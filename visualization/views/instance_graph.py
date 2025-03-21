@@ -2,6 +2,7 @@ from itertools import chain
 from operator import attrgetter
 
 from models.instance import Instance
+from models.solution_data import Route, Solution
 from plotly import graph_objects as go
 
 
@@ -18,11 +19,14 @@ class InstanceGraph(go.Figure):
 
     def __init__(self, instance: Instance):
         super().__init__()
-        self._add_depot(instance)
-        self._add_customers(instance)
-        self._add_satellites(instance)  # Satellites added last to appear on top
+        self._instance = instance
+        self._solution_traces = []  # Store solution traces
 
-        min_x, max_x, min_y, max_y = self._range_x_y(instance)
+        self._add_depot()
+        self._add_customers()
+        self._add_satellites()  # Satellites added last to appear on top
+
+        min_x, max_x, min_y, max_y = self._range_x_y()
         x_range = max_x - min_x
         y_range = max_y - min_y
         dtick = int(max(x_range, y_range) / 15)
@@ -58,11 +62,70 @@ class InstanceGraph(go.Figure):
             paper_bgcolor="white",
             xaxis_range=[min_x - 0.1 * x_range, max_x + 0.1 * x_range],
             yaxis_range=[min_y - 0.1 * y_range, max_y + 0.1 * y_range],
+            legend={"groupclick": "toggleitem"},
         )
 
-    def _add_customers(self, instance: Instance):
+    def add_solution(self, solution: Solution):
+        """Add solution routes to the visualization."""
+
+        self._solution = solution
+        # Clear any existing solution routes
+        for trace in self._solution_traces:
+            self.delete_trace(trace)
+        self._solution_traces.clear()
+
+        # Add new solution routes
+        self._add_first_echelon_routes(solution.fe_routes)
+        self._add_second_echelon_routes(solution.se_routes)
+
+    def update_route_visibility(
+        self,
+        fe_visible_routes: list[int] | None = None,
+        se_visible_routes: list[int] | None = None,
+    ):
+        """Update the visibility of routes.
+
+        Args:
+            fe_visible_routes: List of visible first echelon route indices
+            se_visible_routes: List of visible second echelon route indices
+        """
+        # Update first echelon routes
+        if fe_visible_routes is not None:
+            for i in range(len(self._solution.fe_routes)):
+                visible = i + 1 in fe_visible_routes
+                self.update_traces(
+                    visible=visible,
+                    line={
+                        **self.ROUTE_STYLE["first_echelon"],
+                        **(
+                            self.ROUTE_STYLE["selected"]
+                            if visible
+                            else self.ROUTE_STYLE["unselected"]
+                        ),
+                    },
+                    selector=dict(name=f"FE Route {i + 1}"),
+                )
+
+        # Update second echelon routes
+        if se_visible_routes is not None:
+            for i in range(len(self._solution.se_routes)):
+                visible = i + 1 in se_visible_routes
+                self.update_traces(
+                    visible=visible,
+                    line={
+                        **self.ROUTE_STYLE["second_echelon"],
+                        **(
+                            self.ROUTE_STYLE["selected"]
+                            if visible
+                            else self.ROUTE_STYLE["unselected"]
+                        ),
+                    },
+                    selector=dict(name=f"SE Route {i + 1}"),
+                )
+
+    def _add_customers(self):
         x_coords, y_coords, demands = zip(
-            *(map(attrgetter("x", "y", "demand"), instance.customers.values()))
+            *(map(attrgetter("x", "y", "demand"), self._instance.customers.values()))
         )
         self.add_trace(
             go.Scatter(
@@ -79,16 +142,16 @@ class InstanceGraph(go.Figure):
                 "x: %{x}<br>"
                 "y: %{y}<br>"
                 "Demand: %{customdata[1]}<extra></extra>",
-                customdata=list(zip(list(instance.customers.keys()), demands)),
+                customdata=list(zip(list(self._instance.customers.keys()), demands)),
             )
         )
 
-    def _add_satellites(self, instance: Instance):
+    def _add_satellites(self):
         """Add satellite markers to the visualization (rendered last for visibility)."""
         x_coords, y_coords = zip(
-            *(map(attrgetter("x", "y"), instance.satellites.values()))
+            *(map(attrgetter("x", "y"), self._instance.satellites.values()))
         )
-        satellite_ids = list(instance.satellites.keys())
+        satellite_ids = list(self._instance.satellites.keys())
         self.add_trace(
             go.Scatter(
                 x=list(x_coords),
@@ -105,12 +168,12 @@ class InstanceGraph(go.Figure):
             )
         )
 
-    def _add_depot(self, instance: Instance):
+    def _add_depot(self):
         """Add depot marker to the visualization."""
         self.add_trace(
             go.Scatter(
-                x=[instance.depot.x],
-                y=[instance.depot.y],
+                x=[self._instance.depot.x],
+                y=[self._instance.depot.y],
                 mode="markers",
                 name="Depot",
                 legendrank=1,  # Show first in legend
@@ -119,18 +182,105 @@ class InstanceGraph(go.Figure):
             )
         )
 
-    def _range_x_y(self, instance: Instance):
+    def _add_first_echelon_routes(self, routes: list[Route]):
+        """Add first echelon routes to the visualization."""
+
+        edges_count = {}  # track edges for curve rendering
+        for route in routes:
+            prev = 0
+            for v in route.vertices:
+                edge = (prev, v)
+                edges_count[edge] = edges_count.get(edge, 0) + 1
+                prev = v
+            edge = (prev, route.source)
+            edges_count[edge] = edges_count.get(edge, 0) + 1
+
+        for i, route in enumerate(routes, 1):
+            x_coords, y_coords = zip(*self._get_route_points(route))
+
+            trace = self.add_trace(
+                go.Scatter(
+                    x=list(x_coords),
+                    y=list(y_coords),
+                    mode="lines",
+                    name=f"Route {i}",
+                    line={**self.ROUTE_STYLE["first_echelon"]},
+                    legendgroup="fe",
+                    legendgrouptitle_text="First Echelon",
+                    showlegend=True,
+                )
+            )
+            self._solution_traces.append(trace)
+
+    def _add_second_echelon_routes(self, routes: list[Route]):
+        """Add second echelon routes to the visualization."""
+        for i, route in enumerate(routes, 1):
+            x_coords, y_coords = zip(*self._get_route_points(route))
+
+            trace = self.add_trace(
+                go.Scatter(
+                    x=list(x_coords),
+                    y=list(y_coords),
+                    mode="lines",
+                    name=f"Route {i}",
+                    line={**self.ROUTE_STYLE["second_echelon"]},
+                    legendgroup="se",
+                    legendgrouptitle_text="Second Echelon",
+                    showlegend=True,
+                )
+            )
+            self._solution_traces.append(trace)
+
+    def _get_route_points(self, route: Route) -> list[tuple[float, float]]:
+        """Get the coordinates for a route's vertices."""
+        points = []
+
+        points.append(
+            (self._instance[route.source].x, self._instance[route.source].y)
+        )  # Start at source
+
+        # Add intermediate vertices
+        for vertex in route.vertices:
+            points.append((self._instance[vertex].x, self._instance[vertex].y))
+
+        points.append(points[0])  # Close the route
+        return points
+
+    def _range_x_y(self):
         """Calculate the range of x and y coordinates."""
-        x_coords = [instance.depot.x] + [
+        x_coords = [self._instance.depot.x] + [
             loc.x
-            for loc in chain(instance.satellites.values(), instance.customers.values())
+            for loc in chain(
+                self._instance.satellites.values(), self._instance.customers.values()
+            )
         ]
-        y_coords = [instance.depot.y] + [
+        y_coords = [self._instance.depot.y] + [
             loc.y
             for loc in chain(
-                instance.satellites.values(),
-                instance.customers.values(),
-                [instance.depot],
+                self._instance.satellites.values(),
+                self._instance.customers.values(),
+                [self._instance.depot],
             )
         ]
         return min(x_coords), max(x_coords), min(y_coords), max(y_coords)
+
+    ROUTE_STYLE = {
+        "first_echelon": {
+            "color": "#ff0000",
+            "width": 3,
+            "dash": None,
+        },
+        "second_echelon": {
+            "color": "#0000ff",
+            "width": 2,
+            "dash": None,
+        },
+        "selected": {
+            "width": 4,
+            "dash": None,
+        },
+        "unselected": {
+            "width": 1,
+            "dash": "dot",
+        },
+    }

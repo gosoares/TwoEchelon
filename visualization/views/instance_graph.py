@@ -21,13 +21,13 @@ class InstanceGraph(go.Figure):
         super().__init__()
         self._instance = instance
 
-        self._add_depot()
-        self._add_customers()
-        self._add_satellites()  # Satellites added last to appear on top
-
         if solution:
             self._add_first_echelon_routes(solution.fe_routes)
             self._add_second_echelon_routes(solution.se_routes)
+
+        self._add_depot()
+        self._add_customers()
+        self._add_satellites()  # Satellites added last to appear on top
 
         min_x, max_x, min_y, max_y = self._range_x_y()
         x_range = max_x - min_x

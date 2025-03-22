@@ -22,36 +22,27 @@ app.layout = html.Div(
         InstanceSelector(app, instance_store="selected_instance"),
         html.Div(
             [
-                html.Div(
-                    [
-                        html.Div(
-                            [
-                                dcc.Graph(
-                                    id="instance-graph",
-                                    style={
-                                        "width": "100%",
-                                        "aspectRatio": "1.3",
-                                        "display": "none",
-                                    },
-                                ),
-                                dcc.Loading(
-                                    id="instance-graph-loading",
-                                    type="circle",
-                                    children=html.Div(),
-                                    style={},
-                                ),
-                                dcc.Loading(
-                                    id="instance-graph-loading-corner",
-                                    type="circle",
-                                    children=html.Div(),
-                                    style={},
-                                ),
-                            ],
-                            style={"position": "relative"},
-                        ),
-                        dcc.Store(id="instance-first-load", data=True),
-                    ]
+                dcc.Graph(
+                    id="instance-graph",
+                    style={
+                        "width": "100%",
+                        "aspectRatio": "1.3",
+                        "visibility": "hidden",
+                    },
                 ),
+                dcc.Loading(
+                    id="instance-graph-loading",
+                    type="circle",
+                    children=html.Div(),
+                    style={},
+                ),
+                dcc.Loading(
+                    id="instance-graph-loading-corner",
+                    type="circle",
+                    children=html.Div(),
+                    style={},
+                ),
+                dcc.Store(id="instance-first-load", data=True),
             ],
             style={
                 "marginTop": "20px",
@@ -121,7 +112,11 @@ def update_selected_info(instance_dict: dict, is_first_load: bool):
         solution_data = SolutionData.from_file(sol_file)
         return (
             InstanceGraph(instance, solution_data.solution),
-            {"width": "100%", "aspectRatio": "1.3", "display": "block"},
+            {
+                "width": "100%",
+                "aspectRatio": "1.3",
+                "display": "block",
+            },
             solution_data.to_dict(),
             center_loading_style,
             corner_loading_style,
@@ -130,7 +125,11 @@ def update_selected_info(instance_dict: dict, is_first_load: bool):
 
     return (
         InstanceGraph(instance),
-        {"width": "100%", "aspectRatio": "1.3", "display": "block"},
+        {
+            "width": "100%",
+            "aspectRatio": "1.3",
+            "display": "block",
+        },
         None,
         center_loading_style,
         corner_loading_style,
@@ -166,7 +165,11 @@ def update_selected_solution(
 
     return [
         InstanceGraph(Instance.from_dict(instance_dict), selected_solution),
-        {"width": "100%", "aspectRatio": "1.3", "display": "block"},
+        {
+            "width": "100%",
+            "aspectRatio": "1.3",
+            "display": "block",
+        },
     ]
 
 

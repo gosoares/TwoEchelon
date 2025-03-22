@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from dash import Dash, Input, Output, callback, dcc, html
+from dash import Dash, Input, Output, State, callback, dcc, html, no_update
 from models.instance import Instance
-from models.solution_data import SolutionData
+from models.solution_data import Solution, SolutionData
 from views.evolution_graph import EvolutionGraph
 from views.instance_graph import InstanceGraph
 from views.instance_selector import InstanceSelector
@@ -21,12 +21,28 @@ app.layout = html.Div(
         InstanceSelector(app, instance_store="selected_instance"),
         html.Div(
             [
-                dcc.Loading(
+                html.Div(
                     [
                         html.Div(
-                            ("No instance selected"),
-                            id="selected-instance-info",
+                            [
+                                dcc.Graph(
+                                    id="instance-graph",
+                                    style={"width": "100%", "aspectRatio": "1.3"},
+                                ),
+                                dcc.Loading(
+                                    id="instance-graph-loading",
+                                    type="circle",
+                                    children=html.Div(),
+                                    style={
+                                        "position": "absolute",
+                                        "top": "50%",
+                                        "left": "50%",
+                                    },
+                                ),
+                            ],
+                            style={"position": "relative"},
                         ),
+                        dcc.Store(id="instance-first-load", data=True),
                     ]
                 ),
             ],
@@ -40,7 +56,13 @@ app.layout = html.Div(
                 "fontSize": "16px",
             },
         ),
-        html.Div(id="evo-graph"),
+        dcc.Store(id="solution_data", storage_type="session"),
+        dcc.Store(id="selected_solution", storage_type="session"),
+        EvolutionGraph(
+            app,
+            solution_data_store="solution_data",
+            selected_solution_store="selected_solution",
+        ),
     ],
     style={
         "maxWidth": "1200px",
@@ -51,31 +73,60 @@ app.layout = html.Div(
 )
 
 
+# Update instance graph when a new instance is selected
 @callback(
-    Output("selected-instance-info", "children"),
-    Output("evo-graph", "children"),
+    [
+        Output("instance-graph", "figure"),
+        Output("solution_data", "data"),
+        Output("instance-graph-loading", "style"),
+        Output("instance-first-load", "data"),
+    ],
     Input("selected_instance", "data"),
+    State("instance-first-load", "data"),
 )
-def update_selected_info(instance_dict: dict):
-    instance = Instance.from_dict(instance_dict)
-    graph = InstanceGraph(instance)
+def update_selected_info(instance_dict: dict, is_first_load: bool):
+    loading_style = {"display": "block"} if is_first_load else {"display": "none"}
 
+    instance = Instance.from_dict(instance_dict)
     sol_file = instance.get_default_solution_file()
-    evo_graph = []
+    solution_data = None
+
     if sol_file.exists():
         solution_data = SolutionData.from_file(sol_file)
-        graph.add_solution(solution_data.solution)
-        evo_graph = dcc.Graph(
-            figure=EvolutionGraph(solution_data),
+        return (
+            InstanceGraph(instance, solution_data.solution),
+            solution_data.to_dict(),
+            loading_style,
+            False,
         )
 
-    return (
-        dcc.Graph(
-            figure=graph,
-            style={"width": "100%", "aspectRatio": "1.3"},
-        ),
-        evo_graph,
+    return InstanceGraph(instance), None, loading_style, False
+
+
+# Update instance graph when a new solution is selected
+@callback(
+    Output("instance-graph", "figure", allow_duplicate=True),
+    State("solution_data", "data"),
+    Input("selected_solution", "data"),
+    State("selected_instance", "data"),
+    prevent_initial_call=True,
+)
+def update_selected_solution(
+    solution_data: dict, selected_solution_index: int, instance_dict: dict
+):
+    """Update the selected solution based on the graph click event."""
+
+    if not solution_data:
+        return no_update
+
+    selected_solution_dict = (
+        solution_data["solution"]
+        if selected_solution_index == len(solution_data["ils_solutions"])
+        else solution_data["ils_solutions"][selected_solution_index]["solution"]
     )
+    selected_solution = Solution.from_dict(selected_solution_dict)
+
+    return InstanceGraph(Instance.from_dict(instance_dict), selected_solution)
 
 
 if __name__ == "__main__":

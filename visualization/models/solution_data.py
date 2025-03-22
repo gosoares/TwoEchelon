@@ -28,6 +28,18 @@ class Solution:
     se_routes: list[Route]
     fe_routes: list[Route]
 
+    @staticmethod
+    def from_dict(data: dict) -> Self:
+        """Create a Solution instance from a dictionary."""
+        se_routes = [Route(**route_data) for route_data in data["se_routes"]]
+        fe_routes = [Route(**route_data) for route_data in data["fe_routes"]]
+
+        return Solution(
+            cost=data["cost"],
+            se_routes=se_routes,
+            fe_routes=fe_routes,
+        )
+
     def to_dict(self) -> dict:
         """Convert the solution to a dictionary."""
         return {
@@ -44,6 +56,15 @@ class IlsImprovedSolution:
     iteration: int
     time: int  # in milliseconds
     solution: Solution
+
+    @staticmethod
+    def from_dict(data: dict) -> Self:
+        """Create an IlsImprovedSolution instance from a dictionary."""
+        return IlsImprovedSolution(
+            iteration=data["iteration"],
+            time=data["time"],
+            solution=Solution.from_dict(data["solution"]),
+        )
 
     def to_dict(self) -> dict:
         """Convert the ILS solution to a dictionary."""
@@ -62,12 +83,21 @@ class ExecutionParams:
     max_iterations: int
     max_no_improvement_iterations: int
 
+    @staticmethod
+    def from_dict(data: dict) -> Self:
+        """Create an ExecutionParams instance from a dictionary."""
+        return ExecutionParams(
+            seed=data["seed"],
+            max_iterations=data["maxIterations"],
+            max_no_improvement_iterations=data["maxNoImprovementIterations"],
+        )
+
     def to_dict(self) -> dict:
         """Convert the parameters to a dictionary."""
         return {
             "seed": self.seed,
-            "max_iterations": self.max_iterations,
-            "max_no_improvement_iterations": self.max_no_improvement_iterations,
+            "maxIterations": self.max_iterations,
+            "maxNoImprovementIterations": self.max_no_improvement_iterations,
         }
 
 
@@ -91,7 +121,10 @@ class SolutionData:
             "execution_time": self.execution_time,
             "solution": self.solution.to_dict(),
             "params": self.params.to_dict(),
-            "route_pool_size": self.route_pool_size,
+            "nb_route_pool": {
+                "fe": self.route_pool_size[0],
+                "se": self.route_pool_size[1],
+            },
             "ils_solutions": [s.to_dict() for s in self.ils_solutions],
         }
 
@@ -103,67 +136,17 @@ class SolutionData:
 
     @staticmethod
     def from_dict(data: dict) -> Self:
-        """Create a SolutionData instance from a dictionary.
-
-        Args:
-            data: Dictionary containing solution data
-
-        Returns:
-            A new SolutionData instance
-        """
-        # Parse routes from solution
-        fe_routes = [
-            Route(**route_data) for route_data in data["solution"]["fe_routes"]
-        ]
-        se_routes = [
-            Route(**route_data) for route_data in data["solution"]["se_routes"]
-        ]
-
-        # Create Solution object
-        solution = Solution(
-            cost=data["solution"]["cost"],
-            fe_routes=fe_routes,
-            se_routes=se_routes,
-        )
-
-        # Parse execution params
-        params = ExecutionParams(
-            seed=data["params"]["seed"],
-            max_iterations=data["params"]["maxIterations"],
-            max_no_improvement_iterations=data["params"]["maxNoImprovementIterations"],
-        )
-
-        # Parse ILS solutions
-        ils_solutions = []
-        for ils_data in data["ils_solutions"]:
-            # Parse routes for each ILS solution
-            ils_fe_routes = [
-                Route(**route_data) for route_data in ils_data["solution"]["fe_routes"]
-            ]
-            ils_se_routes = [
-                Route(**route_data) for route_data in ils_data["solution"]["se_routes"]
-            ]
-
-            ils_solution = Solution(
-                cost=ils_data["solution"]["cost"],
-                fe_routes=ils_fe_routes,
-                se_routes=ils_se_routes,
-            )
-
-            ils_solutions.append(
-                IlsImprovedSolution(
-                    iteration=ils_data["iteration"],
-                    time=ils_data["time"],
-                    solution=ils_solution,
-                )
-            )
+        """Create a SolutionData instance from a dictionary."""
 
         return SolutionData(
             set=data["set"],
             name=data["name"],
             execution_time=data["execution_time"],
-            solution=solution,
-            params=params,
+            solution=Solution.from_dict(data["solution"]),
+            params=ExecutionParams.from_dict(data["params"]),
             route_pool_size=(data["nb_route_pool"]["fe"], data["nb_route_pool"]["se"]),
-            ils_solutions=ils_solutions,
+            ils_solutions=[
+                IlsImprovedSolution.from_dict(ils_data)
+                for ils_data in data["ils_solutions"]
+            ],
         )

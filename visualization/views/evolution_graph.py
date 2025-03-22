@@ -3,31 +3,129 @@
 from typing import List, Tuple
 
 import plotly.graph_objects as go
+from dash import Dash, Input, Output, State, dcc, html, no_update
 from models.solution_data import SolutionData
 
 
-class EvolutionGraph(go.Figure):
+class EvolutionGraph(html.Div):
+    def __init__(
+        self, app: Dash, solution_data_store: str, selected_solution_store: str
+    ):
+        """Initialize the evolution graph component."""
+
+        super().__init__(
+            [
+                dcc.Store(id="evolution-graph-visible", data=False),
+                html.Div(
+                    dcc.Slider(
+                        id="sol-evo-slider", min=0, max=100, step=None, disabled=True
+                    ),
+                    style={"width": "95%", "margin": "0 auto"},
+                ),
+                dcc.Graph(id="sol-evo-graph"),
+            ],
+            id="evolution-graph-container",
+            style={
+                "marginTop": "20px",
+                "padding": "20px",
+                "borderRadius": "12px",
+                "backgroundColor": "#f0f9ff",
+                "border": "1px solid #bae6fd",
+                "color": "#0c4a6e",
+                "fontSize": "16px",
+                "display": "none",
+            },
+        )
+
+        # Update visibility and slider when solution data changes
+        @app.callback(
+            [
+                Output("evolution-graph-container", "style"),
+                Output("sol-evo-slider", "max"),
+                Output("sol-evo-slider", "marks"),
+                Output("sol-evo-slider", "value"),
+                Output("sol-evo-slider", "disabled"),
+            ],
+            Input(solution_data_store, "data"),
+            State("evolution-graph-container", "style"),
+            prevent_initial_call=True,
+        )
+        def update_slider(solution_data_dict: dict, style: dict):
+            """Update the slider and visibility based on the selected instance."""
+            if not solution_data_dict:
+                style["display"] = "none"
+                return style, no_update, no_update, no_update, no_update
+
+            solution_data = SolutionData.from_dict(solution_data_dict)
+
+            # Check if the instance has a solution
+            if not solution_data.solution or not solution_data.ils_solutions:
+                style["display"] = "none"
+                return style, no_update, no_update, no_update, no_update
+            max_iterations = solution_data.params.max_iterations + 1
+            slider_marks = {
+                s.iteration: str(s.iteration) for s in solution_data.ils_solutions
+            }
+            slider_marks[max_iterations] = "SP"
+            style["display"] = "block"
+            return (
+                style,
+                max_iterations,
+                slider_marks,
+                max_iterations,
+                False,
+            )
+
+        # Update graph when slider value changes
+        @app.callback(
+            [
+                Output("sol-evo-graph", "figure"),
+                Output(selected_solution_store, "data"),
+            ],
+            Input("sol-evo-slider", "value"),
+            State("sol-evo-graph", "figure"),
+            State(solution_data_store, "data"),
+            prevent_initial_call=True,
+        )
+        def update_figure(
+            selected_iteration: int, figure: go.Figure, solution_data_dict: dict
+        ):
+            solution_data = SolutionData.from_dict(solution_data_dict)
+            solution_index = (
+                len(solution_data.ils_solutions)
+                if selected_iteration == solution_data.params.max_iterations + 1
+                or selected_iteration == 0
+                else next(
+                    i
+                    for i, x in enumerate(solution_data.ils_solutions)
+                    if x.iteration == selected_iteration
+                )
+            )
+
+            if not figure or not isinstance(figure, EvolutionGraphFig):
+                figure = EvolutionGraphFig(solution_data)
+            figure.update_selected_marker(solution_index)
+            return figure, solution_index
+
+
+class EvolutionGraphFig(go.Figure):
     """Visualizes the evolution of solution cost over time."""
 
     def __init__(self, solution_data: SolutionData):
         """Initialize the evolution graph."""
         super().__init__()
         self._solution_data = solution_data
+        self._n_markers = len(solution_data.ils_solutions) + 1
 
         """Set up the initial graph layout and traces."""
         # Extract data points including final solution
         times, costs, iterations = self._get_data_points()
 
         # Calculate x-axis padding
-        time_range = max(times) - min(times)
+        time_range = times[-1] - times[0]
         padding = time_range * 0.05  # 5% padding
-        x_min = min(times) - padding
-        x_max = max(times) + padding
-
-        marker_colors = ["#6b7280"] * (len(times) - 1)
-        marker_symbols = ["circle"] * (len(times) - 1)
-        marker_colors.append("#059669")  # Final solution marker color
-        marker_symbols.append("star")  # Final solution marker symbol
+        x_min = times[0] - padding
+        x_max = times[-1] + padding
 
         # Add cost evolution line
         self.add_trace(
@@ -35,7 +133,6 @@ class EvolutionGraph(go.Figure):
                 x=times,
                 y=costs,
                 mode="lines+markers",
-                marker={"symbol": marker_symbols, "color": marker_colors, "size": 8},
                 name="Cost Evolution",
                 line=self.STYLE["cost_line"],
                 hovertemplate="Time: %{x:.2f}s<br>"
@@ -45,7 +142,7 @@ class EvolutionGraph(go.Figure):
             )
         )
 
-        # Configure layout with adjusted axis ranges
+        # Configure layout with adjusted axis ranges and slider
         self.update_layout(
             title={
                 "text": "Solution Evolution",
@@ -68,8 +165,7 @@ class EvolutionGraph(go.Figure):
             plot_bgcolor="white",
             paper_bgcolor="white",
             hovermode="closest",
-            margin={"t": 50, "b": 50, "l": 50, "r": 50},
-            showlegend=True,
+            margin={"t": 50, "b": 100, "l": 50, "r": 50},
             legend={
                 "yanchor": "top",
                 "y": 0.99,
@@ -88,6 +184,30 @@ class EvolutionGraph(go.Figure):
                 "yshift": 10,
                 "font": {"color": "#059669"},
             },
+        )
+
+    def update_selected_marker(self, index: int):
+        marker_colors = []
+        marker_symbols = []
+        marker_sizes = []
+        for i in range(self._n_markers):
+            if i == index:
+                marker_colors.append(self.STYLE["selected_marker"]["color"])
+                marker_symbols.append(self.STYLE["selected_marker"]["symbol"])
+                marker_sizes.append(self.STYLE["selected_marker"]["size"])
+            else:
+                marker_colors.append(self.STYLE["default_marker"]["color"])
+                marker_symbols.append(self.STYLE["default_marker"]["symbol"])
+                marker_sizes.append(self.STYLE["default_marker"]["size"])
+
+        self.update_traces(
+            marker={
+                "color": marker_colors,
+                "symbol": marker_symbols,
+                "size": marker_sizes,
+            },
+            selector=dict(type="scatter"),
+            overwrite=True,
         )
 
     def _get_data_points(self) -> Tuple[List[float], List[float], List[int]]:
@@ -112,19 +232,14 @@ class EvolutionGraph(go.Figure):
             "color": "#2563eb",
             "width": 2,
         },
-        "best_marker": {
-            "color": "#059669",
-            "size": 12,
-            "symbol": "star",
-        },
-        "selected_marker": {
-            "color": "#dc2626",
-            "size": 10,
-            "symbol": "circle",
-        },
-        "unselected_marker": {
+        "default_marker": {
             "color": "#6b7280",
             "size": 8,
             "symbol": "circle",
+        },
+        "selected_marker": {
+            "color": "#dc2626",
+            "size": 12,
+            "symbol": "diamond",
         },
     }

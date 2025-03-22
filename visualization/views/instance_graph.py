@@ -17,14 +17,17 @@ class InstanceGraph(go.Figure):
         "customer": {"symbol": "circle", "size": 8, "color": "#4169e1"},
     }
 
-    def __init__(self, instance: Instance):
+    def __init__(self, instance: Instance, solution: Solution | None = None):
         super().__init__()
         self._instance = instance
-        self._solution_traces = []  # Store solution traces
 
         self._add_depot()
         self._add_customers()
         self._add_satellites()  # Satellites added last to appear on top
+
+        if solution:
+            self._add_first_echelon_routes(solution.fe_routes)
+            self._add_second_echelon_routes(solution.se_routes)
 
         min_x, max_x, min_y, max_y = self._range_x_y()
         x_range = max_x - min_x
@@ -62,64 +65,6 @@ class InstanceGraph(go.Figure):
             yaxis_range=[min_y - 0.1 * y_range, max_y + 0.1 * y_range],
             legend={"groupclick": "toggleitem"},
         )
-
-    def add_solution(self, solution: Solution):
-        """Add solution routes to the visualization."""
-
-        self._solution = solution
-        # Clear any existing solution routes
-        for trace in self._solution_traces:
-            self.delete_trace(trace)
-        self._solution_traces.clear()
-
-        # Add new solution routes
-        self._add_first_echelon_routes(solution.fe_routes)
-        self._add_second_echelon_routes(solution.se_routes)
-
-    def update_route_visibility(
-        self,
-        fe_visible_routes: list[int] | None = None,
-        se_visible_routes: list[int] | None = None,
-    ):
-        """Update the visibility of routes.
-
-        Args:
-            fe_visible_routes: List of visible first echelon route indices
-            se_visible_routes: List of visible second echelon route indices
-        """
-        # Update first echelon routes
-        if fe_visible_routes is not None:
-            for i in range(len(self._solution.fe_routes)):
-                visible = i + 1 in fe_visible_routes
-                self.update_traces(
-                    visible=visible,
-                    line={
-                        **self.ROUTE_STYLE["first_echelon"],
-                        **(
-                            self.ROUTE_STYLE["selected"]
-                            if visible
-                            else self.ROUTE_STYLE["unselected"]
-                        ),
-                    },
-                    selector=dict(name=f"FE Route {i + 1}"),
-                )
-
-        # Update second echelon routes
-        if se_visible_routes is not None:
-            for i in range(len(self._solution.se_routes)):
-                visible = i + 1 in se_visible_routes
-                self.update_traces(
-                    visible=visible,
-                    line={
-                        **self.ROUTE_STYLE["second_echelon"],
-                        **(
-                            self.ROUTE_STYLE["selected"]
-                            if visible
-                            else self.ROUTE_STYLE["unselected"]
-                        ),
-                    },
-                    selector=dict(name=f"SE Route {i + 1}"),
-                )
 
     def _add_customers(self):
         x_coords, y_coords, demands = zip(
@@ -196,7 +141,7 @@ class InstanceGraph(go.Figure):
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
 
-            trace = self.add_trace(
+            self.add_trace(
                 go.Scatter(
                     x=list(x_coords),
                     y=list(y_coords),
@@ -208,14 +153,13 @@ class InstanceGraph(go.Figure):
                     showlegend=True,
                 )
             )
-            self._solution_traces.append(trace)
 
     def _add_second_echelon_routes(self, routes: list[Route]):
         """Add second echelon routes to the visualization."""
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
 
-            trace = self.add_trace(
+            self.add_trace(
                 go.Scatter(
                     x=list(x_coords),
                     y=list(y_coords),
@@ -227,7 +171,6 @@ class InstanceGraph(go.Figure):
                     showlegend=True,
                 )
             )
-            self._solution_traces.append(trace)
 
     def _get_route_points(self, route: Route) -> list[tuple[float, float]]:
         """Get the coordinates for a route's vertices."""

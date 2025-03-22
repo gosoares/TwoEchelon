@@ -10,6 +10,7 @@ from views.instance_selector import InstanceSelector
 # Configure app with assets folder
 assets_path = (Path(__file__).parent / "assets").resolve()
 app = Dash(__name__, assets_folder=str(assets_path))
+app.title = "Two-Echelon Vehicle Routing Problem"
 
 # Create layout
 app.layout = html.Div(
@@ -33,11 +34,13 @@ app.layout = html.Div(
                                     id="instance-graph-loading",
                                     type="circle",
                                     children=html.Div(),
-                                    style={
-                                        "position": "absolute",
-                                        "top": "50%",
-                                        "left": "50%",
-                                    },
+                                    style={},
+                                ),
+                                dcc.Loading(
+                                    id="instance-graph-loading-corner",
+                                    type="circle",
+                                    children=html.Div(),
+                                    style={},
                                 ),
                             ],
                             style={"position": "relative"},
@@ -79,13 +82,31 @@ app.layout = html.Div(
         Output("instance-graph", "figure"),
         Output("solution_data", "data"),
         Output("instance-graph-loading", "style"),
+        Output("instance-graph-loading-corner", "style"),
         Output("instance-first-load", "data"),
     ],
     Input("selected_instance", "data"),
     State("instance-first-load", "data"),
 )
 def update_selected_info(instance_dict: dict, is_first_load: bool):
-    loading_style = {"display": "block"} if is_first_load else {"display": "none"}
+    center_loading_style = {
+        "position": "absolute",
+        "top": "50%",
+        "left": "50%",
+        "transform": "translate(-50%, -50%)",
+        "pointerEvents": "none",
+        "zIndex": 1000,
+        "display": "block" if is_first_load else "none",
+    }
+    corner_loading_style = {
+        "position": "absolute",
+        "bottom": "15px",
+        "right": "25px",
+        "transform": "scale(0.6)",
+        "pointerEvents": "none",
+        "zIndex": 1000,
+        "display": "block" if not is_first_load else "none",
+    }
 
     instance = Instance.from_dict(instance_dict)
     sol_file = instance.get_default_solution_file()
@@ -96,11 +117,18 @@ def update_selected_info(instance_dict: dict, is_first_load: bool):
         return (
             InstanceGraph(instance, solution_data.solution),
             solution_data.to_dict(),
-            loading_style,
+            center_loading_style,
+            corner_loading_style,
             False,
         )
 
-    return InstanceGraph(instance), None, loading_style, False
+    return (
+        InstanceGraph(instance),
+        None,
+        center_loading_style,
+        corner_loading_style,
+        False,
+    )
 
 
 # Update instance graph when a new solution is selected

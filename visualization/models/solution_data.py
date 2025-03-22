@@ -2,7 +2,10 @@
 
 import json
 from dataclasses import dataclass
-from typing import Self
+from typing import TYPE_CHECKING, Self
+
+if TYPE_CHECKING:
+    from models.instance import Instance
 
 
 @dataclass
@@ -18,6 +21,24 @@ class Route:
             "source": self.source,
             "vertices": self.vertices,
         }
+
+    def get_load(self, instance: "Instance") -> float:
+        """Calculate total load of the route."""
+        return sum(instance[v].demand for v in self.vertices)
+
+    def get_cost(self, instance: "Instance") -> float:
+        """Calculate total cost of the route."""
+        cost = 0
+        prev = self.source
+        for v in self.vertices:
+            cost += instance.get_distance(prev, v)
+            prev = v
+        cost += instance.get_distance(prev, self.source)  # Return to source
+        return cost
+
+    def get_sequence_str(self) -> str:
+        """Get route sequence as a string, including source at start/end."""
+        return f"{self.source} → {' → '.join(map(str, self.vertices))} → {self.source}"
 
 
 @dataclass

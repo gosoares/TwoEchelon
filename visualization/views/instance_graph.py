@@ -128,18 +128,11 @@ class InstanceGraph(go.Figure):
     def _add_first_echelon_routes(self, routes: list[Route]):
         """Add first echelon routes to the visualization."""
 
-        edges_count = {}  # track edges for curve rendering
-        for route in routes:
-            prev = 0
-            for v in route.vertices:
-                edge = (prev, v)
-                edges_count[edge] = edges_count.get(edge, 0) + 1
-                prev = v
-            edge = (prev, route.source)
-            edges_count[edge] = edges_count.get(edge, 0) + 1
-
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
+            color = self.FIRST_ECHELON_COLORS[i % len(self.FIRST_ECHELON_COLORS)]
+
+            style = {**self.ROUTE_STYLE["first_echelon"], "color": color}
 
             self.add_trace(
                 go.Scatter(
@@ -147,7 +140,7 @@ class InstanceGraph(go.Figure):
                     y=list(y_coords),
                     mode="lines",
                     name=f"Route {i}",
-                    line={**self.ROUTE_STYLE["first_echelon"]},
+                    line=style,
                     legendgroup="fe",
                     legendgrouptitle_text="First Echelon",
                     showlegend=True,
@@ -158,6 +151,9 @@ class InstanceGraph(go.Figure):
         """Add second echelon routes to the visualization."""
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
+            color = self.SECOND_ECHELON_COLORS[i % len(self.SECOND_ECHELON_COLORS)]
+
+            style = {**self.ROUTE_STYLE["second_echelon"], "color": color}
 
             self.add_trace(
                 go.Scatter(
@@ -165,7 +161,7 @@ class InstanceGraph(go.Figure):
                     y=list(y_coords),
                     mode="lines",
                     name=f"Route {i}",
-                    line={**self.ROUTE_STYLE["second_echelon"]},
+                    line=style,
                     legendgroup="se",
                     legendgrouptitle_text="Second Echelon",
                     showlegend=True,
@@ -205,16 +201,57 @@ class InstanceGraph(go.Figure):
         ]
         return min(x_coords), max(x_coords), min(y_coords), max(y_coords)
 
+    # Color palettes for routes
+    FIRST_ECHELON_COLORS = [
+        # Dark, strong colors for first echelon
+        "#1f77b4",
+        "#d62728",
+        "#2ca02c",
+        "#9467bd",
+        "#8c564b",
+        "#e377c2",
+        "#7f7f7f",
+        "#bcbd22",
+        "#17becf",
+        "#ff7f0e",
+    ]
+
+    SECOND_ECHELON_COLORS = [
+        # Broader palette for second echelon
+        "#4e79a7",
+        "#f28e2c",
+        "#59a14f",
+        "#e15759",
+        "#76b7b2",
+        "#edc949",
+        "#af7aa1",
+        "#ff9da7",
+        "#9c755f",
+        "#bab0ab",
+        "#22577a",
+        "#38a3a5",
+        "#57cc99",
+        "#80ed99",
+        "#c7f9cc",
+        "#e63946",
+        "#a8dadc",
+        "#457b9d",
+        "#1d3557",
+        "#006466",
+        "#065a60",
+        "#0b525b",
+        "#144552",
+        "#1b3a4b",
+    ]
+
     ROUTE_STYLE = {
         "first_echelon": {
-            "color": "#ff0000",
             "width": 3,
-            "dash": None,
+            "dash": "dash",
         },
         "second_echelon": {
-            "color": "#0000ff",
             "width": 2,
-            "dash": None,
+            "dash": "solid",
         },
         "selected": {
             "width": 4,

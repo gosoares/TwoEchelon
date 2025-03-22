@@ -205,3 +205,11 @@ class Instance:
             trucks=VehicleSpecs.from_dict(data["trucks"]),
             city_freighters=VehicleSpecs.from_dict(data["city_freighters"]),
         )
+
+    def get_distance(self, from_idx: int, to_idx: int) -> float:
+        """Calculate Euclidean distance between two vertices."""
+        from_vertex = self[from_idx]
+        to_vertex = self[to_idx]
+        return (
+            (from_vertex.x - to_vertex.x) ** 2 + (from_vertex.y - to_vertex.y) ** 2
+        ) ** 0.5

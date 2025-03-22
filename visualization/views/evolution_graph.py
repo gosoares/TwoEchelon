@@ -229,8 +229,10 @@ class EvolutionGraphFig(go.Figure):
         # Calculate x-axis padding
         time_range = times[-1] - times[0]
         padding = time_range * 0.05  # 5% padding
-        x_min = times[0] - padding
-        x_max = times[-1] + padding
+
+        # calculate y-axis padding
+        min_cost, max_cost = min(costs), max(costs)
+        cost_padding = (max_cost - min_cost) * 0.05  # 5% padding
 
         # Add cost evolution line
         self.add_trace(
@@ -260,12 +262,13 @@ class EvolutionGraphFig(go.Figure):
                 "title": "Time (seconds)",
                 "gridcolor": "#e5e7eb",
                 "zerolinecolor": "#d1d5db",
-                "range": [x_min, x_max],
+                "range": [times[0] - padding, times[-1] + padding],
             },
             yaxis={
                 "title": "Solution Cost",
                 "gridcolor": "#e5e7eb",
                 "zerolinecolor": "#d1d5db",
+                "range": [min_cost - cost_padding, max_cost + cost_padding],
             },
             plot_bgcolor="white",
             paper_bgcolor="white",

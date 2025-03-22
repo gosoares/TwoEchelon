@@ -43,20 +43,18 @@ class InstanceGraph(go.Figure):
                 },
             },
             xaxis={
-                "showticklabels": True,
                 "showgrid": True,
                 "gridcolor": "#EEEEEE",
-                "title": None,
+                "zerolinecolor": "#EEEEEE",
+                "zerolinewidth": 3,
                 "dtick": dtick,
             },
             yaxis={
-                "showticklabels": True,
                 "showgrid": True,
                 "gridcolor": "#EEEEEE",
-                "title": None,
+                "zerolinecolor": "#EEEEEE",
+                "zerolinewidth": 3,
                 "dtick": dtick,
-                # "scaleanchor": "x",  # Make y-axis scale match x-axis
-                # "scaleratio": 1,  # 1:1 ratio between x and y
             },
             plot_bgcolor="white",
             paper_bgcolor="white",

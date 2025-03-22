@@ -17,12 +17,18 @@ app.layout = html.Div(
             "Two-Echelon Vehicle Routing Problem",
             style={"color": "#1e40af", "textAlign": "center", "marginBottom": "40px"},
         ),
-        # Instance Selector Component
         InstanceSelector(app, instance_store="selected_instance"),
-        # Selected Instance Info
         html.Div(
-            ("No instance selected"),
-            id="selected-instance-info",
+            [
+                dcc.Loading(
+                    [
+                        html.Div(
+                            ("No instance selected"),
+                            id="selected-instance-info",
+                        ),
+                    ]
+                ),
+            ],
             style={
                 "marginTop": "20px",
                 "padding": "20px",

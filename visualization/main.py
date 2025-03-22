@@ -28,7 +28,11 @@ app.layout = html.Div(
                             [
                                 dcc.Graph(
                                     id="instance-graph",
-                                    style={"width": "100%", "aspectRatio": "1.3"},
+                                    style={
+                                        "width": "100%",
+                                        "aspectRatio": "1.3",
+                                        "display": "none",
+                                    },
                                 ),
                                 dcc.Loading(
                                     id="instance-graph-loading",
@@ -80,6 +84,7 @@ app.layout = html.Div(
 @callback(
     [
         Output("instance-graph", "figure"),
+        Output("instance-graph", "style"),
         Output("solution_data", "data"),
         Output("instance-graph-loading", "style"),
         Output("instance-graph-loading-corner", "style"),
@@ -116,6 +121,7 @@ def update_selected_info(instance_dict: dict, is_first_load: bool):
         solution_data = SolutionData.from_file(sol_file)
         return (
             InstanceGraph(instance, solution_data.solution),
+            {"width": "100%", "aspectRatio": "1.3", "display": "block"},
             solution_data.to_dict(),
             center_loading_style,
             corner_loading_style,
@@ -124,6 +130,7 @@ def update_selected_info(instance_dict: dict, is_first_load: bool):
 
     return (
         InstanceGraph(instance),
+        {"width": "100%", "aspectRatio": "1.3", "display": "block"},
         None,
         center_loading_style,
         corner_loading_style,
@@ -133,7 +140,10 @@ def update_selected_info(instance_dict: dict, is_first_load: bool):
 
 # Update instance graph when a new solution is selected
 @callback(
-    Output("instance-graph", "figure", allow_duplicate=True),
+    [
+        Output("instance-graph", "figure", allow_duplicate=True),
+        Output("instance-graph", "style", allow_duplicate=True),
+    ],
     State("solution_data", "data"),
     Input("selected_solution", "data"),
     State("selected_instance", "data"),
@@ -145,7 +155,7 @@ def update_selected_solution(
     """Update the selected solution based on the graph click event."""
 
     if not solution_data:
-        return no_update
+        return [no_update, no_update]
 
     selected_solution_dict = (
         solution_data["solution"]
@@ -154,7 +164,10 @@ def update_selected_solution(
     )
     selected_solution = Solution.from_dict(selected_solution_dict)
 
-    return InstanceGraph(Instance.from_dict(instance_dict), selected_solution)
+    return [
+        InstanceGraph(Instance.from_dict(instance_dict), selected_solution),
+        {"width": "100%", "aspectRatio": "1.3", "display": "block"},
+    ]
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ from pathlib import Path
 from dash import Dash, Input, Output, callback, dcc, html
 from models.instance import Instance
 from models.solution_data import SolutionData
+from views.evolution_graph import EvolutionGraph
 from views.instance_graph import InstanceGraph
 from views.instance_selector import InstanceSelector
 
@@ -39,6 +40,7 @@ app.layout = html.Div(
                 "fontSize": "16px",
             },
         ),
+        html.Div(id="evo-graph"),
     ],
     style={
         "maxWidth": "1200px",
@@ -51,6 +53,7 @@ app.layout = html.Div(
 
 @callback(
     Output("selected-instance-info", "children"),
+    Output("evo-graph", "children"),
     Input("selected_instance", "data"),
 )
 def update_selected_info(instance_dict: dict):
@@ -58,15 +61,22 @@ def update_selected_info(instance_dict: dict):
     graph = InstanceGraph(instance)
 
     sol_file = instance.get_default_solution_file()
+    evo_graph = []
     if sol_file.exists():
         solution_data = SolutionData.from_file(sol_file)
         graph.add_solution(solution_data.solution)
+        evo_graph = dcc.Graph(
+            figure=EvolutionGraph(solution_data),
+        )
 
-    return dcc.Graph(
-        figure=graph,
-        style={"width": "100%", "aspectRatio": "1.3"},
+    return (
+        dcc.Graph(
+            figure=graph,
+            style={"width": "100%", "aspectRatio": "1.3"},
+        ),
+        evo_graph,
     )
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=8052)
+    app.run(debug=True, port=8052, host="0.0.0.0")

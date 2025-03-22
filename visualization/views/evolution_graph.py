@@ -2,6 +2,7 @@
 
 from typing import List, Tuple
 
+import dash
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, dcc, html, no_update
 from models.solution_data import SolutionData
@@ -17,10 +18,64 @@ class EvolutionGraph(html.Div):
             [
                 dcc.Store(id="evolution-graph-visible", data=False),
                 html.Div(
-                    dcc.Slider(
-                        id="sol-evo-slider", min=0, max=100, step=None, disabled=True
+                    html.Div(
+                        [
+                            html.Button(
+                                "◄",
+                                id="prev-solution",
+                                style={
+                                    "backgroundColor": "#3b82f6",
+                                    "color": "white",
+                                    "border": "none",
+                                    "borderRadius": "4px",
+                                    "padding": "8px 16px",
+                                    "cursor": "pointer",
+                                    "marginRight": "10px",
+                                    "transform": "translateY(-12px)",  # Align with slider bar
+                                },
+                            ),
+                            html.Div(
+                                dcc.Slider(
+                                    id="sol-evo-slider",
+                                    min=0,
+                                    max=100,
+                                    step=None,
+                                    disabled=True,
+                                    marks=None,
+                                    updatemode="drag",
+                                    className="custom-slider",
+                                ),
+                                style={
+                                    "flex": 1,
+                                    "paddingTop": "8px",  # Reduced top padding
+                                    "paddingBottom": "20px",  # Increased bottom padding for marks
+                                },
+                            ),
+                            html.Button(
+                                "►",
+                                id="next-solution",
+                                style={
+                                    "backgroundColor": "#3b82f6",
+                                    "color": "white",
+                                    "border": "none",
+                                    "borderRadius": "4px",
+                                    "padding": "8px 16px",
+                                    "cursor": "pointer",
+                                    "marginLeft": "10px",
+                                    "transform": "translateY(-12px)",  # Align with slider bar
+                                },
+                            ),
+                        ],
+                        style={
+                            "width": "95%",
+                            "margin": "20px auto",
+                            "display": "flex",
+                            "alignItems": "center",
+                            "justifyContent": "center",
+                            "gap": "10px",
+                            "minHeight": "60px",  # Ensure consistent height with marks
+                        },
                     ),
-                    style={"width": "95%", "margin": "0 auto"},
                 ),
                 dcc.Graph(id="sol-evo-graph"),
             ],
@@ -64,9 +119,25 @@ class EvolutionGraph(html.Div):
                 return style, no_update, no_update, no_update, no_update
             max_iterations = solution_data.params.max_iterations + 1
             slider_marks = {
-                s.iteration: str(s.iteration) for s in solution_data.ils_solutions
+                s.iteration: {
+                    "label": str(s.iteration),
+                    "style": {
+                        "fontSize": "11px",
+                        "color": "#4b5563",
+                        "marginTop": "8px",
+                    },
+                }
+                for s in solution_data.ils_solutions
             }
-            slider_marks[max_iterations] = "SP"
+            slider_marks[max_iterations] = {
+                "label": "SP",
+                "style": {
+                    "fontSize": "11px",
+                    "marginTop": "8px",
+                    "color": "#059669",
+                    "fontWeight": "500",
+                },
+            }
             style["display"] = "block"
             return (
                 style,
@@ -90,6 +161,9 @@ class EvolutionGraph(html.Div):
         def update_figure(
             selected_iteration: int, figure: go.Figure, solution_data_dict: dict
         ):
+            if not solution_data_dict:
+                return no_update, no_update
+
             solution_data = SolutionData.from_dict(solution_data_dict)
             solution_index = (
                 len(solution_data.ils_solutions)
@@ -106,6 +180,37 @@ class EvolutionGraph(html.Div):
                 figure = EvolutionGraphFig(solution_data)
             figure.update_selected_marker(solution_index)
             return figure, solution_index
+
+        # Add callback for navigation buttons and keyboard events
+        @app.callback(
+            Output("sol-evo-slider", "value", allow_duplicate=True),
+            [Input("prev-solution", "n_clicks"), Input("next-solution", "n_clicks")],
+            [State("sol-evo-slider", "value"), State("sol-evo-slider", "marks")],
+            prevent_initial_call=True,
+        )
+        def handle_navigation(prev_clicks, next_clicks, current_value, marks):
+            if not marks or current_value is None:
+                return no_update
+
+            triggered = dash.callback_context.triggered
+            if not triggered:
+                return no_update
+
+            trigger_id = triggered[0]["prop_id"].split(".")[0]
+
+            mark_values = sorted(
+                [int(x) if x.isdigit() else len(marks) - 1 for x in marks.keys()]
+            )
+            current_idx = mark_values.index(current_value)
+
+            if trigger_id == "prev-solution":
+                new_idx = max(0, current_idx - 1)
+            elif trigger_id == "next-solution":
+                new_idx = min(len(mark_values) - 1, current_idx + 1)
+            else:
+                return no_update
+
+            return mark_values[new_idx]
 
 
 class EvolutionGraphFig(go.Figure):

@@ -5,7 +5,7 @@ from typing import List, Tuple
 import dash
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, dcc, html, no_update
-from models.solution_data import SolutionData
+from models.solution_data import IlsImprovedSolution, SolutionData
 
 
 class EvolutionGraph(html.Div):
@@ -16,115 +16,170 @@ class EvolutionGraph(html.Div):
 
         super().__init__(
             [
-                dcc.Store(id="evolution-graph-visible", data=False),
                 html.Div(
-                    html.Div(
-                        [
-                            html.Button(
-                                "◄",
-                                id="prev-solution",
-                                style={
-                                    "backgroundColor": "#3b82f6",
-                                    "color": "white",
-                                    "border": "none",
-                                    "borderRadius": "4px",
-                                    "padding": "8px 16px",
-                                    "cursor": "pointer",
-                                    "marginRight": "10px",
-                                    "transform": "translateY(-12px)",  # Align with slider bar
-                                },
-                            ),
+                    [
+                        dcc.Store(id="evolution-graph-solutions", data=[]),
+                        html.Div(
                             html.Div(
-                                dcc.Slider(
-                                    id="sol-evo-slider",
-                                    min=0,
-                                    max=100,
-                                    step=None,
-                                    disabled=True,
-                                    marks=None,
-                                    tooltip={
-                                        "always_visible": True,
-                                        "template": "Iteration: {value}",
-                                        "placement": "top",
+                                [
+                                    html.Button(
+                                        "◄",
+                                        id="prev-solution",
+                                        style={
+                                            "backgroundColor": "#3b82f6",
+                                            "color": "white",
+                                            "border": "none",
+                                            "borderRadius": "4px",
+                                            "padding": "8px 16px",
+                                            "cursor": "pointer",
+                                            "marginRight": "10px",
+                                            "transform": "translateY(-12px)",  # Align with slider bar
+                                        },
+                                    ),
+                                    html.Div(
+                                        dcc.Slider(
+                                            id="sol-evo-slider",
+                                            min=0,
+                                            max=100,
+                                            step=None,
+                                            disabled=True,
+                                            marks=None,
+                                            tooltip={
+                                                "always_visible": True,
+                                                "template": "Iteration: {value}",
+                                                "placement": "top",
+                                            },
+                                            updatemode="drag",
+                                            className="custom-slider",
+                                        ),
+                                        style={
+                                            "flex": 1,
+                                            "paddingTop": "8px",  # Reduced top padding
+                                            "paddingBottom": "20px",  # Increased bottom padding for marks
+                                        },
+                                    ),
+                                    html.Button(
+                                        "►",
+                                        id="next-solution",
+                                        style={
+                                            "backgroundColor": "#3b82f6",
+                                            "color": "white",
+                                            "border": "none",
+                                            "borderRadius": "4px",
+                                            "padding": "8px 16px",
+                                            "cursor": "pointer",
+                                            "marginLeft": "10px",
+                                            "transform": "translateY(-12px)",  # Align with slider bar
+                                        },
+                                    ),
+                                ],
+                                style={
+                                    "width": "95%",
+                                    "margin": "20px auto",
+                                    "display": "flex",
+                                    "alignItems": "center",
+                                    "justifyContent": "center",
+                                    "gap": "10px",
+                                    "minHeight": "60px",  # Ensure consistent height with marks
+                                },
+                            ),
+                        ),
+                        html.Div(
+                            [
+                                dcc.Checklist(
+                                    id="only-improved-checkbox",
+                                    options=[
+                                        {"label": "Only improved", "value": "improved"}
+                                    ],
+                                    value=[],
+                                    className="custom-checklist",
+                                    inputStyle={"marginRight": "8px"},
+                                    style={
+                                        "color": "#2563eb",
+                                        "backgroundColor": "rgba(255, 255, 255, 0.8)",
+                                        "padding": "4px 8px",
+                                        "borderRadius": "4px",
+                                        "zIndex": "1000",
                                     },
-                                    updatemode="drag",
-                                    className="custom-slider",
                                 ),
-                                style={
-                                    "flex": 1,
-                                    "paddingTop": "8px",  # Reduced top padding
-                                    "paddingBottom": "20px",  # Increased bottom padding for marks
-                                },
-                            ),
-                            html.Button(
-                                "►",
-                                id="next-solution",
-                                style={
-                                    "backgroundColor": "#3b82f6",
-                                    "color": "white",
-                                    "border": "none",
-                                    "borderRadius": "4px",
-                                    "padding": "8px 16px",
-                                    "cursor": "pointer",
-                                    "marginLeft": "10px",
-                                    "transform": "translateY(-12px)",  # Align with slider bar
-                                },
-                            ),
-                        ],
-                        style={
-                            "width": "95%",
-                            "margin": "20px auto",
-                            "display": "flex",
-                            "alignItems": "center",
-                            "justifyContent": "center",
-                            "gap": "10px",
-                            "minHeight": "60px",  # Ensure consistent height with marks
-                        },
-                    ),
+                                dcc.Graph(id="sol-evo-graph"),
+                            ],
+                            style={"position": "relative"},
+                        ),
+                    ],
+                    style={
+                        "marginTop": "20px",
+                        "padding": "20px",
+                        "borderRadius": "12px",
+                        "backgroundColor": "#f0f9ff",
+                        "border": "1px solid #bae6fd",
+                        "color": "#0c4a6e",
+                        "fontSize": "16px",
+                    },
                 ),
-                dcc.Graph(id="sol-evo-graph"),
             ],
             id="evolution-graph-container",
-            style={
-                "marginTop": "20px",
-                "padding": "20px",
-                "borderRadius": "12px",
-                "backgroundColor": "#f0f9ff",
-                "border": "1px solid #bae6fd",
-                "color": "#0c4a6e",
-                "fontSize": "16px",
-                "display": "none",
-            },
+            style={"display": "none"},
         )
 
-        # Update visibility and slider when solution data changes
+        ##### Callbacks #####
+
+        # Update evo solutions when solution_data or only_improved changes
+        @app.callback(
+            Output("evolution-graph-solutions", "data"),
+            Input(solution_data_store, "data"),
+            Input("only-improved-checkbox", "value"),
+        )
+        def update_evo_solutions(solution_data_dict: dict, only_improved: list):
+            """Update the solutions for the evolution graph."""
+            if not solution_data_dict:
+                return []
+            solution_data = SolutionData.from_dict(solution_data_dict)
+
+            # Filter solutions based on the checkbox
+            if "improved" in only_improved:
+                solutions = []
+                best_cost = float("inf")
+                for sol in solution_data.ils_solutions:
+                    if sol.solution.cost + 1e-6 < best_cost:
+                        best_cost = sol.solution.cost
+                        solutions.append(sol)
+
+            else:
+                solutions = solution_data.ils_solutions.copy()
+
+            solutions.append(  # add the final solution from model
+                IlsImprovedSolution(
+                    iteration=solution_data.params.max_iterations + 1,
+                    time=solution_data.execution_time,
+                    solution=solution_data.solution,
+                )
+            )
+
+            return [s.to_dict() for s in solutions]
+
+        # Update slider when solutions changes
         @app.callback(
             [
-                Output("evolution-graph-container", "style"),
                 Output("sol-evo-slider", "max"),
                 Output("sol-evo-slider", "marks"),
                 Output("sol-evo-slider", "value"),
                 Output("sol-evo-slider", "disabled"),
             ],
-            Input(solution_data_store, "data"),
-            State("evolution-graph-container", "style"),
-            State("sol-evo-slider", "value"),
+            Input("evolution-graph-solutions", "data"),
             prevent_initial_call=True,
         )
-        def update_slider(
-            solution_data_dict: dict, style: dict, current_value: int | None
-        ):
+        def update_slider(solutions_dict: dict):
             """Update the slider and visibility based on the selected instance."""
-            if not solution_data_dict:
-                style["display"] = "none"
-                return style, no_update, no_update, no_update, no_update
+            if not solutions_dict:
+                return no_update, no_update, no_update, no_update
 
-            solution_data = SolutionData.from_dict(solution_data_dict)
+            solutions = [IlsImprovedSolution.from_dict(s) for s in solutions_dict]
 
-            max_iterations = solution_data.params.max_iterations + 1
-            iterations = [s.iteration for s in solution_data.ils_solutions]
-            n_labels = min(9, len(iterations))  # Show at most 8 labels
-            step = max(1, (len(iterations) + 1) // (n_labels - 1))
+            max_iterations = solutions[-1].iteration
+            iterations = [s.iteration for s in solutions]
+            n_labels = min(9, len(iterations))  # Show at most 9 labels
+            step = max(1, len(iterations) // (n_labels - 1))
 
             # Create marks for all iterations with selective labeling
             slider_marks = {
@@ -136,8 +191,8 @@ class EvolutionGraph(html.Div):
                     ),
                     "style": {
                         "fontSize": "11px",
-                        "color": "#4b5563",
                         "marginTop": "8px",
+                        "color": "#4b5563",
                     },
                 }
                 for i, it in enumerate(iterations, 1)
@@ -153,9 +208,7 @@ class EvolutionGraph(html.Div):
                     "fontWeight": "500",
                 },
             }
-            style["display"] = "block"
             return (
-                style,
                 max_iterations,
                 slider_marks,
                 max_iterations,
@@ -164,61 +217,45 @@ class EvolutionGraph(html.Div):
 
         # Update graph when slider value changes
         @app.callback(
-            [
-                Output("sol-evo-graph", "figure"),
-                Output(selected_solution_store, "data"),
-            ],
+            Output("sol-evo-graph", "figure"),
+            Output(selected_solution_store, "data"),
+            Output("evolution-graph-container", "style"),
             Input("sol-evo-slider", "value"),
-            State("sol-evo-graph", "figure"),
-            State(solution_data_store, "data"),
+            State("evolution-graph-solutions", "data"),
             prevent_initial_call=True,
         )
         def update_figure(
-            selected_iteration: int, figure: go.Figure, solution_data_dict: dict
+            selected_iteration: int,
+            solutions_dict: dict,
         ):
-            if not solution_data_dict:
-                return no_update, no_update
+            if not solutions_dict:
+                return no_update, no_update, dict(display="none")
 
-            solution_data = SolutionData.from_dict(solution_data_dict)
-            solution_index = (
-                len(solution_data.ils_solutions)
-                if selected_iteration == solution_data.params.max_iterations + 1
-                or selected_iteration == 0
-                else next(
-                    i
-                    for i, x in enumerate(solution_data.ils_solutions)
-                    if x.iteration == selected_iteration
-                )
+            solutions = [IlsImprovedSolution.from_dict(s) for s in solutions_dict]
+            selected_solution_index = next(
+                i for i, x in enumerate(solutions) if x.iteration == selected_iteration
             )
 
-            if not figure or not isinstance(figure, EvolutionGraphFig):
-                figure = EvolutionGraphFig(solution_data)
-            figure.update_selected_marker(solution_index)
-            return figure, solution_index
+            figure = EvolutionGraphFig(solutions, selected_solution_index)
+            return figure, selected_solution_index, dict(display="block")
 
         # Add callback for graph clicks
         @app.callback(
             Output("sol-evo-slider", "value", allow_duplicate=True),
             Input("sol-evo-graph", "clickData"),
-            State(solution_data_store, "data"),
+            State("evolution-graph-solutions", "data"),
             prevent_initial_call=True,
         )
-        def handle_graph_click(click_data, solution_data_dict):
-            if not click_data or not solution_data_dict:
+        def handle_graph_click(click_data, solutions_dict: dict):
+            if not click_data or not solutions_dict:
                 return no_update
 
-            solution_data = SolutionData.from_dict(solution_data_dict)
             clicked_point = click_data["points"][0]
             point_index = clicked_point["pointIndex"]
 
-            # Handle special point click
-            if point_index == len(solution_data.ils_solutions):
-                return solution_data.params.max_iterations + 1
+            return solutions_dict[point_index]["iteration"]
 
-            # Handle regular solution click
-            return solution_data.ils_solutions[point_index].iteration
-
-        # Add callback for navigation buttons and keyboard events
+        # Add callback for navigation buttons
         @app.callback(
             Output("sol-evo-slider", "value", allow_duplicate=True),
             [Input("prev-solution", "n_clicks"), Input("next-solution", "n_clicks")],
@@ -253,22 +290,14 @@ class EvolutionGraph(html.Div):
 class EvolutionGraphFig(go.Figure):
     """Visualizes the evolution of solution cost over time."""
 
-    def __init__(self, solution_data: SolutionData):
-        """Initialize the evolution graph."""
+    def __init__(self, solutions: list[IlsImprovedSolution], selected_index: int):
         super().__init__()
-        self._solution_data = solution_data
-        self._n_markers = len(solution_data.ils_solutions) + 1
-
-        """Set up the initial graph layout and traces."""
-        self.update_layout(clickmode="event")  # Enable click events
         # Extract data points including final solution
-        times, costs, iterations = self._get_data_points()
+        times, costs, iterations = self._get_data_points(solutions)
 
-        # Calculate x-axis padding
+        # Calculate axis padding
         time_range = times[-1] - times[0]
         padding = time_range * 0.05  # 5% padding
-
-        # calculate y-axis padding
         min_cost, max_cost = min(costs), max(costs)
         cost_padding = (max_cost - min_cost) * 0.05  # 5% padding
 
@@ -322,7 +351,7 @@ class EvolutionGraphFig(go.Figure):
         )
 
         # Add a shape to highlight the best solution
-        best_cost = round(solution_data.solution.cost, 2)
+        best_cost = round(solutions[-1].solution.cost, 2)
         self.add_hline(
             y=best_cost,
             line={"color": "#059669", "width": 1, "dash": "dash"},
@@ -334,12 +363,12 @@ class EvolutionGraphFig(go.Figure):
             },
         )
 
-    def update_selected_marker(self, index: int):
+        # Add markers for each solution
         marker_colors = []
         marker_symbols = []
         marker_sizes = []
-        for i in range(self._n_markers):
-            if i == index:
+        for i in range(len(solutions)):
+            if i == selected_index:
                 marker_colors.append(self.STYLE["selected_marker"]["color"])
                 marker_symbols.append(self.STYLE["selected_marker"]["symbol"])
                 marker_sizes.append(self.STYLE["selected_marker"]["size"])
@@ -358,21 +387,15 @@ class EvolutionGraphFig(go.Figure):
             overwrite=True,
         )
 
-    def _get_data_points(self) -> Tuple[List[float], List[float], List[int]]:
-        """Extract time and cost data points from solution data.
+    def _get_data_points(
+        self, solutions: list[IlsImprovedSolution]
+    ) -> Tuple[List[float], List[float], List[int]]:
+        """Extract time and cost data points from solution data."""
+        times = [s.time / 1000 for s in solutions]
+        costs = [round(s.solution.cost, 2) for s in solutions]
+        iterations = [s.iteration for s in solutions]
+        iterations[-1] = "SP"
 
-        Returns:
-            Tuple containing:
-            - List of times in seconds
-            - List of solution costs
-            - List of iteration numbers
-        """
-        times = [s.time / 1000 for s in self._solution_data.ils_solutions]
-        costs = [round(s.solution.cost, 2) for s in self._solution_data.ils_solutions]
-        iterations = [s.iteration for s in self._solution_data.ils_solutions]
-        times.append(self._solution_data.execution_time / 1000)
-        costs.append(round(self._solution_data.solution.cost, 2))
-        iterations.append("SP")
         return times, costs, iterations
 
     STYLE = {

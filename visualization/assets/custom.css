@@ -74,6 +74,16 @@
     visibility: hidden;
 }
 
+.custom-checklist {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.custom-checklist input[type="checkbox"] {
+    cursor: pointer;
+    transform: scale(1.1);
+}
+
 .custom-slider .rc-slider-dot-active+.rc-slider-mark-text {
     visibility: visible !important;
 }

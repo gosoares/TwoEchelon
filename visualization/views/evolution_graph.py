@@ -42,6 +42,11 @@ class EvolutionGraph(html.Div):
                                     step=None,
                                     disabled=True,
                                     marks=None,
+                                    tooltip={
+                                        "always_visible": True,
+                                        "template": "Iteration: {value}",
+                                        "placement": "top",
+                                    },
                                     updatemode="drag",
                                     className="custom-slider",
                                 ),
@@ -103,9 +108,12 @@ class EvolutionGraph(html.Div):
             ],
             Input(solution_data_store, "data"),
             State("evolution-graph-container", "style"),
+            State("sol-evo-slider", "value"),
             prevent_initial_call=True,
         )
-        def update_slider(solution_data_dict: dict, style: dict):
+        def update_slider(
+            solution_data_dict: dict, style: dict, current_value: int | None
+        ):
             """Update the slider and visibility based on the selected instance."""
             if not solution_data_dict:
                 style["display"] = "none"
@@ -113,22 +121,29 @@ class EvolutionGraph(html.Div):
 
             solution_data = SolutionData.from_dict(solution_data_dict)
 
-            # Check if the instance has a solution
-            if not solution_data.solution or not solution_data.ils_solutions:
-                style["display"] = "none"
-                return style, no_update, no_update, no_update, no_update
             max_iterations = solution_data.params.max_iterations + 1
+            iterations = [s.iteration for s in solution_data.ils_solutions]
+            n_labels = min(9, len(iterations))  # Show at most 8 labels
+            step = max(1, (len(iterations) + 1) // (n_labels - 1))
+
+            # Create marks for all iterations with selective labeling
             slider_marks = {
-                s.iteration: {
-                    "label": str(s.iteration),
+                it: {
+                    "label": (
+                        str(it)
+                        if (i == 1 or i % step == 0) and (max_iterations - it) > step
+                        else ""
+                    ),
                     "style": {
                         "fontSize": "11px",
                         "color": "#4b5563",
                         "marginTop": "8px",
                     },
                 }
-                for s in solution_data.ils_solutions
+                for i, it in enumerate(iterations, 1)
             }
+
+            # Add special point mark
             slider_marks[max_iterations] = {
                 "label": "SP",
                 "style": {
@@ -181,6 +196,28 @@ class EvolutionGraph(html.Div):
             figure.update_selected_marker(solution_index)
             return figure, solution_index
 
+        # Add callback for graph clicks
+        @app.callback(
+            Output("sol-evo-slider", "value", allow_duplicate=True),
+            Input("sol-evo-graph", "clickData"),
+            State(solution_data_store, "data"),
+            prevent_initial_call=True,
+        )
+        def handle_graph_click(click_data, solution_data_dict):
+            if not click_data or not solution_data_dict:
+                return no_update
+
+            solution_data = SolutionData.from_dict(solution_data_dict)
+            clicked_point = click_data["points"][0]
+            point_index = clicked_point["pointIndex"]
+
+            # Handle special point click
+            if point_index == len(solution_data.ils_solutions):
+                return solution_data.params.max_iterations + 1
+
+            # Handle regular solution click
+            return solution_data.ils_solutions[point_index].iteration
+
         # Add callback for navigation buttons and keyboard events
         @app.callback(
             Output("sol-evo-slider", "value", allow_duplicate=True),
@@ -223,6 +260,7 @@ class EvolutionGraphFig(go.Figure):
         self._n_markers = len(solution_data.ils_solutions) + 1
 
         """Set up the initial graph layout and traces."""
+        self.update_layout(clickmode="event")  # Enable click events
         # Extract data points including final solution
         times, costs, iterations = self._get_data_points()
 
@@ -273,6 +311,7 @@ class EvolutionGraphFig(go.Figure):
             plot_bgcolor="white",
             paper_bgcolor="white",
             hovermode="closest",
+            clickmode="event",
             margin={"t": 50, "b": 100, "l": 50, "r": 50},
             legend={
                 "yanchor": "top",
@@ -283,11 +322,12 @@ class EvolutionGraphFig(go.Figure):
         )
 
         # Add a shape to highlight the best solution
+        best_cost = round(solution_data.solution.cost, 2)
         self.add_hline(
-            y=solution_data.solution.cost,
+            y=best_cost,
             line={"color": "#059669", "width": 1, "dash": "dash"},
             annotation={
-                "text": f"Best: {solution_data.solution.cost:.2f}",
+                "text": f"Best: {best_cost:.2f}",
                 "align": "right",
                 "yshift": 10,
                 "font": {"color": "#059669"},
@@ -328,10 +368,10 @@ class EvolutionGraphFig(go.Figure):
             - List of iteration numbers
         """
         times = [s.time / 1000 for s in self._solution_data.ils_solutions]
-        costs = [s.solution.cost for s in self._solution_data.ils_solutions]
+        costs = [round(s.solution.cost, 2) for s in self._solution_data.ils_solutions]
         iterations = [s.iteration for s in self._solution_data.ils_solutions]
         times.append(self._solution_data.execution_time / 1000)
-        costs.append(self._solution_data.solution.cost)
+        costs.append(round(self._solution_data.solution.cost, 2))
         iterations.append("SP")
         return times, costs, iterations
 

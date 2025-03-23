@@ -26,6 +26,7 @@ app.layout = html.Div(
         dcc.Store(id=SELECTED_SOLUTION_STORE, storage_type="session"),
         dcc.Store(id=SOLUTION_DATA_STORE, storage_type="session"),
         InstanceSelector(app, instance_store=SELECTED_INSTANCE_STORE),
+        html.Div(style=dict(height="20px")),
         InstanceGraph(
             app,
             instance_store=SELECTED_INSTANCE_STORE,

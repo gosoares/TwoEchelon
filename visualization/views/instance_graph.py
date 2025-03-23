@@ -13,37 +13,21 @@ class InstanceGraph(html.Div):
     def __init__(self, app: Dash, instance_store: str, solution_store: str):
         super().__init__(
             [
-                html.Div(
-                    dcc.Graph(
-                        id="instance-graph",
-                        style={
-                            "width": "100%",
-                            "aspectRatio": "1.3",
-                        },
+                dcc.Loading(
+                    type="circle",
+                    children=html.Div(
+                        dcc.Graph(
+                            id="instance-graph",
+                            style={"width": "100%", "aspectRatio": "1.3"},
+                        ),
+                        id="instance-graph-div",
+                        hidden=True,
                     ),
-                    id="instance-graph-div",
-                    style={
-                        "display": "none",
-                    },
-                ),
-                html.Div(
-                    dcc.Loading(
-                        type="circle",
-                        children=html.Div(),
-                        style={
-                            "position": "absolute",
-                            "top": "50%",
-                            "left": "50%",
-                            "transform": "translate(-50%, -50%)",
-                            "pointerEvents": "none",
-                            "zIndex": 1000,
-                        },
-                    ),
-                    id="instance-graph-loading",
+                    style={"width": "100%"},
+                    overlay_style={"visibility": "visible"},
                 ),
             ],
             style={
-                "marginTop": "20px",
                 "padding": "20px",
                 "borderRadius": "12px",
                 "backgroundColor": "#f0f9ff",
@@ -55,11 +39,8 @@ class InstanceGraph(html.Div):
 
         # Update instance graph when a new solution is selected
         @app.callback(
-            [
-                Output("instance-graph", "figure"),
-                Output("instance-graph-div", "style"),
-                Output("instance-graph-loading", "style"),
-            ],
+            Output("instance-graph", "figure"),
+            Output("instance-graph-div", "hidden"),
             Input(solution_store, "data"),
             State(instance_store, "data"),
         )
@@ -68,11 +49,7 @@ class InstanceGraph(html.Div):
             solution = Solution.from_dict(solution_dict) if solution_dict else None
             instance_graph = InstanceGraphFig(instance, solution)
 
-            return (
-                instance_graph,
-                dict(display="block"),
-                dict(display="none"),
-            )
+            return instance_graph, False
 
 
 class InstanceGraphFig(go.Figure):

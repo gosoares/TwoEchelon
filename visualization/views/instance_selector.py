@@ -1,3 +1,6 @@
+from pathlib import Path
+
+import pandas as pd
 from dash import Dash, Input, Output, State, dcc, html
 from models.instance import Instance
 
@@ -27,6 +30,12 @@ class InstanceSelector(html.Div):
                 ),
             ]
         )
+
+        # Read bks data
+        bks_file = Path(__file__).parent.parent / "solutions" / "bks.csv"
+        df = pd.read_csv(bks_file)
+        df.set_index(["set", "Name"], inplace=True)
+        self._bks = df.to_dict(orient="index")
 
         # Register callbacks
         self._register_callbacks(app)
@@ -71,11 +80,15 @@ class InstanceSelector(html.Div):
         )
         def update_instance_selection(selected_instance: str, selected_set: str):
             instance = Instance.read(selected_set, selected_instance)
+            bks_data = self._bks.get(
+                (selected_set, selected_instance.removesuffix(".dat")), None
+            )
+
             return (
                 selected_instance,
                 instance.to_dict(),
                 InstanceDetailsView.render_instance_details(
-                    selected_set, selected_instance
+                    selected_set, selected_instance, bks_data
                 ),
             )
 
@@ -163,11 +176,25 @@ class InstanceDetailsView(html.Div):
         )
 
     @staticmethod
-    def render_instance_details(selected_set: str, selected_instance: str):
+    def render_instance_details(
+        selected_set: str, selected_instance: str, bks_data: tuple[float, bool] | None
+    ):
         instance = Instance.read(selected_set, selected_instance)
 
         return html.Div(
             [
+                html.Div(
+                    html.Strong(
+                        f"{'Optimal' if bks_data['optimal'] else 'BKS'}: {bks_data["BKS"]}"
+                        if bks_data
+                        else ""
+                    ),
+                    style={
+                        "fontSize": "18px",
+                        "marginBottom": "20px",
+                        "display": "none" if not bks_data else "block",
+                    },
+                ),
                 html.Div(
                     [
                         html.Strong("Network Size"),

@@ -219,7 +219,7 @@ class EvolutionGraph(html.Div):
         # Update graph when slider value changes
         @app.callback(
             Output("sol-evo-graph", "figure"),
-            Output(selected_solution_store, "data"),
+            Output(selected_solution_store, "data", allow_duplicate=True),
             Input("sol-evo-slider", "value"),
             State("evolution-graph-solutions", "data"),
             prevent_initial_call=True,
@@ -237,7 +237,7 @@ class EvolutionGraph(html.Div):
             )
 
             figure = EvolutionGraphFig(solutions, selected_solution_index)
-            return figure, selected_solution_index
+            return figure, solutions[selected_solution_index].solution.to_dict()
 
         # Add callback for graph clicks
         @app.callback(

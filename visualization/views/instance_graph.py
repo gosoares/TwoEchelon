@@ -1,12 +1,81 @@
 from itertools import chain
 from operator import attrgetter
 
+from dash import Dash, Input, Output, State, dcc, html
 from models.instance import Instance
 from models.solution_data import Route, Solution
 from plotly import graph_objects as go
 
 
-class InstanceGraph(go.Figure):
+class InstanceGraph(html.Div):
+    """Visualizes the instance graph for the 2EVRP problem."""
+
+    def __init__(self, app: Dash, instance_store: str, solution_store: str):
+        super().__init__(
+            [
+                html.Div(
+                    dcc.Graph(
+                        id="instance-graph",
+                        style={
+                            "width": "100%",
+                            "aspectRatio": "1.3",
+                        },
+                    ),
+                    id="instance-graph-div",
+                    style={
+                        "display": "none",
+                    },
+                ),
+                html.Div(
+                    dcc.Loading(
+                        type="circle",
+                        children=html.Div(),
+                        style={
+                            "position": "absolute",
+                            "top": "50%",
+                            "left": "50%",
+                            "transform": "translate(-50%, -50%)",
+                            "pointerEvents": "none",
+                            "zIndex": 1000,
+                        },
+                    ),
+                    id="instance-graph-loading",
+                ),
+            ],
+            style={
+                "marginTop": "20px",
+                "padding": "20px",
+                "borderRadius": "12px",
+                "backgroundColor": "#f0f9ff",
+                "border": "1px solid #bae6fd",
+                "color": "#0c4a6e",
+                "fontSize": "16px",
+            },
+        )
+
+        # Update instance graph when a new solution is selected
+        @app.callback(
+            [
+                Output("instance-graph", "figure"),
+                Output("instance-graph-div", "style"),
+                Output("instance-graph-loading", "style"),
+            ],
+            Input(solution_store, "data"),
+            State(instance_store, "data"),
+        )
+        def update_selected_info(solution_dict: dict | None, instance_dict: dict):
+            instance = Instance.from_dict(instance_dict)
+            solution = Solution.from_dict(solution_dict) if solution_dict else None
+            instance_graph = InstanceGraphFig(instance, solution)
+
+            return (
+                instance_graph,
+                dict(display="block"),
+                dict(display="none"),
+            )
+
+
+class InstanceGraphFig(go.Figure):
     """Visualizes the instance graph for the 2EVRP problem."""
 
     STYLE = {

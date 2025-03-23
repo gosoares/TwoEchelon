@@ -127,13 +127,14 @@ class EvolutionGraph(html.Div):
         # Update evo solutions when solution_data or only_improved changes
         @app.callback(
             Output("evolution-graph-solutions", "data"),
+            Output("evolution-graph-container", "style"),
             Input(solution_data_store, "data"),
             Input("only-improved-checkbox", "value"),
         )
         def update_evo_solutions(solution_data_dict: dict, only_improved: list):
             """Update the solutions for the evolution graph."""
             if not solution_data_dict:
-                return []
+                return [], dict(display="none")
             solution_data = SolutionData.from_dict(solution_data_dict)
 
             # Filter solutions based on the checkbox
@@ -156,7 +157,7 @@ class EvolutionGraph(html.Div):
                 )
             )
 
-            return [s.to_dict() for s in solutions]
+            return [s.to_dict() for s in solutions], dict(display="block")
 
         # Update slider when solutions changes
         @app.callback(
@@ -219,7 +220,6 @@ class EvolutionGraph(html.Div):
         @app.callback(
             Output("sol-evo-graph", "figure"),
             Output(selected_solution_store, "data"),
-            Output("evolution-graph-container", "style"),
             Input("sol-evo-slider", "value"),
             State("evolution-graph-solutions", "data"),
             prevent_initial_call=True,
@@ -229,7 +229,7 @@ class EvolutionGraph(html.Div):
             solutions_dict: dict,
         ):
             if not solutions_dict:
-                return no_update, no_update, dict(display="none")
+                return no_update, no_update
 
             solutions = [IlsImprovedSolution.from_dict(s) for s in solutions_dict]
             selected_solution_index = next(
@@ -237,7 +237,7 @@ class EvolutionGraph(html.Div):
             )
 
             figure = EvolutionGraphFig(solutions, selected_solution_index)
-            return figure, selected_solution_index, dict(display="block")
+            return figure, selected_solution_index
 
         # Add callback for graph clicks
         @app.callback(

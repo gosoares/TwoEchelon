@@ -15,14 +15,17 @@ class InstanceGraph(html.Div):
             [
                 dcc.Loading(
                     type="circle",
-                    children=html.Div(
-                        dcc.Graph(
-                            id="instance-graph",
-                            style={"width": "100%", "aspectRatio": "1.3"},
+                    children=[
+                        html.Div(
+                            dcc.Graph(
+                                id="instance-graph",
+                                style={"width": "100%", "aspectRatio": "1.3"},
+                            ),
+                            id="instance-graph-div",
+                            hidden=True,
                         ),
-                        id="instance-graph-div",
-                        hidden=True,
-                    ),
+                        html.Div(id="solution-details"),
+                    ],
                     style={"width": "100%"},
                     overlay_style={"visibility": "visible"},
                 ),
@@ -41,6 +44,7 @@ class InstanceGraph(html.Div):
         @app.callback(
             Output("instance-graph", "figure"),
             Output("instance-graph-div", "hidden"),
+            Output("solution-details", "children"),
             Input(solution_store, "data"),
             State(instance_store, "data"),
         )
@@ -48,8 +52,112 @@ class InstanceGraph(html.Div):
             instance = Instance.from_dict(instance_dict)
             solution = Solution.from_dict(solution_dict) if solution_dict else None
             instance_graph = InstanceGraphFig(instance, solution)
+            solution_details = SolutionDetails(instance, solution)
+            return instance_graph, False, solution_details
 
-            return instance_graph, False
+
+class SolutionDetails(html.Div):
+    """Displays details about the selected solution."""
+
+    def __init__(self, instance: Instance, solution: Solution | None):
+        if not solution:
+            super().__init__()
+            return
+
+        # First Echelon Routes
+        fe_routes = []
+        for i, route in enumerate(solution.fe_routes, 1):
+            color = InstanceGraphFig.FIRST_ECHELON_COLORS[
+                i % len(InstanceGraphFig.FIRST_ECHELON_COLORS)
+            ]
+            vertices_str = " → ".join(
+                map(lambda x: f"{x[0]}[{x[1]}]", zip(route.vertices, route.demands))
+            )
+            vertices_str = f"{route.source} → {vertices_str} → {route.source}"
+
+            load = sum(route.demands)
+            fe_routes.append(
+                html.Div(
+                    [
+                        html.Span(
+                            "■",
+                            style={
+                                "color": color,
+                                "marginRight": "5px",
+                                "display": "inline-block",
+                            },
+                        ),
+                        html.Span(
+                            f"Route {i} (Cost: {route.get_cost(instance):6.2f}, Load: {load:4d}): {vertices_str}",
+                            style={"fontFamily": "monospace"},
+                        ),
+                    ],
+                    style={
+                        "marginBottom": "8px",
+                        "whiteSpace": "pre",
+                        "overflow": "auto",
+                    },
+                )
+            )
+
+        # Second Echelon Routes
+        se_routes = []
+        for i, route in enumerate(solution.se_routes, 1):
+            color = InstanceGraphFig.SECOND_ECHELON_COLORS[
+                i % len(InstanceGraphFig.SECOND_ECHELON_COLORS)
+            ]
+            vertices_str = " → ".join(
+                map(str, [route.source] + route.vertices + [route.source])
+            )
+            load = route.get_load(instance)
+            se_routes.append(
+                html.Div(
+                    [
+                        html.Span(
+                            "■",
+                            style={
+                                "color": color,
+                                "marginRight": "5px",
+                                "display": "inline-block",
+                            },
+                        ),
+                        html.Span(
+                            f"Route {i} (Cost: {route.get_cost(instance):6.2f}, Load: {load:4d}): {vertices_str}",
+                            style={"fontFamily": "monospace"},
+                        ),
+                    ],
+                    style={
+                        "marginBottom": "8px",
+                        "whiteSpace": "pre",
+                        "overflow": "auto",
+                    },
+                )
+            )
+
+        super().__init__(
+            html.Div(
+                [
+                    html.Details(
+                        [
+                            html.Summary(
+                                "Routes",
+                                style={
+                                    "cursor": "pointer",
+                                    "fontWeight": "bold",
+                                    "fontSize": "16px",
+                                    "color": "#0c4a6e",
+                                },
+                            ),
+                            html.H3("First Echelon"),
+                            html.Div(fe_routes),
+                            html.H3("Second Echelon"),
+                            html.Div(se_routes),
+                        ],
+                        open=False,
+                    ),
+                ],
+            ),
+        )
 
 
 class InstanceGraphFig(go.Figure):

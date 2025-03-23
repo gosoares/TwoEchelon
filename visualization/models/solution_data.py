@@ -32,6 +32,7 @@ class Route:
         return {
             "source": self.source,
             "vertices": self.vertices,
+            "demands": self.demands,
         }
 
     def get_load(self, instance: "Instance") -> float:

@@ -46,8 +46,8 @@ struct JsonSerializer {
         // Parameters
         j["params"] = {
             {"seed", params.seed},
-            {"maxIterations", params.maxIterations},
-            {"maxNoImprovementIterations", params.maxNoImprovementIterations}
+            {"max_iterations", params.maxIterations},
+            {"max_no_improvement_iterations", params.maxNoImprovementIterations}
         };
 
         j["nb_route_pool"] = {{"fe", routePools.fe.routes.size()}, {"se", routePools.se.routes.size()}};
@@ -75,11 +75,15 @@ struct JsonSerializer {
             routeJson["source"] = route.source;
 
             std::vector<int> vertices;
+            std::vector<int> deliveredDemands;
             vertices.reserve(route.size());
-            for (size_t i = 0; i < route.size(); ++i) {
-                vertices.push_back(route.id(i));
+            deliveredDemands.reserve(route.size());
+            for (const FeVertex& vertex : route) {
+                vertices.push_back(vertex.id);
+                deliveredDemands.push_back(vertex.demand);
             }
             routeJson["vertices"] = vertices;
+            routeJson["demands"] = deliveredDemands;
 
             j["fe_routes"].push_back(routeJson);
         }

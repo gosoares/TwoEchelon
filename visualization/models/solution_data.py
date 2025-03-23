@@ -14,6 +14,18 @@ class Route:
 
     source: int
     vertices: list[int]
+    demands: (
+        list[int] | None
+    )  # Demands delivered for each satellite (first echelon only)
+
+    @staticmethod
+    def from_dict(data: dict) -> Self:
+        """Create a Route instance from a dictionary."""
+        return Route(
+            source=data["source"],
+            vertices=data["vertices"],
+            demands=data.get("demands", None),
+        )
 
     def to_dict(self) -> dict:
         """Convert the route to a dictionary."""
@@ -52,8 +64,8 @@ class Solution:
     @staticmethod
     def from_dict(data: dict) -> Self:
         """Create a Solution instance from a dictionary."""
-        se_routes = [Route(**route_data) for route_data in data["se_routes"]]
-        fe_routes = [Route(**route_data) for route_data in data["fe_routes"]]
+        se_routes = [Route.from_dict(route_data) for route_data in data["se_routes"]]
+        fe_routes = [Route.from_dict(route_data) for route_data in data["fe_routes"]]
 
         return Solution(
             cost=data["cost"],
@@ -109,16 +121,16 @@ class ExecutionParams:
         """Create an ExecutionParams instance from a dictionary."""
         return ExecutionParams(
             seed=data["seed"],
-            max_iterations=data["maxIterations"],
-            max_no_improvement_iterations=data["maxNoImprovementIterations"],
+            max_iterations=data["max_iterations"],
+            max_no_improvement_iterations=data["max_no_improvement_iterations"],
         )
 
     def to_dict(self) -> dict:
         """Convert the parameters to a dictionary."""
         return {
             "seed": self.seed,
-            "maxIterations": self.max_iterations,
-            "maxNoImprovementIterations": self.max_no_improvement_iterations,
+            "max_iterations": self.max_iterations,
+            "max_no_improvement_iterations": self.max_no_improvement_iterations,
         }
 
 

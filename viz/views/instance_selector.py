@@ -23,37 +23,41 @@ class InstanceSelector(html.Div):
             [
                 # Hidden selector for maintaining state
                 dcc.Store(id=instance_store, storage_type="session"),
-                # Breadcrumb navigation
-                html.Div(
-                    [
-                        # Selector group (set and instance)
-                        html.Div(
-                            [
-                                # Set selector dropdown
-                                dcc.Dropdown(
-                                    id="set-dropdown",
-                                    options=[
-                                        {"label": k, "value": k} for k in set_names
-                                    ],
-                                    clearable=False,
-                                    searchable=False,
-                                    className="selector-dropdown",
-                                ),
-                                html.Span(">", className="breadcrumb-separator"),
-                                # Instance selector dropdown
-                                dcc.Dropdown(
-                                    id="instance-dropdown",
-                                    clearable=False,
-                                    searchable=False,
-                                    className="selector-dropdown",
-                                ),
-                            ],
-                            className="selector-group",
-                        ),
-                        # BKS display
-                        html.Div(id="bks-display", className="bks-display"),
-                    ],
-                    className="breadcrumb-nav",
+                dcc.Loading(
+                    # Breadcrumb navigation
+                    html.Div(
+                        [
+                            # Selector group (set and instance)
+                            html.Div(
+                                [
+                                    # Set selector dropdown
+                                    dcc.Dropdown(
+                                        id="set-dropdown",
+                                        options=[
+                                            {"label": k, "value": k} for k in set_names
+                                        ],
+                                        clearable=False,
+                                        searchable=False,
+                                        className="selector-dropdown",
+                                    ),
+                                    html.Span(">", className="breadcrumb-separator"),
+                                    # Instance selector dropdown
+                                    dcc.Dropdown(
+                                        id="instance-dropdown",
+                                        clearable=False,
+                                        searchable=False,
+                                        className="selector-dropdown",
+                                    ),
+                                ],
+                                className="selector-group",
+                            ),
+                            # BKS display
+                            html.Div(id="bks-display", className="bks-display"),
+                        ],
+                        className="breadcrumb-nav",
+                    ),
+                    type="circle",
+                    overlay_style={"visibility": "visible"},
                 ),
                 # Instance details panels
                 html.Div(

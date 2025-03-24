@@ -16,58 +16,60 @@ class EvolutionGraph(html.Div):
         super().__init__(
             [
                 dcc.Store(id="evolution-graph-solutions", data=[]),
-                # Navigation Controls
-                html.Div(
+                dcc.Loading(
                     [
-                        # Navigation group
+                        # Navigation Controls
                         html.Div(
                             [
-                                html.Button(
-                                    "◄",
-                                    id="prev-solution",
-                                    className="nav-button prev-button",
-                                ),
-                                html.Button(
-                                    "►",
-                                    id="next-solution",
-                                    className="nav-button next-button",
-                                ),
+                                # Navigation group
                                 html.Div(
-                                    id="iteration-display",
-                                    className="iteration-display",
-                                ),
-                                dcc.Checklist(
-                                    id="only-improved-checkbox",
-                                    options=[
-                                        {"label": "Only improved", "value": "improved"}
+                                    [
+                                        html.Button(
+                                            "◄",
+                                            id="prev-solution",
+                                            className="nav-button prev-button",
+                                        ),
+                                        html.Button(
+                                            "►",
+                                            id="next-solution",
+                                            className="nav-button next-button",
+                                        ),
+                                        html.Div(
+                                            id="iteration-display",
+                                            className="iteration-display",
+                                        ),
+                                        dcc.Checklist(
+                                            id="only-improved-checkbox",
+                                            options=[
+                                                {
+                                                    "label": "Only improved",
+                                                    "value": "improved",
+                                                }
+                                            ],
+                                            value=[],
+                                            className="checkbox-container custom-checklist",
+                                        ),
                                     ],
-                                    value=[],
-                                    className="checkbox-container custom-checklist",
+                                    className="nav-group",
+                                ),
+                                # Slider
+                                html.Div(
+                                    dcc.Slider(
+                                        id="sol-evo-slider",
+                                        min=0,
+                                        max=100,
+                                        step=None,
+                                        disabled=True,
+                                        marks=None,
+                                        tooltip={"always_visible": False},
+                                        updatemode="drag",
+                                        className="custom-slider",
+                                    ),
+                                    className="slider-container",
                                 ),
                             ],
-                            className="nav-group",
+                            className="evolution-controls",
                         ),
-                        # Slider
-                        html.Div(
-                            dcc.Slider(
-                                id="sol-evo-slider",
-                                min=0,
-                                max=100,
-                                step=None,
-                                disabled=True,
-                                marks=None,
-                                tooltip={"always_visible": False},
-                                updatemode="drag",
-                                className="custom-slider",
-                            ),
-                            className="slider-container",
-                        ),
-                    ],
-                    className="evolution-controls",
-                ),
-                # Graph and Checkbox
-                html.Div(
-                    [
                         dcc.Graph(
                             id="sol-evo-graph",
                             config={
@@ -84,9 +86,9 @@ class EvolutionGraph(html.Div):
                                 "margin": "0",
                                 "padding": "0",
                             },
+                            className="graph-content",
                         ),
-                    ],
-                    className="graph-content",
+                    ]
                 ),
             ],
             id="evolution-graph-container",

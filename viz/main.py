@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from dash import Dash, Input, Output, callback, dcc, html
@@ -10,6 +11,7 @@ from views.instance_selector import InstanceSelector
 # Configure app with assets folder
 assets_path = (Path(__file__).parent / "assets").resolve()
 app = Dash(__name__, assets_folder=str(assets_path))
+server = app.server  # Explicit server reference for Gunicorn
 app.title = "Two-Echelon Vehicle Routing Problem"
 
 SOLUTION_DATA_STORE = "solution_data"
@@ -64,4 +66,6 @@ def update_solution_data(instance_dict: dict):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=8052, host="0.0.0.0")
+    # Debug mode is True by default in development, False in production
+    debug = os.environ.get("DEBUG", "true").lower() == "true"
+    app.run(debug=debug, port=8052, host="0.0.0.0")

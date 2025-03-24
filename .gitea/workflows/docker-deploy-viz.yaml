@@ -1,0 +1,42 @@
+name: Push to docker registry
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  docker-push:
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY: git.gosoares.com
+
+    steps:
+      - name: Login to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ gitea.actor }}
+          password: ${{ secrets.REGISTRIES_TOKEN }}
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Move instances folder to viz
+        run: mv ./instances ./viz/
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: viz
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ gitea.actor }}/twoechelon-viz:dev
+
+      # - name: Redeploy portainer stack
+      #   uses: https://git.gosoares.com/gosoares/portainer-redeploy-action@main
+      #   with:
+      #     endpoint: ${{ vars.PORTAINER_ENDPOINT }}
+      #     api_key: ${{ secrets.PORTAINER_API_KEY }}
+      #     stack: 2ecvrp-viz
+      #     environment: homelab

@@ -128,7 +128,7 @@ class Instance:
             Path(__file__).parent.parent
             / "solutions"
             / self.set
-            / f"{self.name.removesuffix(".dat")}.sol"
+            / f"{self.name.removesuffix('.dat')}.sol"
         )
 
     @staticmethod

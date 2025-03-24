@@ -13,109 +13,80 @@ class EvolutionGraph(html.Div):
         self, app: Dash, solution_data_store: str, selected_solution_store: str
     ):
         """Initialize the evolution graph component."""
-
         super().__init__(
             [
+                dcc.Store(id="evolution-graph-solutions", data=[]),
+                # Navigation Controls
                 html.Div(
                     [
-                        dcc.Store(id="evolution-graph-solutions", data=[]),
-                        html.Div(
-                            html.Div(
-                                [
-                                    html.Button(
-                                        "◄",
-                                        id="prev-solution",
-                                        style={
-                                            "backgroundColor": "#3b82f6",
-                                            "color": "white",
-                                            "border": "none",
-                                            "borderRadius": "4px",
-                                            "padding": "8px 16px",
-                                            "cursor": "pointer",
-                                            "marginRight": "10px",
-                                            "transform": "translateY(-12px)",  # Align with slider bar
-                                        },
-                                    ),
-                                    html.Div(
-                                        dcc.Slider(
-                                            id="sol-evo-slider",
-                                            min=0,
-                                            max=100,
-                                            step=None,
-                                            disabled=True,
-                                            marks=None,
-                                            tooltip={
-                                                "always_visible": True,
-                                                "template": "Iteration: {value}",
-                                                "placement": "top",
-                                            },
-                                            updatemode="drag",
-                                            className="custom-slider",
-                                        ),
-                                        style={
-                                            "flex": 1,
-                                            "paddingTop": "8px",  # Reduced top padding
-                                            "paddingBottom": "20px",  # Increased bottom padding for marks
-                                        },
-                                    ),
-                                    html.Button(
-                                        "►",
-                                        id="next-solution",
-                                        style={
-                                            "backgroundColor": "#3b82f6",
-                                            "color": "white",
-                                            "border": "none",
-                                            "borderRadius": "4px",
-                                            "padding": "8px 16px",
-                                            "cursor": "pointer",
-                                            "marginLeft": "10px",
-                                            "transform": "translateY(-12px)",  # Align with slider bar
-                                        },
-                                    ),
-                                ],
-                                style={
-                                    "width": "95%",
-                                    "margin": "20px auto",
-                                    "display": "flex",
-                                    "alignItems": "center",
-                                    "justifyContent": "center",
-                                    "gap": "10px",
-                                    "minHeight": "60px",  # Ensure consistent height with marks
-                                },
-                            ),
-                        ),
+                        # Navigation group
                         html.Div(
                             [
+                                html.Button(
+                                    "◄",
+                                    id="prev-solution",
+                                    className="nav-button prev-button",
+                                ),
+                                html.Button(
+                                    "►",
+                                    id="next-solution",
+                                    className="nav-button next-button",
+                                ),
+                                html.Div(
+                                    id="iteration-display",
+                                    className="iteration-display",
+                                ),
                                 dcc.Checklist(
                                     id="only-improved-checkbox",
                                     options=[
                                         {"label": "Only improved", "value": "improved"}
                                     ],
                                     value=[],
-                                    className="custom-checklist",
-                                    inputStyle={"marginRight": "8px"},
-                                    style={
-                                        "color": "#2563eb",
-                                        "backgroundColor": "rgba(255, 255, 255, 0.8)",
-                                        "padding": "4px 8px",
-                                        "borderRadius": "4px",
-                                        "zIndex": "1000",
-                                    },
+                                    className="checkbox-container custom-checklist",
                                 ),
-                                dcc.Graph(id="sol-evo-graph"),
                             ],
-                            style={"position": "relative"},
+                            className="nav-group",
+                        ),
+                        # Slider
+                        html.Div(
+                            dcc.Slider(
+                                id="sol-evo-slider",
+                                min=0,
+                                max=100,
+                                step=None,
+                                disabled=True,
+                                marks=None,
+                                tooltip={"always_visible": False},
+                                updatemode="drag",
+                                className="custom-slider",
+                            ),
+                            className="slider-container",
                         ),
                     ],
-                    style={
-                        "marginTop": "20px",
-                        "padding": "20px",
-                        "borderRadius": "12px",
-                        "backgroundColor": "#f0f9ff",
-                        "border": "1px solid #bae6fd",
-                        "color": "#0c4a6e",
-                        "fontSize": "16px",
-                    },
+                    className="evolution-controls",
+                ),
+                # Graph and Checkbox
+                html.Div(
+                    [
+                        dcc.Graph(
+                            id="sol-evo-graph",
+                            config={
+                                "displayModeBar": True,
+                                "scrollZoom": True,
+                                "modeBarButtonsToAdd": [
+                                    "drawopenpath",
+                                    "eraseshape",
+                                ],
+                            },
+                            style={
+                                "width": "100%",
+                                "height": "min(calc(100vw * 0.6), 500px)",
+                                "margin": "0",
+                                "padding": "0",
+                            },
+                        ),
+                    ],
+                    className="graph-content",
                 ),
             ],
             id="evolution-graph-container",
@@ -145,7 +116,6 @@ class EvolutionGraph(html.Div):
                     if sol.solution.cost + 1e-6 < best_cost:
                         best_cost = sol.solution.cost
                         solutions.append(sol)
-
             else:
                 solutions = solution_data.ils_solutions.copy()
 
@@ -159,13 +129,14 @@ class EvolutionGraph(html.Div):
 
             return [s.to_dict() for s in solutions], dict(display="block")
 
-        # Update slider when solutions changes
+        # Update slider when solutions change
         @app.callback(
             [
                 Output("sol-evo-slider", "max"),
                 Output("sol-evo-slider", "marks"),
                 Output("sol-evo-slider", "value"),
                 Output("sol-evo-slider", "disabled"),
+                Output("iteration-display", "children", allow_duplicate=True),
             ],
             Input("evolution-graph-solutions", "data"),
             prevent_initial_call=True,
@@ -173,7 +144,7 @@ class EvolutionGraph(html.Div):
         def update_slider(solutions_dict: dict):
             """Update the slider and visibility based on the selected instance."""
             if not solutions_dict:
-                return no_update, no_update, no_update, no_update
+                return no_update, no_update, no_update, no_update, no_update
 
             solutions = [IlsImprovedSolution.from_dict(s) for s in solutions_dict]
 
@@ -182,7 +153,7 @@ class EvolutionGraph(html.Div):
             n_labels = min(9, len(iterations))  # Show at most 9 labels
             step = max(1, len(iterations) // (n_labels - 1))
 
-            # Create marks for all iterations with selective labeling
+            # Create marks with selective labeling
             slider_marks = {
                 it: {
                     "label": (
@@ -190,11 +161,7 @@ class EvolutionGraph(html.Div):
                         if (i == 1 or i % step == 0) and (max_iterations - it) > step
                         else ""
                     ),
-                    "style": {
-                        "fontSize": "11px",
-                        "marginTop": "8px",
-                        "color": "#4b5563",
-                    },
+                    "style": {"fontSize": 11},
                 }
                 for i, it in enumerate(iterations, 1)
             }
@@ -203,33 +170,34 @@ class EvolutionGraph(html.Div):
             slider_marks[max_iterations] = {
                 "label": "SP",
                 "style": {
-                    "fontSize": "11px",
-                    "marginTop": "8px",
+                    "fontSize": 11,
                     "color": "#059669",
                     "fontWeight": "500",
                 },
             }
+
             return (
                 max_iterations,
                 slider_marks,
                 max_iterations,
                 False,
+                "Iteration: SP",
             )
 
-        # Update graph when slider value changes
+        # Update graph and iteration display when slider value changes
         @app.callback(
-            Output("sol-evo-graph", "figure"),
-            Output(selected_solution_store, "data", allow_duplicate=True),
+            [
+                Output("sol-evo-graph", "figure"),
+                Output(selected_solution_store, "data", allow_duplicate=True),
+                Output("iteration-display", "children", allow_duplicate=True),
+            ],
             Input("sol-evo-slider", "value"),
             State("evolution-graph-solutions", "data"),
             prevent_initial_call=True,
         )
-        def update_figure(
-            selected_iteration: int,
-            solutions_dict: dict,
-        ):
+        def update_figure(selected_iteration: int, solutions_dict: dict):
             if not solutions_dict:
-                return no_update, no_update
+                return no_update, no_update, no_update
 
             solutions = [IlsImprovedSolution.from_dict(s) for s in solutions_dict]
             selected_solution_index = next(
@@ -237,7 +205,11 @@ class EvolutionGraph(html.Div):
             )
 
             figure = EvolutionGraphFig(solutions, selected_solution_index)
-            return figure, solutions[selected_solution_index].solution.to_dict()
+            return (
+                figure,
+                solutions[selected_solution_index].solution.to_dict(),
+                f"Iteration: {selected_iteration if selected_iteration != solutions[-1].iteration else 'SP'}",
+            )
 
         # Add callback for graph clicks
         @app.callback(
@@ -252,8 +224,9 @@ class EvolutionGraph(html.Div):
 
             clicked_point = click_data["points"][0]
             point_index = clicked_point["pointIndex"]
+            iteration = solutions_dict[point_index]["iteration"]
 
-            return solutions_dict[point_index]["iteration"]
+            return iteration
 
         # Add callback for navigation buttons
         @app.callback(
@@ -309,14 +282,16 @@ class EvolutionGraphFig(go.Figure):
                 mode="lines+markers",
                 name="Cost Evolution",
                 line=self.STYLE["cost_line"],
-                hovertemplate="Time: %{x:.2f}s<br>"
-                "Cost: %{y:.2f}<br>"
-                "Iteration: %{customdata}<extra></extra>",
+                hovertemplate=(
+                    "Time: %{x:.2f}s<br>"
+                    "Cost: %{y:.2f}<br>"
+                    "Iteration: %{customdata}<extra></extra>"
+                ),
                 customdata=iterations,
             )
         )
 
-        # Configure layout with adjusted axis ranges and slider
+        # Configure layout
         self.update_layout(
             title={
                 "text": "Solution Evolution",
@@ -326,31 +301,36 @@ class EvolutionGraphFig(go.Figure):
                 "font": {"size": 20},
             },
             xaxis={
-                "title": "Time (seconds)",
+                "title": {
+                    "text": "Time (seconds)",
+                    "font": {"size": 14},
+                },
                 "gridcolor": "#e5e7eb",
                 "zerolinecolor": "#d1d5db",
                 "range": [times[0] - padding, times[-1] + padding],
             },
             yaxis={
-                "title": "Solution Cost",
                 "gridcolor": "#e5e7eb",
                 "zerolinecolor": "#d1d5db",
                 "range": [min_cost - cost_padding, max_cost + cost_padding],
             },
-            plot_bgcolor="white",
-            paper_bgcolor="white",
+            plot_bgcolor="#f8fafc",
+            paper_bgcolor="#f8fafc",
             hovermode="closest",
             clickmode="event",
-            margin={"t": 50, "b": 100, "l": 50, "r": 50},
+            margin={"t": 50, "b": 50, "l": 50, "r": 20},
             legend={
                 "yanchor": "top",
                 "y": 0.99,
                 "xanchor": "left",
                 "x": 0.01,
+                "font": {"size": 12},
+                "bgcolor": "rgba(255, 255, 255, 0.8)",
             },
+            autosize=True,
         )
 
-        # Add a shape to highlight the best solution
+        # Add best solution line
         best_cost = round(solutions[-1].solution.cost, 2)
         self.add_hline(
             y=best_cost,
@@ -359,7 +339,7 @@ class EvolutionGraphFig(go.Figure):
                 "text": f"Best: {best_cost:.2f}",
                 "align": "right",
                 "yshift": 10,
-                "font": {"color": "#059669"},
+                "font": {"color": "#059669", "size": 12},
             },
         )
 
@@ -395,14 +375,10 @@ class EvolutionGraphFig(go.Figure):
         costs = [round(s.solution.cost, 2) for s in solutions]
         iterations = [s.iteration for s in solutions]
         iterations[-1] = "SP"
-
         return times, costs, iterations
 
     STYLE = {
-        "cost_line": {
-            "color": "#2563eb",
-            "width": 2,
-        },
+        "cost_line": {"color": "#2563eb", "width": 2},
         "default_marker": {
             "color": "#6b7280",
             "size": 8,

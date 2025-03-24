@@ -1,0 +1,144 @@
+/* Graph Section Styles */
+.graph-section {
+    margin: 20px 0;
+}
+
+.graph-container {
+    width: 100%;
+    overflow: hidden;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.graph-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    min-height: 300px;
+    background-color: #ffffff;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+}
+
+/* Route Details Styles */
+.routes-details {
+    margin-top: 20px;
+    background-color: #ffffff;
+    border-radius: 8px;
+    padding: 10px;
+    border: 1px solid #e2e8f0;
+}
+
+.routes-summary {
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 16px;
+    color: #1e40af;
+    padding: 10px;
+    user-select: none;
+    border-radius: 6px;
+    margin: 6px 0;
+}
+
+.routes-summary:hover {
+    background-color: #f1f5f9;
+}
+
+.routes-summary::-webkit-details-marker {
+    color: #3b82f6;
+}
+
+.routes-content {
+    padding: 5px;
+}
+
+.route-section-title {
+    color: #1e40af;
+    font-size: 18px;
+    margin: 5px 0;
+    padding: 5px;
+    border-radius: 4px;
+}
+
+.routes-list {
+    margin-bottom: 20px;
+}
+
+.route-item {
+    display: flex;
+    align-items: flex-start;
+    padding: 8px;
+    margin-bottom: 4px;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    font-size: 14px;
+    overflow-x: auto;
+}
+
+.route-indicator {
+    margin-right: 8px;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.route-text {
+    flex-grow: 1;
+}
+
+.route-header {
+    margin-bottom: 4px;
+    white-space: pre;
+}
+
+.route-vertices {
+    font-family: monospace;
+    white-space: pre;
+    color: #1f2937;
+}
+
+/* Mobile Optimizations */
+@media (max-width: 768px) {
+    .graph-container {
+        padding: 10px;
+        margin: 10px 0;
+    }
+
+    .routes-content {
+        padding: 5px;
+    }
+
+    .route-item {
+        font-size: 12px;
+        padding: 6px;
+    }
+
+    .route-text {
+        overflow-x: auto;
+        max-width: calc(100vw - 80px);
+    }
+
+    /* Touch-friendly sizing */
+    .routes-summary {
+        padding: 15px 10px;
+        font-size: 16px;
+    }
+
+    .route-item {
+        min-height: 44px;
+    }
+}
+
+/* Print optimization */
+@media print {
+    .graph-container {
+        break-inside: avoid;
+        border: 1px solid #000;
+        background: none;
+    }
+
+    .route-item {
+        border: 1px solid #000;
+    }
+}

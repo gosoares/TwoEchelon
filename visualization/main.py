@@ -21,12 +21,16 @@ app.layout = html.Div(
     [
         html.H1(
             "Two-Echelon Vehicle Routing Problem",
-            style={"color": "#1e40af", "textAlign": "center", "marginBottom": "40px"},
+            style={
+                "color": "#1e40af",
+                "textAlign": "center",
+                "marginBottom": "40px",
+                "fontSize": "clamp(24px, 5vw, 32px)",  # Responsive font size
+            },
         ),
         dcc.Store(id=SELECTED_SOLUTION_STORE, storage_type="session"),
         dcc.Store(id=SOLUTION_DATA_STORE, storage_type="session"),
         InstanceSelector(app, instance_store=SELECTED_INSTANCE_STORE),
-        html.Div(style=dict(height="20px")),
         InstanceGraph(
             app,
             instance_store=SELECTED_INSTANCE_STORE,
@@ -38,12 +42,7 @@ app.layout = html.Div(
             selected_solution_store=SELECTED_SOLUTION_STORE,
         ),
     ],
-    style={
-        "maxWidth": "1200px",
-        "margin": "0 auto",
-        "padding": "20px",
-        "fontFamily": '"Segoe UI", Roboto, sans-serif',
-    },
+    className="main-container",
 )
 
 

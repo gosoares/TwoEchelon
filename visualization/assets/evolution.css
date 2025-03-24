@@ -1,0 +1,221 @@
+/* Evolution Graph Styles */
+.evolution-graph-wrapper {
+    margin: 20px auto;
+    box-sizing: border-box;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+/* Graph Content */
+.graph-content {
+    position: relative;
+    background-color: #ffffff;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px 20px;
+    margin: 0;
+}
+
+/* Controls Section */
+.evolution-controls {
+    width: 100%;
+    margin: 20px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background-color: #ffffff;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    padding: 10px 20px;
+    box-sizing: border-box;
+}
+
+/* Navigation Controls */
+.nav-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.nav-button {
+    background-color: #3b82f6;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    min-width: 32px;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s ease;
+    flex-shrink: 0;
+}
+
+.nav-button:hover {
+    background-color: #2563eb;
+}
+
+.nav-button:active {
+    background-color: #1d4ed8;
+}
+
+/* Iteration Display */
+.iteration-display {
+    color: #1e40af;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+/* Slider Container */
+.slider-container {
+    padding: 0;
+    margin: 0 0 12px 0;
+    /* Space for marks */
+    box-sizing: border-box;
+    width: 100%;
+}
+
+/* Custom Slider Styles */
+.custom-slider {
+    padding: 0;
+}
+
+/* Slider Track */
+.custom-slider .rc-slider-rail,
+.custom-slider .rc-slider-track {
+    height: 4px;
+}
+
+/* Slider Handle */
+.custom-slider .rc-slider-handle {
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border: 2px solid #3b82f6;
+    background-color: white;
+}
+
+.custom-slider .rc-slider-handle:hover {
+    border-color: #2563eb;
+}
+
+.custom-slider .rc-slider-handle:active {
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+/* Slider Marks */
+.custom-slider .rc-slider-mark {
+    top: 0px;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.custom-slider .rc-slider-mark-text {
+    transform: translateX(-50%);
+    /* Center mark text */
+}
+
+/* Checkbox Container */
+.checkbox-container {
+    margin-left: auto;
+    background-color: #f8fafc;
+    padding: 4px 12px;
+    border-radius: 4px;
+    border: 1px solid #e2e8f0;
+}
+
+.custom-checklist {
+    color: #1e40af;
+    font-weight: 500;
+}
+
+/* Mobile Optimizations */
+@media (max-width: 768px) {
+    .evolution-controls {
+        padding: 8px 12px;
+        margin: 10px 0;
+        gap: 4px;
+    }
+
+    .nav-group {
+        gap: 6px;
+    }
+
+    .nav-button {
+        padding: 6px 8px;
+        font-size: 12px;
+        min-width: 28px;
+        min-height: 28px;
+    }
+
+    .iteration-display {
+        font-size: 12px;
+    }
+
+    /* Compact slider for mobile */
+    .custom-slider .rc-slider-rail,
+    .custom-slider .rc-slider-track {
+        height: 3px;
+    }
+
+    .custom-slider .rc-slider-handle {
+        width: 12px;
+        height: 12px;
+        margin-top: -4.5px;
+    }
+
+    .custom-slider .rc-slider-mark {
+        top: -4px;
+        font-size: 10px;
+    }
+
+    .checkbox-container {
+        font-size: 12px;
+        padding: 2px 8px;
+    }
+
+    .graph-content {
+        padding: 10px;
+    }
+}
+
+/* Touch Device Optimizations */
+@media (hover: none) {
+    .nav-button {
+        padding: 8px 10px;
+    }
+
+    .checkbox-container input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+    }
+
+    /* Bigger handle for touch */
+    .custom-slider .rc-slider-handle {
+        width: 20px;
+        height: 20px;
+        margin-top: -8.5px;
+    }
+}
+
+/* Print Optimization */
+@media print {
+
+    .evolution-controls,
+    .checkbox-container {
+        display: none;
+    }
+
+    .graph-content {
+        border: none;
+        padding: 0;
+    }
+}

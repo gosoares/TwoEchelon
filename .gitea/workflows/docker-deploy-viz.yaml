@@ -33,10 +33,10 @@ jobs:
           push: true
           tags: ${{ env.REGISTRY }}/${{ gitea.actor }}/twoechelon-viz:dev
 
-      # - name: Redeploy portainer stack
-      #   uses: https://git.gosoares.com/gosoares/portainer-redeploy-action@main
-      #   with:
-      #     endpoint: ${{ vars.PORTAINER_ENDPOINT }}
-      #     api_key: ${{ secrets.PORTAINER_API_KEY }}
-      #     stack: 2ecvrp-viz
-      #     environment: homelab
+      - name: Redeploy portainer stack
+        uses: https://git.gosoares.com/gosoares/portainer-redeploy-action@main
+        with:
+          endpoint: ${{ vars.PORTAINER_ENDPOINT }}
+          api_key: ${{ secrets.PORTAINER_API_KEY }}
+          stack: twoechelon-viz
+          environment: homelab

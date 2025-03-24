@@ -21,10 +21,11 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=bind,source=requirements.txt,target=requirements.txt \
     python -m pip install -r requirements.txt gunicorn
 
-USER appuser
-
 # Copy application files
-COPY . .
+COPY --chown=appuser:appuser . .
+RUN mv ./instances /
+
+USER appuser
 
 EXPOSE 8052
 

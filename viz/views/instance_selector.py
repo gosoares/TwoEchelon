@@ -6,7 +6,7 @@ from models.instance import Instance
 
 
 class InstanceSelector(html.Div):
-    def __init__(self, app: Dash, instance_store: str = "selected_instance"):
+    def __init__(self, app: Dash, instance_store: str):
         """Initialize the instance selector view."""
         self._sets_instances = Instance.get_set_names()
         self._instance_store = instance_store
@@ -33,9 +33,7 @@ class InstanceSelector(html.Div):
                                     # Set selector dropdown
                                     dcc.Dropdown(
                                         id="set-dropdown",
-                                        options=[
-                                            {"label": k, "value": k} for k in set_names
-                                        ],
+                                        options=set_names,
                                         value=set_names[0],
                                         persistence=True,
                                         clearable=False,
@@ -81,14 +79,14 @@ class InstanceSelector(html.Div):
         )
         def update_instances(selected_set: str, selected_instance: dict):
             """Update the instance selector options and value based on the selected set."""
-            options = self._get_instance_options(selected_set)
+            options = self._sets_instances[selected_set]
             selected_instance_name = (
                 selected_instance["name"] if selected_instance else None
             )
             select_instance = (
                 selected_instance_name
-                if selected_instance_name in self._sets_instances[selected_set]
-                else options[0]["value"]
+                if selected_instance_name in options
+                else options[0]
             )
             return options, select_instance
 
@@ -103,22 +101,13 @@ class InstanceSelector(html.Div):
         )
         def handle_instance_selection(selected_instance: str, selected_set: str):
             instance = Instance.read(selected_set, selected_instance)
-            bks_data = self._bks.get(
-                (selected_set, selected_instance.removesuffix(".dat")), None
-            )
+            bks_data = self._bks.get((selected_set, selected_instance), None)
 
             return (
                 instance.to_dict(),
                 self._render_instance_details(instance),
                 self._render_bks_display(bks_data),
             )
-
-    def _get_instance_options(self, set: str) -> list:
-        """Get the options for the instance dropdown based on the selected set."""
-        instances = self._sets_instances[set]
-        return [
-            {"label": inst.removesuffix(".dat"), "value": inst} for inst in instances
-        ]
 
     def _render_bks_display(self, bks_data: dict | None) -> html.Div:
         if not bks_data:

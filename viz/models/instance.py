@@ -74,7 +74,7 @@ class Instance:
     @staticmethod
     def read(set_name: str, instance_name: str) -> Self:
         """Read the instance from a .dat file."""
-        file_path = Instance.get_instance_folder() / set_name / instance_name
+        file_path = Instance.get_instance_folder() / set_name / f"{instance_name}.dat"
 
         path = Path(file_path)
 
@@ -144,7 +144,7 @@ class Instance:
         for set_dir in instances_folder.iterdir():
             if set_dir.is_dir() and set_dir.name.lower().startswith("set"):
                 instance_files = [
-                    f.name
+                    f.stem
                     for f in set_dir.iterdir()
                     if f.is_file() and f.suffix == ".dat"
                 ]

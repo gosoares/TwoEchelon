@@ -22,7 +22,7 @@ class InstanceSelector(html.Div):
         super().__init__(
             [
                 # Hidden selector for maintaining state
-                dcc.Store(id=instance_store, storage_type="session"),
+                dcc.Store(id=instance_store, storage_type="local"),
                 dcc.Loading(
                     # Breadcrumb navigation
                     html.Div(
@@ -36,6 +36,8 @@ class InstanceSelector(html.Div):
                                         options=[
                                             {"label": k, "value": k} for k in set_names
                                         ],
+                                        value=set_names[0],
+                                        persistence=True,
                                         clearable=False,
                                         searchable=False,
                                         className="selector-dropdown",
@@ -44,6 +46,7 @@ class InstanceSelector(html.Div):
                                     # Instance selector dropdown
                                     dcc.Dropdown(
                                         id="instance-dropdown",
+                                        persistence=True,
                                         clearable=False,
                                         searchable=False,
                                         className="selector-dropdown",
@@ -71,42 +74,32 @@ class InstanceSelector(html.Div):
 
         # When a set is selected, update the instance selector options and value.
         @app.callback(
-            Output("set-dropdown", "value"),
             Output("instance-dropdown", "options"),
             Output("instance-dropdown", "value"),
             Input("set-dropdown", "value"),
             State(instance_store, "data"),
         )
         def update_instances(selected_set: str, selected_instance: dict):
-            if not selected_set:  # Initial load
-                # if there's a persisted instance selection, use it
-                if selected_instance:
-                    selected_set = selected_instance["set"]
-                else:  # default to the first set
-                    selected_set = list(self._sets_instances.keys())[0]
-
-            instances = self._sets_instances[selected_set]
-            options = [
-                {"label": inst.removesuffix(".dat"), "value": inst}
-                for inst in instances
-            ]
-
-            if selected_instance and selected_instance["name"] in instances:
-                # If there's a valid persisted instance selection, keep it
-                return selected_set, options, selected_instance["name"]
-
-            # Other cases, like loading the page for the first time, or selecting a new set
-            return selected_set, options, instances[0]  # reset the selected instance
+            """Update the instance selector options and value based on the selected set."""
+            options = self._get_instance_options(selected_set)
+            selected_instance_name = (
+                selected_instance["name"] if selected_instance else None
+            )
+            select_instance = (
+                selected_instance_name
+                if selected_instance_name in self._sets_instances[selected_set]
+                else options[0]["value"]
+            )
+            return options, select_instance
 
         # When an instance is selected, update the instance details and store the selected instance.
         @app.callback(
-            [
-                Output(self._instance_store, "data"),
-                Output("instance-details", "children"),
-                Output("bks-display", "children"),
-            ],
+            Output(self._instance_store, "data"),
+            Output("instance-details", "children"),
+            Output("bks-display", "children"),
             Input("instance-dropdown", "value"),
             State("set-dropdown", "value"),
+            prevent_initial_call=True,
         )
         def handle_instance_selection(selected_instance: str, selected_set: str):
             instance = Instance.read(selected_set, selected_instance)
@@ -119,6 +112,13 @@ class InstanceSelector(html.Div):
                 self._render_instance_details(instance),
                 self._render_bks_display(bks_data),
             )
+
+    def _get_instance_options(self, set: str) -> list:
+        """Get the options for the instance dropdown based on the selected set."""
+        instances = self._sets_instances[set]
+        return [
+            {"label": inst.removesuffix(".dat"), "value": inst} for inst in instances
+        ]
 
     def _render_bks_display(self, bks_data: dict | None) -> html.Div:
         if not bks_data:

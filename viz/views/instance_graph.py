@@ -18,23 +18,46 @@ class InstanceGraph(html.Div):
                     type="circle",
                     children=[
                         html.Div(
-                            dcc.Graph(
-                                id="instance-graph",
-                                config={
-                                    "displayModeBar": True,
-                                    "scrollZoom": True,
-                                    "modeBarButtonsToAdd": [
-                                        "drawopenpath",
-                                        "eraseshape",
-                                    ],
-                                },
-                                style={
-                                    "width": "100%",
-                                    "height": "min(calc(100vw * 0.8), 600px)",
-                                },
-                            ),
+                            [
+                                dcc.Graph(
+                                    id="instance-graph",
+                                    config={
+                                        "displayModeBar": True,
+                                        "scrollZoom": True,
+                                        "modeBarButtonsToAdd": [
+                                            "drawopenpath",
+                                            "eraseshape",
+                                        ],
+                                    },
+                                    style={
+                                        "width": "100%",
+                                        "height": "min(calc(100vw * 0.8), 600px)",
+                                    },
+                                ),
+                                html.Div(
+                                    id="solution-toggle-container",
+                                    hidden=True,
+                                    children=dcc.Checklist(
+                                        id="solution-toggle",
+                                        options=[
+                                            {"label": " Solution", "value": "show"}
+                                        ],
+                                        value=["show"],
+                                        persistence=True,
+                                        persistence_type="session",
+                                        className="checkbox-container custom-checklist",
+                                    ),
+                                    style={
+                                        "position": "absolute",
+                                        "bottom": "10px",
+                                        "right": "10px",
+                                        "z-index": 1000,
+                                    },
+                                ),
+                            ],
                             id="instance-graph-div",
                             className="graph-wrapper",
+                            style={"position": "relative"},
                             hidden=True,
                         ),
                         html.Div(id="solution-details", className="solution-details"),
@@ -72,15 +95,24 @@ class InstanceGraph(html.Div):
             Output("instance-graph", "figure"),
             Output("instance-graph-div", "hidden"),
             Output("solution-details", "children"),
+            Output("solution-toggle-container", "hidden"),
             Input(solution_store, "data"),
             Input("window-width-store", "children"),
+            Input("solution-toggle", "value"),
             State(instance_store, "data"),
         )
         def update_selected_info(
-            solution_dict: dict | None, window_width: str | None, instance_dict: dict
+            solution_dict: dict | None,
+            window_width: str | None,
+            toggle_value: list,
+            instance_dict: dict,
         ):
             instance = Instance.from_dict(instance_dict)
-            solution = Solution.from_dict(solution_dict) if solution_dict else None
+            solution = (
+                Solution.from_dict(solution_dict)
+                if solution_dict and ("show" in (toggle_value or []))
+                else None
+            )
 
             # Show legend only if window width is greater than 768px
             show_legend = True
@@ -91,7 +123,7 @@ class InstanceGraph(html.Div):
                 instance, solution, showlegend=show_legend
             )
             solution_details = SolutionDetails(instance, solution)
-            return instance_graph, False, solution_details
+            return instance_graph, False, solution_details, (solution_dict is None)
 
 
 class SolutionDetails(html.Div):
@@ -247,6 +279,8 @@ class InstanceGraphFig(go.Figure):
                 y=y_coords,
                 mode="markers",
                 name="Customers",
+                legendgroup="vertices",
+                legendgrouptitle_text="Locations",
                 legendrank=3,  # Show after satellites in legend
                 marker={
                     **self.STYLE["customer"],
@@ -276,6 +310,8 @@ class InstanceGraphFig(go.Figure):
                 name="Satellites",
                 marker=self.STYLE["satellite"],
                 opacity=0.6,
+                legendgroup="vertices",
+                legendgrouptitle_text="Locations",
                 legendrank=2,  # After depot (1), before customers (3)
                 hovertemplate=(
                     "Satellite %{customdata}<br>" "x: %{x}<br>" "y: %{y}<extra></extra>"
@@ -292,6 +328,8 @@ class InstanceGraphFig(go.Figure):
                 y=[self._instance.depot.y],
                 mode="markers",
                 name="Depot",
+                legendgroup="vertices",
+                legendgrouptitle_text="Locations",
                 legendrank=1,  # Show first in legend
                 marker=self.STYLE["depot"],
                 hovertemplate="Depot (0)<br>x: %{x}<br>y: %{y}<extra></extra>",

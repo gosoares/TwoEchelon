@@ -13,6 +13,7 @@ class InstanceGraph(html.Div):
     def __init__(self, app: Dash, instance_store: str, solution_store: str):
         super().__init__(
             [
+                html.Div(id="window-width-store", style={"display": "none"}),
                 dcc.Loading(
                     type="circle",
                     children=[
@@ -44,17 +45,51 @@ class InstanceGraph(html.Div):
             className="graph-section",
         )
 
+        # Track window width
+        app.clientside_callback(
+            """
+            function() {
+                function updateWidth() {
+                    return window.innerWidth;
+                }
+                window.onresize = function() {
+                    if (!window.preventUpdate) {
+                        window.preventUpdate = true;
+                        setTimeout(function() {
+                            window.preventUpdate = false;
+                            updateWidth();
+                        }, 100);
+                    }
+                };
+                return updateWidth();
+            }
+            """,
+            Output("window-width-store", "children"),
+            Input("instance-graph-div", "id"),
+        )
+
         @app.callback(
             Output("instance-graph", "figure"),
             Output("instance-graph-div", "hidden"),
             Output("solution-details", "children"),
             Input(solution_store, "data"),
+            Input("window-width-store", "children"),
             State(instance_store, "data"),
         )
-        def update_selected_info(solution_dict: dict | None, instance_dict: dict):
+        def update_selected_info(
+            solution_dict: dict | None, window_width: str | None, instance_dict: dict
+        ):
             instance = Instance.from_dict(instance_dict)
             solution = Solution.from_dict(solution_dict) if solution_dict else None
-            instance_graph = InstanceGraphFig(instance, solution)
+
+            # Show legend only if window width is greater than 768px
+            show_legend = True
+            if window_width is not None and int(window_width) <= 768:
+                show_legend = False
+
+            instance_graph = InstanceGraphFig(
+                instance, solution, showlegend=show_legend
+            )
             solution_details = SolutionDetails(instance, solution)
             return instance_graph, False, solution_details
 
@@ -148,7 +183,12 @@ class SolutionDetails(html.Div):
 class InstanceGraphFig(go.Figure):
     """Visualizes the instance graph for the 2EVRP problem."""
 
-    def __init__(self, instance: Instance, solution: Solution | None = None):
+    def __init__(
+        self,
+        instance: Instance,
+        solution: Solution | None = None,
+        showlegend: bool = True,
+    ):
         super().__init__()
         self._instance = instance
 
@@ -191,6 +231,7 @@ class InstanceGraphFig(go.Figure):
             plot_bgcolor="#f8fafc",
             paper_bgcolor="#f8fafc",
             autosize=True,
+            showlegend=showlegend,
             legend={"groupclick": "toggleitem"},
             margin={"t": 50, "b": 20, "l": 20, "r": 20},
         )

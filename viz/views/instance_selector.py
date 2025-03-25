@@ -135,11 +135,11 @@ class InstanceSelector(html.Div):
         )
 
     def _get_vehicle_specs(
-        self, specs: VehicleSpecs, sat_limit: bool
+        self, specs: VehicleSpecs, vehicle_name: str, sat_limit: bool
     ) -> list[html.Div]:
         """Format vehicle specifications for display."""
         divs = [
-            html.Div(f"City Freighters: {specs.count}"),
+            html.Div(f"{vehicle_name}: {specs.count}"),
             html.Div(f"Cap.: {specs.capacity}"),
         ]
         if sat_limit:
@@ -171,7 +171,7 @@ class InstanceSelector(html.Div):
                 [
                     html.H3("First Echelon"),
                     html.Div(
-                        self._get_vehicle_specs(instance.trucks, False),
+                        self._get_vehicle_specs(instance.trucks, "Trucks", False),
                         className="panel-content",
                     ),
                 ],
@@ -182,7 +182,9 @@ class InstanceSelector(html.Div):
                 [
                     html.H3("Second Echelon"),
                     html.Div(
-                        self._get_vehicle_specs(instance.city_freighters, True),
+                        self._get_vehicle_specs(
+                            instance.city_freighters, "City Freighters", True
+                        ),
                         className="panel-content",
                     ),
                 ],

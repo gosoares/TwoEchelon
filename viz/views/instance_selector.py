@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 from dash import Dash, Input, Output, State, callback_context, dcc, html
-from models.instance import Instance
+from models.instance import Instance, VehicleSpecs
 
 
 class InstanceSelector(html.Div):
@@ -134,6 +134,22 @@ class InstanceSelector(html.Div):
             className="bks-info",
         )
 
+    def _get_vehicle_specs(
+        self, specs: VehicleSpecs, sat_limit: bool
+    ) -> list[html.Div]:
+        """Format vehicle specifications for display."""
+        divs = [
+            html.Div(f"City Freighters: {specs.count}"),
+            html.Div(f"Cap.: {specs.capacity}"),
+        ]
+        if sat_limit:
+            divs.insert(1, html.Div(f"Max/sat.: {specs.max_per_location}"))
+        if abs(specs.cost_per_distance - 1) > 1e-5:
+            divs.append(html.Div(f"Cost/dist.: {specs.cost_per_distance}"))
+        if abs(specs.fixed_cost) > 1e-5:
+            divs.append(html.Div(f"Fixed: {specs.fixed_cost}"))
+        return divs
+
     def _render_instance_details(self, instance: Instance) -> list:
         return [
             # Network Size Panel
@@ -155,14 +171,7 @@ class InstanceSelector(html.Div):
                 [
                     html.H3("First Echelon"),
                     html.Div(
-                        [
-                            html.Div(f"Trucks: {instance.trucks.count}"),
-                            html.Div(f"Cap.: {instance.trucks.capacity}"),
-                            html.Div(
-                                f"Cost/dist.: {instance.trucks.cost_per_distance}"
-                            ),
-                            html.Div(f"Fixed: {instance.trucks.fixed_cost}"),
-                        ],
+                        self._get_vehicle_specs(instance.trucks, False),
                         className="panel-content",
                     ),
                 ],
@@ -173,19 +182,7 @@ class InstanceSelector(html.Div):
                 [
                     html.H3("Second Echelon"),
                     html.Div(
-                        [
-                            html.Div(
-                                f"City Freighters: {instance.city_freighters.count}"
-                            ),
-                            html.Div(
-                                f"Max/sat.: {instance.city_freighters.max_per_location}"
-                            ),
-                            html.Div(f"Cap.: {instance.city_freighters.capacity}"),
-                            html.Div(
-                                f"Cost/dist.: {instance.city_freighters.cost_per_distance}"
-                            ),
-                            html.Div(f"Fixed: {instance.city_freighters.fixed_cost}"),
-                        ],
+                        self._get_vehicle_specs(instance.city_freighters, True),
                         className="panel-content",
                     ),
                 ],

@@ -132,6 +132,16 @@ class Instance:
         )
 
     @staticmethod
+    def get_default_solution_file_from(instance: dict) -> Path:
+        """Return the default solution folder path."""
+        return (
+            Path(__file__).parent.parent
+            / "solutions"
+            / instance["set"]
+            / f"{instance['name'].removesuffix('.dat')}.sol"
+        )
+
+    @staticmethod
     def get_instance_folder() -> Path:
         """Return the folder path of the instance."""
         return Path(__file__).parent.parent.parent / "instances"

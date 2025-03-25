@@ -25,6 +25,36 @@
     flex-shrink: 0;
 }
 
+/* Info and Upload Group */
+.info-upload-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    height: 36px;
+}
+
+/* Upload Button */
+.upload-button {
+    height: 36px;
+    width: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.upload-button:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
 /* Dropdown Selectors */
 .selector-dropdown {
     min-width: 120px;
@@ -105,7 +135,6 @@
 
 /* BKS Display */
 .bks-display {
-    margin-left: auto;
     height: 36px;
 }
 
@@ -190,9 +219,15 @@
         font-size: 14px;
     }
 
-    .bks-display {
+    .info-upload-group {
         width: 100%;
         margin: 4px 0;
+        height: 32px;
+        justify-content: flex-end;
+    }
+
+    .bks-display {
+        flex: 1;
         height: 32px;
     }
 
@@ -201,6 +236,13 @@
         height: 32px;
         padding: 0 10px;
         font-size: 12px;
+    }
+
+    .upload-button {
+        height: 32px;
+        width: 32px;
+        min-height: 32px;
+        min-width: 32px;
     }
 
     .info-panels {
@@ -223,12 +265,17 @@
 }
 
 /* Touch Device Optimizations */
-@media (hover: none) {
+@media (hover: none) and (min-width: 481px) {
     .dropdown-button {
         padding: 0 12px;
     }
 
     .dropdown-item {
         padding: 8px 12px;
+    }
+
+    .upload-button {
+        min-width: 44px;
+        min-height: 44px;
     }
 }

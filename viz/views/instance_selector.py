@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
-from dash import Dash, Input, Output, State, dcc, html
+from dash import Dash, Input, Output, State, callback_context, dcc, html
 from models.instance import Instance
 
 
@@ -22,7 +22,6 @@ class InstanceSelector(html.Div):
         super().__init__(
             [
                 # Hidden selector for maintaining state
-                dcc.Store(id=instance_store, storage_type="local"),
                 dcc.Loading(
                     # Breadcrumb navigation
                     html.Div(
@@ -36,6 +35,7 @@ class InstanceSelector(html.Div):
                                         options=set_names,
                                         value=set_names[0],
                                         persistence=True,
+                                        persistence_type="session",
                                         clearable=False,
                                         searchable=False,
                                         className="selector-dropdown",
@@ -45,6 +45,7 @@ class InstanceSelector(html.Div):
                                     dcc.Dropdown(
                                         id="instance-dropdown",
                                         persistence=True,
+                                        persistence_type="session",
                                         clearable=False,
                                         searchable=False,
                                         className="selector-dropdown",
@@ -53,7 +54,17 @@ class InstanceSelector(html.Div):
                                 className="selector-group",
                             ),
                             # BKS display
-                            html.Div(id="bks-display", className="bks-display"),
+                            html.Div(
+                                [
+                                    html.Div(id="bks-display", className="bks-display"),
+                                    dcc.Upload(
+                                        id="upload-solution-button",
+                                        children=html.I(className="fas fa-upload"),
+                                        className="upload-button",
+                                    ),
+                                ],
+                                className="info-upload-group",
+                            ),
                         ],
                         className="breadcrumb-nav",
                     ),
@@ -72,6 +83,7 @@ class InstanceSelector(html.Div):
 
         # When a set is selected, update the instance selector options and value.
         @app.callback(
+            Output("set-dropdown", "value"),
             Output("instance-dropdown", "options"),
             Output("instance-dropdown", "value"),
             Input("set-dropdown", "value"),
@@ -79,6 +91,10 @@ class InstanceSelector(html.Div):
         )
         def update_instances(selected_set: str, selected_instance: dict):
             """Update the instance selector options and value based on the selected set."""
+            if not callback_context.triggered and selected_instance:
+                # on page load, if there's a persisted instance, get the set from it
+                selected_set = selected_instance["set"]
+
             options = self._sets_instances[selected_set]
             selected_instance_name = (
                 selected_instance["name"] if selected_instance else None
@@ -88,7 +104,7 @@ class InstanceSelector(html.Div):
                 if selected_instance_name in options
                 else options[0]
             )
-            return options, select_instance
+            return selected_set, options, select_instance
 
         # When an instance is selected, update the instance details and store the selected instance.
         @app.callback(

@@ -47,6 +47,8 @@ class EvolutionGraph(html.Div):
                                                 }
                                             ],
                                             value=[],
+                                            persistence=True,
+                                            persistence_type="session",
                                             className="checkbox-container custom-checklist",
                                         ),
                                     ],

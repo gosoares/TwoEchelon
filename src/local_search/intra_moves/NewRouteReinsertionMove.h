@@ -24,12 +24,9 @@ struct NewRouteReinsertionMove : public IMove<NewRouteReinsertionMove<B>, MoveCa
         const auto newDist = data.distance(source, bFirst) + data.distance(bLast, source) + data.distance(bPrev, bNext);
         const auto deltaCost = newDist - oldDist;
 
-        const auto newRouteLoad = [&]<size_t... I>(std::index_sequence<I...>) {
-            return (... + data.getDeliveredDemand(route[block[I]]));
-        }(std::make_index_sequence<B>{});
-
-        const auto newRouteViol = std::max<int>(0, newRouteLoad - data.vehicleCapacity);
-        const auto sourceRouteViol = std::max<int>(0, route.load() - newRouteLoad - data.vehicleCapacity);
+        const auto blockLoad = route.getBlockLoad(block);
+        const auto newRouteViol = std::max<int>(0, blockLoad - data.vehicleCapacity);
+        const auto sourceRouteViol = std::max<int>(0, route.load() - blockLoad - data.vehicleCapacity);
 
         return CostViol(route.costViol.cost + deltaCost, newRouteViol + sourceRouteViol);
     }

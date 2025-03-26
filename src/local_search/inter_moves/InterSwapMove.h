@@ -58,7 +58,7 @@ struct InterSwapMove : public IMove<InterSwapMove<B1, B2>> {
 
         // Get block loads using the new cumulative load feature
         const auto block1Load = route1.getBlockLoad(block1);
-        const auto block2Load = route2.getBlockLoad(block1);
+        const auto block2Load = route2.getBlockLoad(block2);
 
         // Check capacity violations
         const auto r1Viol = std::max<int>(0, route1.load() - block1Load + block2Load - data.vehicleCapacity);

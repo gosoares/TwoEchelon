@@ -44,8 +44,8 @@ struct JsonSerializer {
         // Parameters
         j["params"] = {
             {"seed", params.seed},
-            {"max_iterations", params.maxIterations},
-            {"max_no_improvement_iterations", params.maxNoImprovementIterations}
+            {"maxIterations", params.maxIterations},
+            {"maxNoImprovementIterations", params.maxNoImprovementIterations}
         };
 
         j["nb_route_pool"] = {{"fe", routePools.fe.routes.size()}, {"se", routePools.se.routes.size()}};

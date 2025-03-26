@@ -54,9 +54,7 @@ TEST(JsonSerializerTest, SerializeResultToJson) {
     auto result = JsonSerializer::result(
         solution,
         params,
-        15,    // execTime
-        95.5,  // ilsCost
-        12,    // ilsTime
+        15,  // execTime
         routePools,
         ilsSolutions
     );

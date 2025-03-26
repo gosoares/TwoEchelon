@@ -4,6 +4,10 @@
 
 #include <type_traits>
 
+#include "data/Route.h"
+#include "data/Solution.h"
+#include "util/Logger.h"
+
 // Type trait to check if a type has a formatter
 template <typename T, typename = void>
 struct has_formatter : std::false_type {};

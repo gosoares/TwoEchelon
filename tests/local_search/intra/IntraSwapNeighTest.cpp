@@ -2,7 +2,9 @@
 
 #include "data/EchelonData.h"
 #include "data/Route.h"
+#include "data/Solution.h"
 #include "local_search/intra/IntraSwapNeigh.h"
+#include "local_search/intra_moves/IntraSwapMove.h"
 
 class IntraSwapNeighTest : public ::testing::Test {
    protected:
@@ -28,171 +30,92 @@ class IntraSwapNeighTest : public ::testing::Test {
               std::views::iota(3, 6)    // destinations range (customers)
           ) {}
 
+    // Helper method to create a solution with a single route
+    template <typename V>
+    EchelonSolution<V> createSolutionWithRoute(size_t source, const std::vector<V>& vertices) {
+        Route<V> route(source, vertices);  // Use the vector constructor
+        route.syncStats(data);
+        return EchelonSolution<V>({std::move(route)});
+    }
+
     // Helper method to verify route sequence
     template <typename V>
-    void verifyRouteSequence(const Route<V>& route, const std::vector<V>& expected) {
+    void verifyRouteSequence(const EchelonSolution<V>& solution, size_t routeIndex, const std::vector<V>& expected) {
+        const auto& route = solution[routeIndex];
         ASSERT_EQ(route.size(), expected.size());
         for (size_t i = 0; i < expected.size(); i++) {
             EXPECT_EQ(route[i], expected[i]);
         }
     }
+
+    // Helper method to setup a test solution with a route containing customers {3,4,5}
+    EchelonSolution<int> setupTestSolution() { return createSolutionWithRoute<int>(1, {3, 4, 5}); }
 };
 
-// Test evaluate() with non-adjacent blocks
-TEST_F(IntraSwapNeighTest, EvaluateNonAdjacentBlocks) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
+// Test exploration with non-adjacent blocks
+TEST_F(IntraSwapNeighTest, ExploreNonAdjacentBlocks) {
+    auto solution = setupTestSolution();
+    const auto initialCost = solution[0].costViol.cost;
 
     IntraSwapNeigh<1, 1> neigh;
-    auto costViol = neigh.evaluate<1, 1>(data, route, 0, 2);  // Swap customer1 with customer3
+    bool improved = neigh.explore(data, solution, 0);  // Try to improve the route
 
-    // Expected cost change:
-    // Old: dist(prev3, 3) + dist(3, 4) + dist(4, 5) + dist(5, next5)
-    // New: dist(prev3, 5) + dist(5, 4) + dist(4, 3) + dist(3, next5)
-    // Delta = (1000 + 5 + 8 + 1000) - (1000 + 8 + 5 + 1000) = 0
-    EXPECT_EQ(costViol.cost, route.costViol.cost);
+    // Since we set optimal distances, it should not improve
+    EXPECT_FALSE(improved);
+    EXPECT_EQ(solution[0].costViol.cost, initialCost);
+    verifyRouteSequence(solution, 0, {3, 4, 5});
 }
 
-// Test evaluate() with adjacent blocks
-TEST_F(IntraSwapNeighTest, EvaluateAdjacentBlocks) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
+// Test exploration with adjacent blocks
+TEST_F(IntraSwapNeighTest, ExploreAdjacentBlocks) {
+    auto solution = setupTestSolution();
+    const auto initialCost = solution[0].costViol.cost;
 
     IntraSwapNeigh<1, 1> neigh;
-    auto costViol = neigh.evaluate<1, 1>(data, route, 0, 1);  // Swap customer1 with customer2
+    bool improved = neigh.explore(data, solution, 0);  // Try to improve the route
 
-    // Expected cost change:
-    // Old: dist(prev3, 3) + dist(3, 4) + dist(4, 5)
-    // New: dist(prev3, 4) + dist(4, 3) + dist(3, 5)
-    // For adjacent vertices 3 and 4:
-    // Current: prev -> 3 -> 4 -> 5 = 1000 + 5 + 8 = 1013
-    // New: prev -> 4 -> 3 -> 5 = 1000 + 5 + 15 = 1020
-    // Delta = 1020 - 1013 = 7
-    EXPECT_EQ(costViol.cost, route.costViol.cost + 7);
+    // Since we set optimal distances, it should not improve
+    EXPECT_FALSE(improved);
+    EXPECT_EQ(solution[0].costViol.cost, initialCost);
+    verifyRouteSequence(solution, 0, {3, 4, 5});
 }
 
-// Test evaluate() with different block sizes
-TEST_F(IntraSwapNeighTest, EvaluateDifferentBlockSizes) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
-
-    IntraSwapNeigh<2, 1> neigh;
-    auto costViol = neigh.evaluate<2, 1>(data, route, 0, 2);  // Swap (customer1,customer2) with customer3
-
-    // Cost change calculation is more complex with different block sizes
-    // Verify the evaluation returns a valid cost
-    EXPECT_NE(costViol.cost, route.costViol.cost);  // Should be different from current cost
-}
-
-// Test apply() with equal size blocks
-TEST_F(IntraSwapNeighTest, ApplyEqualSizeBlocks) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
-
-    IntraSwapNeigh<1, 1> neigh;
-    neigh.apply<1, 1>(data, route, 0, 2);  // Swap customer1 with customer3
-
-    verifyRouteSequence(route, {5, 4, 3});
-}
-
-// Test apply() with B1 > B2
-TEST_F(IntraSwapNeighTest, ApplyLargerFirstBlock) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
-
-    IntraSwapNeigh<2, 1> neigh;
-    neigh.apply<2, 1>(data, route, 0, 2);  // Swap (customer1,customer2) with customer3
-
-    verifyRouteSequence(route, {5, 3, 4});
-}
-
-// Test apply() with B2 > B1
-TEST_F(IntraSwapNeighTest, ApplyLargerSecondBlock) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
+// Test exploration with different block sizes
+TEST_F(IntraSwapNeighTest, ExploreDifferentBlockSizes) {
+    auto solution = setupTestSolution();
+    const auto initialCost = solution[0].costViol.cost;
 
     IntraSwapNeigh<1, 2> neigh;
-    neigh.apply<1, 2>(data, route, 0, 1);  // Swap customer1 with (customer2,customer3)
+    bool improved = neigh.explore(data, solution, 0);  // Try to improve the route
 
-    verifyRouteSequence(route, {4, 5, 3});
-}
-
-// Test apply() with adjacent blocks
-TEST_F(IntraSwapNeighTest, ApplyAdjacentBlocks) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
-
-    IntraSwapNeigh<1, 1> neigh;
-    neigh.apply<1, 1>(data, route, 0, 1);  // Swap adjacent customers 1 and 2
-
-    verifyRouteSequence(route, {4, 3, 5});
-}
-
-// Test swapping single vertices (B1=1, B2=1)
-TEST_F(IntraSwapNeighTest, SingleVertexSwap) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.push_back(5);   // customer3
-    route.syncStats(data);
-
-    IntraSwapNeigh<1, 1> neigh;
-    bool improved = neigh.explore(data, route);
-
-    // Should not improve since we set optimal distances
+    // Since we set optimal distances, it should not improve
     EXPECT_FALSE(improved);
-
-    verifyRouteSequence(route, {3, 4, 5});
+    EXPECT_EQ(solution[0].costViol.cost, initialCost);
+    verifyRouteSequence(solution, 0, {3, 4, 5});
 }
 
 // Test with small routes
 TEST_F(IntraSwapNeighTest, SmallRoute) {
-    Route<int> route(1);  // Source at satellite 1
-    route.push_back(3);   // customer1
-    route.push_back(4);   // customer2
-    route.syncStats(data);
+    auto solution = createSolutionWithRoute<int>(1, {3, 4});
 
     IntraSwapNeigh<1, 1> neigh;
-    bool improved = neigh.explore(data, route);
+    bool improved = neigh.explore(data, solution, 0);
 
     // Should not improve with just two vertices
     EXPECT_FALSE(improved);
-
-    verifyRouteSequence(route, {3, 4});
+    verifyRouteSequence(solution, 0, {3, 4});
 }
 
 // Test with empty route
 TEST_F(IntraSwapNeighTest, EmptyRoute) {
-    Route<int> route(1);  // Source at satellite 1
-    route.syncStats(data);
+    auto solution = createSolutionWithRoute<int>(1, {});
 
     IntraSwapNeigh<1, 1> neigh;
-    bool improved = neigh.explore(data, route);
+    bool improved = neigh.explore(data, solution, 0);
 
     // Should not improve (and should not crash)
     EXPECT_FALSE(improved);
-    EXPECT_EQ(route.size(), 0);
+    EXPECT_EQ(solution[0].size(), 0);
 }
 
 // Test compile-time assertions

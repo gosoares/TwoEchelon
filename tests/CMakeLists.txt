@@ -139,6 +139,24 @@ target_include_directories(IntraReinsertionNeighTest PRIVATE ${CMAKE_SOURCE_DIR}
 target_link_libraries(IntraReinsertionNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(IntraReinsertionNeighTest)
 
+# IntraTwoOptMove test
+add_executable(IntraTwoOptMoveTest
+    local_search/intra_moves/IntraTwoOptMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraTwoOptMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraTwoOptMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraTwoOptMoveTest)
+
+# IntraTwoOptNeigh test
+add_executable(IntraTwoOptNeighTest
+    local_search/intra/IntraTwoOptNeighTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraTwoOptNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraTwoOptNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraTwoOptNeighTest)
+
 # IntraSwapMove test
 add_executable(IntraSwapMoveTest
     local_search/intra_moves/IntraSwapMoveTest.cpp
@@ -157,7 +175,7 @@ target_include_directories(InterSwapMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(InterSwapMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(InterSwapMoveTest)
 
-# NewRouteReinsertion test
+# NewRouteReinsertion tests
 add_executable(NewRouteReinsertionNeighTest
     local_search/intra/NewRouteReinsertionNeighTest.cpp
     ../src/data/Data.cpp
@@ -165,6 +183,14 @@ add_executable(NewRouteReinsertionNeighTest
 target_include_directories(NewRouteReinsertionNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(NewRouteReinsertionNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(NewRouteReinsertionNeighTest)
+
+add_executable(NewRouteReinsertionMoveTest
+    local_search/intra_moves/NewRouteReinsertionMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(NewRouteReinsertionMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(NewRouteReinsertionMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(NewRouteReinsertionMoveTest)
 
 # InterTwoOptNeigh test
 add_executable(InterTwoOptNeighTest

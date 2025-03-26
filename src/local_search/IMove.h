@@ -8,6 +8,8 @@
 #include "data/Solution.h"
 #include "util/Logger.h"
 
+enum class MoveCategory { RouteOnly, SolutionModifying };
+
 /**
  * @brief Interface for local search moves using CRTP pattern
  *
@@ -15,7 +17,6 @@
  * using the Curiously Recurring Template Pattern (CRTP). It provides a unified
  * interface for move evaluation and application while allowing specific move
  * implementations to define their own logic.
- *
  * Requirements:
  * 1. Formatter Declaration:
  *    All move classes MUST declare a formatter for logging support:
@@ -50,8 +51,9 @@
  *    - Two routes: move.evaluate(data, route1, route2);
  *
  * @tparam Derived The concrete move class implementing this interface
+ * @tparam Category The move category (RouteOnly or SolutionModifying)
  */
-template <typename Derived>
+template <typename Derived, MoveCategory Category = MoveCategory::RouteOnly>
 struct IMove {
     /**
      * @brief Evaluates a potential move
@@ -88,8 +90,27 @@ struct IMove {
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Routes Before:");
         (..., (void(sol[indices]), SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices])));
 
-        static_cast<Derived*>(this)->template applyImpl<V>(sol[indices]...);
-        (..., sol[indices].syncStats(data));
+        if constexpr (Category == MoveCategory::SolutionModifying) {
+            static_cast<Derived*>(this)->template applyImpl<V>(data, sol, indices...);
+
+            // Clean up empty routes after modification
+            std::array<size_t, sizeof...(Indices)> empty_indices;
+            size_t count = 0;
+            (..., (sol[indices].empty() && (empty_indices[count++] = indices)));
+            // Delete from highest to lowest index to prevent invalidation
+            std::sort(empty_indices.begin(), empty_indices.begin() + count, std::greater<>());
+            for (size_t i = 0; i < count; ++i) {
+                sol.erase(sol.begin() + empty_indices[i]);
+            }
+
+            // Update statistics for remaining routes
+            for (auto& route : sol) {
+                route.syncStats(data);
+            }
+        } else {
+            static_cast<Derived*>(this)->template applyImpl<V>(sol[indices]...);
+            (..., sol[indices].syncStats(data));
+        }
 
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Routes After:");
         (..., (void(sol[indices]), SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices])));

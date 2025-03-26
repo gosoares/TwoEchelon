@@ -121,6 +121,15 @@ target_include_directories(IntraSwapNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(IntraSwapNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(IntraSwapNeighTest)
 
+# IntraSwapMove test
+add_executable(IntraSwapMoveTest
+    local_search/intra_moves/IntraSwapMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraSwapMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraSwapMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraSwapMoveTest)
+
 # NewRouteReinsertion test
 add_executable(NewRouteReinsertionNeighTest
     local_search/intra/NewRouteReinsertionNeighTest.cpp

@@ -10,7 +10,8 @@
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "YES",
                 "CMAKE_CXX_STANDARD_REQUIRED": "YES",
                 "CMAKE_CXX_STANDARD": "23",
-                "CMAKE_CXX_COMPILER": "g++-14"
+                "CMAKE_CXX_COMPILER": "g++-14",
+                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
             }
         },
         {

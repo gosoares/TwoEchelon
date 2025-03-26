@@ -22,16 +22,17 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
 
         auto& route = sol[r_index];
 
-        auto availableSatellites =
+        auto availableSources =
             data.sources | std::views::filter([&](int s) { return sol.nbFromSource(s) < data.maxVehiclesPerSource; });
 
         CostViol bestCost = route.costViol;
-        std::unique_ptr<NewRouteReinsertionMove<B>> bestMove = nullptr;
+        NewRouteReinsertionMove<B> bestMove(INVALID_INDEX, -1);
+        NewRouteReinsertionMove<B> move(0, 0);
 
-        for (size_t pos = 0; pos + B <= route.size(); pos++) {
-            for (int sat : availableSatellites) {
-                auto move = std::make_unique<NewRouteReinsertionMove<B>>(pos, sat);
-                auto eval = move->evaluate(data, route);
+        for (move.block.pos = 0; move.block.pos + B <= route.size(); move.block.pos++) {
+            for (int source : availableSources) {
+                move.source = source;  // Set the new source for the move
+                auto eval = move.evaluate(data, route);
                 if (eval < bestCost) {
                     bestCost = eval;
                     bestMove = std::move(move);  // Store the best move
@@ -39,8 +40,8 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
             }
         }
 
-        if (bestMove != nullptr) {
-            bestMove->apply(data, sol, r_index);
+        if (bestMove.block.pos != INVALID_INDEX) {
+            bestMove.apply(data, sol, r_index);
             return true;
         }
 

@@ -51,15 +51,14 @@ struct IntraSwapNeigh : public IntraNeighborhood {
         auto& route = sol[r];                      // Get the route to explore
         if (route.size() < B1 + B2) return false;  // Not enough vertices to swap
 
-        CostViol bestCost = route.costViol;                         // Initialize with current cost
-        std::unique_ptr<IntraSwapMove<B1, B2>> bestMove = nullptr;  // Initialize best move
-        route.syncStats(data);
+        CostViol bestCost = route.costViol;                            // Initialize with current cost
+        IntraSwapMove<B1, B2> bestMove(INVALID_INDEX, INVALID_INDEX);  // Initialize best move
+        IntraSwapMove<B1, B2> move(0, 0);                              // Reusable move object
 
         // First try blocks of size B1 swapping with blocks of size B2 after them
-        for (size_t i = 0; i + B1 <= route.size() - B2; i++) {
-            for (size_t j = i + B1; j + B2 <= route.size(); j++) {
-                auto move = std::make_unique<IntraSwapMove<B1, B2>>(i, j);
-                auto eval = move->evaluate(data, route);  // Evaluate the move
+        for (move.block1.pos = 0; move.block1.pos + B1 <= route.size() - B2; move.block1.pos++) {
+            for (move.block2.pos = move.block1.pos + B1; move.block2.pos + B2 <= route.size(); move.block2.pos++) {
+                auto eval = move.evaluate(data, route);  // Evaluate the move
                 if (eval < bestCost) {
                     bestCost = eval;
                     bestMove = std::move(move);
@@ -69,11 +68,10 @@ struct IntraSwapNeigh : public IntraNeighborhood {
 
         // If B1 != B2, also try blocks of size B2 swapping with blocks of size B1 after them
         if constexpr (B1 != B2) {
-            for (size_t j = 0; j + B2 <= route.size() - B1; j++) {
-                for (size_t i = j + B2; i + B1 <= route.size(); i++) {
+            for (move.block2.pos = 0; move.block2.pos + B2 <= route.size() - B1; move.block2.pos++) {
+                for (move.block1.pos = move.block2.pos + B2; move.block1.pos + B1 <= route.size(); move.block1.pos++) {
                     // Note: we swap the order of blocks in evaluate and apply
-                    auto move = std::make_unique<IntraSwapMove<B1, B2>>(i, j);
-                    auto eval = move->evaluate(data, route);
+                    auto eval = move.evaluate(data, route);
                     if (eval < bestCost) {
                         bestCost = eval;
                         bestMove = std::move(move);
@@ -83,9 +81,9 @@ struct IntraSwapNeigh : public IntraNeighborhood {
         }
 
         // Apply the best move if it improves the solution
-        if (bestMove != nullptr) {
-            bestMove->apply(data, sol, r);  // Apply the best move
-            return true;                    // Move was applied
+        if (bestMove.block1.pos != INVALID_INDEX) {
+            bestMove.apply(data, sol, r);  // Apply the best move
+            return true;                   // Move was applied
         }
         return false;
     }

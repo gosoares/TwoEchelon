@@ -4,6 +4,8 @@
 #include "data/Route.h"
 #include "data/Solution.h"
 
+static constexpr size_t INVALID_INDEX = std::numeric_limits<size_t>::max();  ///< Invalid index constant
+
 /**
  * @brief Base class for inter-route neighborhood structures in 2EVRP local search
  *

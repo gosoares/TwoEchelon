@@ -43,15 +43,15 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
     inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r) const {
         auto& route = sol[r];  // Get the route to explore
 
-        CostViol bestCost = route.costViol;                           // Initialize with current cost
-        std::unique_ptr<IntraReinsertionMove<B>> bestMove = nullptr;  // Initialize best move
+        CostViol bestCost = route.costViol;                              // Initialize with current cost
+        IntraReinsertionMove<B> bestMove(INVALID_INDEX, INVALID_INDEX);  // Initialize best move
+        IntraReinsertionMove<B> move(0, 0);                              // Reusable move object
 
         // For each block position
-        for (size_t i = 0; i + B <= route.size(); i++) {
+        for (move.block.pos = 0; move.block.pos + B <= route.size(); move.block.pos++) {
             // Evaluate positions before the block
-            for (size_t j = 0; j < i; j++) {
-                auto move = std::make_unique<IntraReinsertionMove<B>>(i, j);
-                auto eval = move->evaluate(data, route);
+            for (move.pos = 0; move.pos < move.block.pos; move.pos++) {
+                auto eval = move.evaluate(data, route);
                 if (eval < bestCost) {
                     bestCost = eval;
                     bestMove = std::move(move);
@@ -60,9 +60,8 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
 
             // Evaluate positions after the block
             // Start at i+B+1 to skip the current position
-            for (size_t j = i + B + 1; j <= route.size(); j++) {
-                auto move = std::make_unique<IntraReinsertionMove<B>>(i, j);
-                auto eval = move->evaluate(data, route);
+            for (move.pos = move.block.pos + B + 1; move.pos <= route.size(); move.pos++) {
+                auto eval = move.evaluate(data, route);
                 if (eval < bestCost) {
                     bestCost = eval;
                     bestMove = std::move(move);
@@ -71,8 +70,8 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
         }
 
         // Apply the best move if it improves the solution
-        if (bestMove != nullptr) {
-            bestMove->apply(data, sol, r);
+        if (bestMove.block.pos != INVALID_INDEX) {
+            bestMove.apply(data, sol, r);
             return true;  // Move was applied
         }
 

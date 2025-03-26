@@ -51,14 +51,14 @@ struct InterSwapNeigh : public InterNeighborhood {
     inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
         auto &route1 = sol[r1], route2 = sol[r2];  // Get the routes to explore
 
-        CostViol bestCost = route1.costViol + route2.costViol;      // Initialize with current cost
-        std::unique_ptr<InterSwapMove<B1, B2>> bestMove = nullptr;  // Initialize best move
+        CostViol bestCost = route1.costViol + route2.costViol;         // Initialize with current cost
+        InterSwapMove<B1, B2> bestMove(INVALID_INDEX, INVALID_INDEX);  // Initialize best move
+        InterSwapMove<B1, B2> move(0, 0);                              // Reusable move object
 
         // evaluate swap move for each valid block position in the routes
-        for (size_t i = 0; i + B1 <= route1.size(); i++) {
-            for (size_t j = 0; j + B2 <= route2.size(); j++) {
-                auto move = std::make_unique<InterSwapMove<B1, B2>>(i, j);
-                auto eval = move->evaluate(data, route1, route2);
+        for (move.block1.pos = 0; move.block1.pos + B1 <= route1.size(); move.block1.pos++) {
+            for (move.block2.pos = 0; move.block2.pos + B2 <= route2.size(); move.block2.pos++) {
+                auto eval = move.evaluate(data, route1, route2);
                 if (eval < bestCost) {
                     bestCost = eval;
                     bestMove = std::move(move);
@@ -67,8 +67,8 @@ struct InterSwapNeigh : public InterNeighborhood {
         }
 
         // Apply the best move if it improves the solution
-        if (bestMove != nullptr) {
-            bestMove->apply(data, sol, r1, r2);
+        if (bestMove.block1.pos != INVALID_INDEX) {
+            bestMove.apply(data, sol, r1, r2);
             return true;  // Move was applied
         }
 

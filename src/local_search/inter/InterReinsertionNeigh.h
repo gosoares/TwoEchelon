@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <numeric>
 #include <vector>
 
@@ -25,7 +26,7 @@
  * - Efficient block moves using erase/insert operations
  * - Compile-time unrolled loops for load updates
  */
-template <std::size_t B = 1>
+template <size_t B = 1>
 struct InterReinsertionNeigh : public InterNeighborhood {
     static_assert(B > 0, "Block size must be greater than zero");
 
@@ -50,24 +51,24 @@ struct InterReinsertionNeigh : public InterNeighborhood {
     inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
         auto &route1 = sol[r1], route2 = sol[r2];  // Get the routes to explore
 
-        CostViol bestCost = route1.costViol + route2.costViol;        // Initialize with current cost
-        std::unique_ptr<InterReinsertionMove<B>> bestMove = nullptr;  // Initialize best move
+        CostViol bestCost = route1.costViol + route2.costViol;           // Initialize with current cost
+        InterReinsertionMove<B> bestMove(INVALID_INDEX, INVALID_INDEX);  // Initialize best move
+        InterReinsertionMove<B> move(0, 0);                              // Reusable move object
 
         // Try moving blocks from route1 to route2
-        for (size_t sourcePos = 0; sourcePos + B <= route1.size(); sourcePos++) {
-            for (size_t dstPos = 0; dstPos <= route2.size(); dstPos++) {
-                auto move = std::make_unique<InterReinsertionMove<B>>(sourcePos, dstPos);
-                auto eval = move->evaluate(data, route1, route2);
+        for (move.srcBlock.pos = 0; move.srcBlock.pos + B <= route1.size(); move.srcBlock.pos++) {
+            for (move.dstPos = 0; move.dstPos <= route2.size(); move.dstPos++) {
+                auto eval = move.evaluate(data, route1, route2);
                 if (eval < bestCost) {
                     bestCost = eval;
-                    bestMove = std::move(move);
+                    bestMove = std::move(move);  // Move assign the better move
                 }
             }
         }
 
         // Apply the best move if it improves the solution
-        if (bestMove != nullptr) {
-            bestMove->apply(data, sol, r1, r2);
+        if (bestMove.dstPos != INVALID_INDEX) {
+            bestMove.apply(data, sol, r1, r2);
             return true;  // Move was applied
         }
 

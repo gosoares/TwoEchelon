@@ -37,14 +37,14 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
     inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r) const {
         Route<V>& route = sol[r];
         CostViol bestCost = route.costViol;  // Initialize with current cost
-        std::unique_ptr<IntraTwoOptMove> bestMove = nullptr;
+        IntraTwoOptMove bestMove(INVALID_INDEX, INVALID_INDEX);
+        IntraTwoOptMove move(0, 0);
 
         // For each first edge
-        for (size_t pos1 = 0; pos1 < route.size(); pos1++) {
+        for (move.i = 0; move.i < route.size(); move.i++) {
             // For each second edge
-            for (size_t pos2 = pos1 + 3; pos2 < route.size(); pos2++) {
-                auto move = std::make_unique<IntraTwoOptMove>(pos1, pos2);
-                auto eval = move->evaluate(data, route);  // Evaluate the move
+            for (move.j = move.i + 3; move.j < route.size(); move.j++) {
+                auto eval = move.evaluate(data, route);  // Evaluate the move
                 if (eval < bestCost) {
                     bestCost = eval;
                     bestMove = std::move(move);  // Store the best move
@@ -53,8 +53,8 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
         }
 
         // Apply the best move if it improves the solution
-        if (bestMove != nullptr) {
-            bestMove->apply(data, sol, r);
+        if (bestMove.i != INVALID_INDEX) {
+            bestMove.apply(data, sol, r);
             return true;  // Move was applied
         }
 

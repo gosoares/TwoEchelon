@@ -14,7 +14,7 @@
  */
 template <size_t B>
 struct Block {
-    const size_t pos;  ///< Starting position of the block in the route
+    size_t pos;  ///< Starting position of the block in the route
 
     /// @brief Returns the index of the first element in the block
     inline size_t first() const { return pos; }

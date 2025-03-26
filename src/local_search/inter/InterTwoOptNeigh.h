@@ -63,14 +63,14 @@ class InterTwoOptNeigh : public InterNeighborhood {
         if (route1.source != route2.source) return false;  // Only consider routes from the same source
 
         CostViol bestCost = route1.costViol + route2.costViol;
-        std::unique_ptr<InterTwoOptMove> bestMove = nullptr;
+        InterTwoOptMove bestMove(INVALID_INDEX, INVALID_INDEX);  // Initialize best move
+        InterTwoOptMove move(0, 0);                              // Reusable move object
 
         // For each edge in first route
-        for (size_t i = 0; i < route1.size(); i++) {
+        for (move.i = 0; move.i < route1.size(); move.i++) {
             // For each edge in second route
-            for (size_t j = 0; j < route2.size(); j++) {
-                auto move = std::make_unique<InterTwoOptMove>(i, j);
-                auto eval = move->evaluate(data, route1, route2);
+            for (move.j = 0; move.j < route2.size(); move.j++) {
+                auto eval = move.evaluate(data, route1, route2);
                 if (eval < bestCost) {
                     bestCost = eval;
                     bestMove = std::move(move);
@@ -79,8 +79,8 @@ class InterTwoOptNeigh : public InterNeighborhood {
         }
 
         // Apply the best move if found
-        if (bestMove != nullptr) {
-            bestMove->apply(data, sol, r1, r2);
+        if (bestMove.i != INVALID_INDEX) {
+            bestMove.apply(data, sol, r1, r2);
             return true;
         }
 

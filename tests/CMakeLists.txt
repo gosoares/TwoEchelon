@@ -167,6 +167,24 @@ gtest_discover_tests(InterTwoOptMoveTest)
 
 gtest_discover_tests(InterTwoOptNeighTest)
 
+# InterReinsertionMove test
+add_executable(InterReinsertionMoveTest
+    local_search/inter_moves/InterReinsertionMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterReinsertionMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterReinsertionMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterReinsertionMoveTest)
+
+# InterReinsertionNeigh test
+add_executable(InterReinsertionNeighTest
+    local_search/inter/InterReinsertionNeighTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterReinsertionNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterReinsertionNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterReinsertionNeighTest)
+
 # JsonSerializer test
 add_executable(JsonSerializerTest
     util/JsonSerializerTest.cpp

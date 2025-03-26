@@ -10,6 +10,7 @@
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"
+#include "local_search/inter_moves/InterReinsertionMove.h"
 
 /**
  * @brief Inter-route block reinsertion neighborhood for the 2EVRP
@@ -46,132 +47,39 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    inline bool explore(const EchelonData& data, Route<V>& route1, Route<V>& route2) {
-        CostViol bestCost = route1.costViol + route2.costViol;  // Initialize with current cost
-        size_t bestSourcePos = -1, bestDstPos = -1;
-        bool fromRoute1 = true;
+    inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
+        auto &route1 = sol[r1], route2 = sol[r2];  // Get the routes to explore
+
+        CostViol bestCost = route1.costViol + route2.costViol;        // Initialize with current cost
+        std::unique_ptr<InterReinsertionMove<B>> bestMove = nullptr;  // Initialize best move
 
         // Try moving blocks from route1 to route2
         for (size_t sourcePos = 0; sourcePos + B <= route1.size(); sourcePos++) {
             for (size_t dstPos = 0; dstPos <= route2.size(); dstPos++) {
-                CostViol eval = this->evaluate(data, route1, route2, sourcePos, dstPos);
+                auto move = std::make_unique<InterReinsertionMove<B>>(sourcePos, dstPos);
+                auto eval = move->evaluate(data, route1, route2);
                 if (eval < bestCost) {
                     bestCost = eval;
-                    bestSourcePos = sourcePos, bestDstPos = dstPos;
-                    fromRoute1 = true;
-                }
-            }
-        }
-
-        // Try moving blocks from route2 to route1
-        for (size_t sourcePos = 0; sourcePos + B <= route2.size(); sourcePos++) {
-            for (size_t dstPost = 0; dstPost <= route1.size(); dstPost++) {
-                CostViol eval = this->evaluate(data, route2, route1, sourcePos, dstPost);
-                if (eval < bestCost) {
-                    bestCost = eval;
-                    bestSourcePos = sourcePos, bestDstPos = dstPost;
-                    fromRoute1 = false;
+                    bestMove = std::move(move);
                 }
             }
         }
 
         // Apply the best move if it improves the solution
-        if (bestSourcePos != -1 && bestDstPos != -1) {
-            if (fromRoute1) {
-                this->apply(data, route1, route2, bestSourcePos, bestDstPos);
-            } else {
-                this->apply(data, route2, route1, bestSourcePos, bestDstPos);
-            }
+        if (bestMove != nullptr) {
+            bestMove->apply(data, sol, r1, r2);
             return true;  // Move was applied
         }
 
         return false;
     }
 
-    /**
-     * @brief Evaluates moving a block from one route to another
-     *
-     * Uses compile-time evaluation of block operations:
-     * 1. Computes cost changes from reconnecting route segments
-     * 2. Updates route loads using fold expressions
-     * 3. Checks capacity violations
-     *
-     * @param data Problem instance data
-     * @param srcRoute Source route containing the block to move
-     * @param dstRoute Destination route to insert the block
-     * @param i Starting position of block in source route
-     * @param j Insertion position in destination route
-     * @return CostViol the sum of the cost and capacity violations
-     */
-    template <typename V>
-    inline CostViol evaluate(const EchelonData& data, Route<V>& srcRoute, Route<V>& dstRoute, int srcPos, int dstPos) {
-        // Cache endpoints for efficient access
-        const auto blockPrev = srcRoute.getPrevId(srcPos);          // Vertex before block in source
-        const auto blockNext = srcRoute.getNextId(srcPos + B - 1);  // Vertex after block in source
-        const auto blockFirst = srcRoute[srcPos];                   // First vertex in block
-        const auto blockLast = srcRoute[srcPos + B - 1];            // Last vertex in block
-        const auto dstPrev = dstRoute.getPrevId(dstPos);            // Vertex before insertion in destination
-        const auto dstNext = dstRoute.getNextId(dstPos - 1);        // Vertex after insertion in destination
+    bool symmetric() const { return false; }
 
-        // Calculate cost change
-        // Remove:
-        // 1. Edge before block in source: (blockPrev -> blockFirst)
-        // 2. Edge after block in source: (blockLast -> blockNext)
-        // 3. Edge at insertion point: (dstPrev -> dstNext)
-        const auto oldDist = data.distance(blockPrev, blockFirst) + data.distance(blockLast, blockNext) +
-                             data.distance(dstPrev, dstNext);
-
-        // Add:
-        // 1. Edge closing gap in source: (blockPrev -> blockNext)
-        // 2. Edge before inserted block: (dstPrev -> blockFirst)
-        // 3. Edge after inserted block: (blockLast -> dstNext)
-        const auto newDist = data.distance(blockPrev, blockNext) + data.distance(dstPrev, blockFirst) +
-                             data.distance(blockLast, dstNext);
-        const auto deltaCost = newDist - oldDist;
-
-        // Get block load using the new cumulative load feature
-        const auto blockLoad = srcRoute.getBlockLoad(srcPos, srcPos + B - 1);
-
-        // Check capacity violations
-        const auto srcNewViol = std::max(0, srcRoute.load() - blockLoad - data.vehicleCapacity);
-        const auto dstNewViol = std::max(0, dstRoute.load() + blockLoad - data.vehicleCapacity);
-
-        return CostViol(srcRoute.costViol.cost + dstRoute.costViol.cost + deltaCost, srcNewViol + dstNewViol);
+    bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2) const override {
+        return explore<FeVertex>(data, sol, r1, r2);
     }
-
-    /**
-     * @brief Applies a block move between routes
-     *
-     * Efficiently moves the block using vector operations:
-     * 1. Extract block from source route
-     * 2. Insert block into destination route
-     * 3. Update route statistics
-     *
-     * @param data Problem instance data
-     * @param srcRoute Source route to remove block from
-     * @param dstRoute Destination route to insert block into
-     * @param i Starting position of block in source route
-     * @param j Insertion position in destination route
-     */
-    template <typename V>
-    inline void apply(const EchelonData& data, Route<V>& srcRoute, Route<V>& dstRoute, int i, int j) {
-        // Extract block from source route
-        auto first = srcRoute.begin() + i;
-        auto last = srcRoute.begin() + i + B;
-
-        // Insert block into destination route
-        dstRoute.insert(dstRoute.begin() + j, first, last);
-        srcRoute.erase(first, last);
-
-        // Update route statistics
-        srcRoute.syncStats(data);
-        dstRoute.syncStats(data);
-    }
-
-    bool explore(const EchelonData& data, Route<FeVertex>& route1, Route<FeVertex>& route2) {
-        return explore<FeVertex>(data, route1, route2);
-    }
-    bool explore(const EchelonData& data, Route<int>& route1, Route<int>& route2) {
-        return explore<int>(data, route1, route2);
+    bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r1, size_t r2) const override {
+        return explore<int>(data, sol, r1, r2);
     }
 };

@@ -49,8 +49,8 @@ void run(const Data& data, const ExecutionParameters& params) {
     std::vector<std::unique_ptr<InterNeighborhood>> interNeighs;
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 1>>());
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
-    // interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
-    // interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
+    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
+    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
     interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
 
     IntraRVND intraRVND(rng, intraNeighs);

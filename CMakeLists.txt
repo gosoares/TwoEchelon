@@ -62,6 +62,7 @@ set(MOVES
     src/local_search/intra_moves/IntraSwapMove.h
     src/local_search/inter_moves/InterSwapMove.h
     src/local_search/inter_moves/InterTwoOptMove.h
+    src/local_search/inter_moves/InterReinsertionMove.h
 )
 
 set(NEIGHBORHOODS

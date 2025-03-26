@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.23)
+cmake_minimum_required(VERSION 3.25)
 project(2ECVRP VERSION 0.1.0 LANGUAGES C CXX)
 
 enable_testing()
@@ -106,6 +106,8 @@ target_include_directories(2ECVRP PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${JSON_INC_DIR}
 )
+
+add_subdirectory(tests/profile)
 
 # Add tests directory
 add_subdirectory(tests)

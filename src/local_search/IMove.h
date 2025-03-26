@@ -86,13 +86,13 @@ struct IMove {
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "########################################");
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Applying: {}", *static_cast<Derived*>(this));
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Routes Before:");
-        (..., SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices]));
+        (..., (void(sol[indices]), SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices])));
 
         static_cast<Derived*>(this)->template applyImpl<V>(sol[indices]...);
         (..., sol[indices].syncStats(data));
 
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Routes After:");
-        (..., SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices]));
+        (..., (void(sol[indices]), SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices])));
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "########################################");
     }
 };

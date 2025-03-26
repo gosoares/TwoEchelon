@@ -85,10 +85,27 @@ struct IMove {
      */
     template <typename V, typename... Indices>
     void apply(const EchelonData& data, EchelonSolution<V>& sol, Indices... indices) {
+#ifdef MOVES_CHECKS
+        const auto expectedEval = evaluate(data, sol[indices]...);
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "########################################");
-        SPDLOG_LOGGER_DEBUG(Logger::algo(), "Applying: {}", *static_cast<Derived*>(this));
-        SPDLOG_LOGGER_DEBUG(Logger::algo(), "Routes Before:");
+        SPDLOG_LOGGER_DEBUG(Logger::algo(), "Applying: {} Evaluated at {}", *static_cast<Derived*>(this), expectedEval);
+        auto SPDLOG_LOGGER_DEBUG(Logger::algo(), "Routes Before:");
         (..., (void(sol[indices]), SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices])));
+
+        const auto currentRoutesEval = (... + sol[indices].costViol);
+        const auto expectedTotalEval =
+            expectedEval - currentRoutesEval +
+            std::accumulate(sol.begin(), sol.end(), CostViol::zero(), [](const CostViol& acc, const auto& route) {
+                return acc + route.costViol;
+            });
+
+        if (currentRoutesEval < expectedEval) {
+            const auto msg =
+                fmt::format("Current routes evaluation {} is less than expected {}", currentRoutesEval, expectedEval);
+            SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
+            throw std::runtime_error(msg);
+        }
+#endif
 
         if constexpr (Category == MoveCategory::SolutionModifying) {
             static_cast<Derived*>(this)->template applyImpl<V>(data, sol, indices...);
@@ -112,8 +129,21 @@ struct IMove {
             (..., sol[indices].syncStats(data));
         }
 
+#ifdef MOVES_CHECKS
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Routes After:");
         (..., (void(sol[indices]), SPDLOG_LOGGER_DEBUG(Logger::algo(), "{}", sol[indices])));
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "########################################");
+
+        auto totalEval =
+            std::accumulate(sol.begin(), sol.end(), CostViol::zero(), [](const CostViol& acc, const auto& route) {
+                return acc + route.costViol;
+            });
+
+        if (totalEval != expectedTotalEval) {
+            const auto msg = fmt::format("Total evaluation mismatch: {} vs {}", totalEval, expectedTotalEval);
+            SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
+            throw std::runtime_error(msg);
+        }
+#endif
     }
 };

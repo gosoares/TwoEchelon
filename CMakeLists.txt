@@ -102,7 +102,10 @@ add_executable(2ECVRP
     ${UTILS}
 )
 
-add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
+add_compile_definitions(
+    PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
+    $<$<CONFIG:Debug>:DEBUG_BUILD> # add DEBUG_BUILD definition for Debug build
+)
 
 target_link_libraries(2ECVRP PRIVATE
     ilocplex

@@ -37,6 +37,7 @@ set(DATA
     src/data/Route.h src/data/Vertex.h
     src/data/Solution.h
     src/data/RoutePool.h
+    src/data/Block.h
 )
 
 set(ALGORITHMS
@@ -54,6 +55,17 @@ set(ALGORITHMS
 
     src/algos/perturbation/IPerturbationAlgo.h
     src/algos/perturbation/DestroyAndRepairAlgo.h
+)
+
+set(MOVES
+    src/local_search/IMove.h
+    src/local_search/intra_moves/IntraSwapMove.h
+    src/local_search/intra_moves/IntraReinsertionMove.h
+    src/local_search/intra_moves/IntraTwoOptMove.h
+    src/local_search/intra_moves/NewRouteReinsertionMove.h
+    src/local_search/inter_moves/InterSwapMove.h
+    src/local_search/inter_moves/InterTwoOptMove.h
+    src/local_search/inter_moves/InterReinsertionMove.h
 )
 
 set(NEIGHBORHOODS
@@ -84,12 +96,16 @@ set(UTILS
 add_executable(2ECVRP
     src/main.cpp
     ${DATA}
-    ${ALGORITHMS}
+    ${MOVES}
     ${NEIGHBORHOODS}
+    ${ALGORITHMS}
     ${UTILS}
 )
 
-add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
+add_compile_definitions(
+    PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
+    $<$<CONFIG:Debug>:DEBUG_BUILD> # add DEBUG_BUILD definition for Debug build
+)
 
 target_link_libraries(2ECVRP PRIVATE
     ilocplex

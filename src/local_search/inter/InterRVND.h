@@ -20,6 +20,9 @@ struct InterRVND {
     std::vector<std::unique_ptr<InterNeighborhood>> neighborhoods;  // Collection of inter-route neighborhood operations
     IntraRVND& intraRVND;  // Reference to intra-route optimizer for post-move improvements
 
+    ///< Pairs of route indices (i,j) where i < j, used for route-based local search moves
+    std::vector<std::pair<int, int>> routePairs;
+
     explicit InterRVND(RNG& rng, std::vector<std::unique_ptr<InterNeighborhood>>& neighborhoods, IntraRVND& intraRVND)
         : rng(rng)
         , neighborhoods(std::move(neighborhoods))
@@ -52,11 +55,9 @@ struct InterRVND {
             this->rng.shuffle(this->neighborhoods.begin(), this->neighborhoods.end());
             for (const auto& neighborhood : this->neighborhoods) {
                 // Shuffle route pairs to explore in a random order
-                solution.syncRoutePairs();
-                this->rng.shuffle(solution.routePairs.begin(), solution.routePairs.end());
 
-                for (const auto& [r1, r2] : solution.routePairs) {
-                    if (neighborhood->explore(data, solution[r1], solution[r2])) {
+                for (const auto& [r1, r2] : shuffledRoutePairs(solution, neighborhood->symmetric())) {
+                    if (neighborhood->explore(data, solution, r1, r2)) {
                         // Delete route if empty after move, else apply intra-route improvement
                         if (solution[r2].empty()) {
                             solution.erase(solution.begin() + r2);
@@ -81,5 +82,28 @@ struct InterRVND {
         }
 
         return foundAnyImprovement;
+    }
+
+    /** @brief Synchronize `this->routePairs` with the current routes */
+    template <typename V>
+    const std::vector<std::pair<int, int>>& shuffledRoutePairs(const EchelonSolution<V>& sol, bool symmetric) {
+        this->routePairs.clear();
+        for (int i = 0; i < sol.size(); ++i) {
+            for (int j = i + 1; j < sol.size(); ++j) {
+                this->routePairs.emplace_back(i, j);
+            }
+        }
+
+        if (!symmetric) {
+            // If not symmetric, we can also add the reverse pairs
+            for (int i = 1; i < sol.size(); ++i) {
+                for (int j = 0; j < i; ++j) {
+                    this->routePairs.emplace_back(i, j);
+                }
+            }
+        }
+
+        this->rng.shuffle(this->routePairs.begin(), this->routePairs.end());
+        return this->routePairs;
     }
 };

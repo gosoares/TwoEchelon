@@ -121,7 +121,61 @@ target_include_directories(IntraSwapNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(IntraSwapNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(IntraSwapNeighTest)
 
-# NewRouteReinsertion test
+# IntraReinsertionMove test
+add_executable(IntraReinsertionMoveTest
+    local_search/intra_moves/IntraReinsertionMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraReinsertionMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraReinsertionMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraReinsertionMoveTest)
+
+# IntraReinsertionNeigh test
+add_executable(IntraReinsertionNeighTest
+    local_search/intra/IntraReinsertionNeighTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraReinsertionNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraReinsertionNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraReinsertionNeighTest)
+
+# IntraTwoOptMove test
+add_executable(IntraTwoOptMoveTest
+    local_search/intra_moves/IntraTwoOptMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraTwoOptMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraTwoOptMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraTwoOptMoveTest)
+
+# IntraTwoOptNeigh test
+add_executable(IntraTwoOptNeighTest
+    local_search/intra/IntraTwoOptNeighTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraTwoOptNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraTwoOptNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraTwoOptNeighTest)
+
+# IntraSwapMove test
+add_executable(IntraSwapMoveTest
+    local_search/intra_moves/IntraSwapMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(IntraSwapMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(IntraSwapMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(IntraSwapMoveTest)
+
+# InterSwapMove test
+add_executable(InterSwapMoveTest
+    local_search/inter_moves/InterSwapMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterSwapMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterSwapMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterSwapMoveTest)
+
+# NewRouteReinsertion tests
 add_executable(NewRouteReinsertionNeighTest
     local_search/intra/NewRouteReinsertionNeighTest.cpp
     ../src/data/Data.cpp
@@ -130,6 +184,14 @@ target_include_directories(NewRouteReinsertionNeighTest PRIVATE ${CMAKE_SOURCE_D
 target_link_libraries(NewRouteReinsertionNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(NewRouteReinsertionNeighTest)
 
+add_executable(NewRouteReinsertionMoveTest
+    local_search/intra_moves/NewRouteReinsertionMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(NewRouteReinsertionMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(NewRouteReinsertionMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(NewRouteReinsertionMoveTest)
+
 # InterTwoOptNeigh test
 add_executable(InterTwoOptNeighTest
     local_search/inter/InterTwoOptNeighTest.cpp
@@ -137,7 +199,35 @@ add_executable(InterTwoOptNeighTest
 )
 target_include_directories(InterTwoOptNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(InterTwoOptNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+
+# InterTwoOptMove test
+add_executable(InterTwoOptMoveTest
+    local_search/inter_moves/InterTwoOptMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterTwoOptMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterTwoOptMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterTwoOptMoveTest)
+
 gtest_discover_tests(InterTwoOptNeighTest)
+
+# InterReinsertionMove test
+add_executable(InterReinsertionMoveTest
+    local_search/inter_moves/InterReinsertionMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterReinsertionMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterReinsertionMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterReinsertionMoveTest)
+
+# InterReinsertionNeigh test
+add_executable(InterReinsertionNeighTest
+    local_search/inter/InterReinsertionNeighTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterReinsertionNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterReinsertionNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterReinsertionNeighTest)
 
 # JsonSerializer test
 add_executable(JsonSerializerTest
@@ -167,3 +257,4 @@ foreach(target ${AllTargets}) # Add dependencies for any target that ends with "
         add_dependencies(AllTests ${target})
     endif()
 endforeach()
+

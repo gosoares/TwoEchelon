@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "../../src/data/Block.h"
 #include "../../src/data/EchelonData.h"
 #include "../../src/data/Route.h"
 #include "../../src/data/Vertex.h"
@@ -66,9 +67,9 @@ TEST_F(RouteTest, TestSecondEchelonRouteSyncStats) {
     EXPECT_TRUE(route.isFeasible());
 
     // Test cumulative loads
-    EXPECT_EQ(route.getBlockLoad(0, 0), 3);  // first vertex
-    EXPECT_EQ(route.getBlockLoad(1, 1), 4);  // second vertex
-    EXPECT_EQ(route.getBlockLoad(0, 1), 7);  // both vertices
+    EXPECT_EQ(route.getBlockLoad(Block<1>{0}), 3);  // first vertex
+    EXPECT_EQ(route.getBlockLoad(Block<1>{1}), 4);  // second vertex
+    EXPECT_EQ(route.getBlockLoad(Block<2>{0}), 7);  // both vertices
 }
 
 TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
@@ -84,9 +85,9 @@ TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
     EXPECT_FALSE(route.isFeasible());
 
     // Test cumulative loads
-    EXPECT_EQ(route.getBlockLoad(0, 0), 8);   // first vertex
-    EXPECT_EQ(route.getBlockLoad(1, 1), 4);   // second vertex
-    EXPECT_EQ(route.getBlockLoad(0, 1), 12);  // both vertices
+    EXPECT_EQ(route.getBlockLoad(Block<1>{0}), 8);   // first vertex
+    EXPECT_EQ(route.getBlockLoad(Block<1>{1}), 4);   // second vertex
+    EXPECT_EQ(route.getBlockLoad(Block<2>{0}), 12);  // both vertices
 }
 
 TEST_F(RouteTest, TestVectorLikeInterface) {

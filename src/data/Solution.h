@@ -20,31 +20,13 @@ template <typename V>
 struct EchelonSolution : private std::vector<Route<V>> {
     using Base = std::vector<Route<V>>;
 
-    std::vector<std::pair<int, int>>
-        routePairs;  ///< Pairs of route indices (i,j) where i < j, used for route-based local search moves
-
     explicit EchelonSolution(std::vector<Route<V>>&& routes = {})
-        : Base(std::move(routes)) {
-        this->syncRoutePairs();
-    }
+        : Base(std::move(routes)) {}
 
     /** @brief Create and return a new Route */
     Route<V>& newRoute(int source) {
         this->emplace_back(source);
         return this->back();
-    }
-
-    /** @brief Synchronize `this->routePairs` with the current routes */
-    void syncRoutePairs() {
-        if (2 * this->routePairs.size() == this->size() * (this->size() - 1))
-            return;  // No need to update if size is the same
-
-        this->routePairs.clear();
-        for (int i = 0; i < this->size(); ++i) {
-            for (int j = i + 1; j < this->size(); ++j) {
-                this->routePairs.emplace_back(i, j);
-            }
-        }
     }
 
     /** @brief Get the number of routes from a given source */
@@ -98,8 +80,6 @@ struct Solution {
     void syncStats() {
         this->syncSatelliteDemands();
         this->syncCostViol();
-        this->fe.syncRoutePairs();
-        this->se.syncRoutePairs();
     }
 
     /** @brief Synchronize `this->satelliteDemands` with the current routes  */

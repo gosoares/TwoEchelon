@@ -2,6 +2,7 @@
 
 #include "data/EchelonData.h"
 #include "data/Route.h"
+#include "data/Solution.h"
 #include "local_search/inter/InterTwoOptNeigh.h"
 
 class InterTwoOptNeighTest : public ::testing::Test {
@@ -11,170 +12,140 @@ class InterTwoOptNeighTest : public ::testing::Test {
     InterTwoOptNeighTest()
         : data(
               1,      // nbSources (depot)
-              10,     // nbDestinations (2 satellites + 8 customers)
-              5,      // nbVehicles
+              7,      // nbDestinations (2 satellites + 5 customers)
+              3,      // nbVehicles
               2,      // maxVehiclesPerSource
               100,    // vehicleCapacity
-              []() {  // Initialize distances
-                  std::vector<std::vector<double>> dist(11, std::vector<double>(11, 1000.0));
-                  // Create a grid network with customers 3-10
-                  dist[3][4] = dist[4][3] = 5.0;  // horizontal edges row 1
-                  dist[5][6] = dist[6][5] = 5.0;
-                  dist[7][8] = dist[8][7] = 5.0;
-                  dist[9][10] = dist[10][9] = 5.0;
-                  dist[3][5] = dist[5][3] = 8.0;  // vertical edges
-                  dist[5][7] = dist[7][5] = 8.0;
-                  dist[7][9] = dist[9][7] = 8.0;
-                  dist[4][6] = dist[6][4] = 8.0;
-                  dist[6][8] = dist[8][6] = 8.0;
-                  dist[8][10] = dist[10][8] = 8.0;
+              []() {  // Initialize distances with a lambda
+                  std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
+                  // Route 1 distances (3->4->5)
+                  dist[3][4] = dist[4][3] = 5.0;   // c1 <-> c2
+                  dist[4][5] = dist[5][4] = 8.0;   // c2 <-> c3
+                  dist[3][5] = dist[5][3] = 15.0;  // c1 <-> c3 (worse than going through c2)
+                  // Route 2 distances (6->7)
+                  dist[6][7] = dist[7][6] = 4.0;  // c4 <-> c5
+                  // Inter-route distances
+                  dist[5][6] = dist[6][5] = 3.0;  // c3 <-> c4 (good connection)
+                  dist[4][7] = dist[7][4] = 7.0;  // c2 <-> c5
                   return dist;
               }(),
-              {0, 0, 0, 20, 30, 25, 15, 10, 20, 15, 25},  // Demands
-              std::views::iota(1, 3),                     // sources range (satellites)
-              std::views::iota(3, 11)                     // destinations range (customers)
+              std::vector<int>(8, 10),  // demands
+              std::views::iota(1, 3),   // sources range (satellites)
+              std::views::iota(3, 8)    // destinations range (customers)
           ) {}
 
-    void verifyRouteSequence(const Route<int>& route, const std::vector<int>& expected, const std::string& msg = "") {
-        ASSERT_EQ(route.size(), expected.size()) << msg << " Route size mismatch";
+    Solution createTestSolution() {
+        Solution solution(2);  // 2 satellites
+
+        // Create route 1: 3->4->5
+        auto& route1 = solution.se.newRoute(1);  // from satellite 1
+        route1.push_back(3);                     // customer1
+        route1.push_back(4);                     // customer2
+        route1.push_back(5);                     // customer3
+        route1.syncStats(data);
+
+        // Create route 2: 6->7
+        auto& route2 = solution.se.newRoute(1);  // also from satellite 1
+        route2.push_back(6);                     // customer4
+        route2.push_back(7);                     // customer5
+        route2.syncStats(data);
+
+        // Create route 3: from different satellite (should be ignored)
+        auto& route3 = solution.se.newRoute(2);
+        route3.push_back(3);
+        route3.syncStats(data);
+
+        solution.syncStats();
+        return solution;
+    }
+
+    void verifyRouteSequence(const Route<int>& route, const std::vector<int>& expected) {
+        ASSERT_EQ(route.size(), expected.size());
         for (size_t i = 0; i < expected.size(); i++) {
-            EXPECT_EQ(route[i], expected[i]) << msg << " Mismatch at position " << i;
+            EXPECT_EQ(route[i], expected[i]);
         }
-    }
-
-    void verifyRouteCosts(
-        const Route<int>& route1, const Route<int>& route2, const CostViol& expectedCost, const std::string& msg = ""
-    ) {
-        CostViol actualCost = route1.costViol + route2.costViol;
-        EXPECT_EQ(actualCost, expectedCost) << msg;
-    }
-
-    double calculateTotalDistance(const Route<int>& route) {
-        double dist = 0;
-        for (size_t i = 0; i < route.size() - 1; i++) {
-            dist += data.distance(route[i], route[i + 1]);
-        }
-        return dist;
     }
 };
 
-// Test forward move with 5-vertex routes
-TEST_F(InterTwoOptNeighTest, ForwardMoveWithLargeRoutes) {
-    // Initial routes:
-    // Route1: 3 -> 5 -> 7 -> 9 -> 4
-    // Route2: 6 -> 8 -> 10
-    Route<int> route1(1, {3, 5, 7, 9, 4});
-    route1.syncStats(data);
-
-    Route<int> route2(1, {6, 8, 10});
-    route2.syncStats(data);
-
-    CostViol beforeCost = route1.costViol + route2.costViol;
-    double beforeDist = calculateTotalDistance(route1) + calculateTotalDistance(route2);
-
+// Test that neighborhood only considers routes from the same source
+TEST_F(InterTwoOptNeighTest, ConsidersSameSourceOnly) {
+    auto solution = createTestSolution();
     InterTwoOptNeigh neigh;
-    auto [evalCost, crossed] = neigh.evaluate(data, route1, route2, 1, 1);
-    EXPECT_FALSE(crossed) << "Should choose forward move for better cost";
 
-    neigh.apply(data, route1, route2, 1, 1, false);
+    // Try to explore route from satellite 1 with route from satellite 2
+    const bool improved = neigh.explore(data, solution.se, 0, 2);
 
-    // After forward move at position 1:
-    // Route1: 3 -> 5 -> 10           (first part of route1 + end of route2)
-    // Route2: 6 -> 8 -> 7 -> 9 -> 4  (first part of route2 + end of route1)
-    verifyRouteSequence(route1, {3, 5, 10}, "Route1 after forward move");
-    verifyRouteSequence(route2, {6, 8, 7, 9, 4}, "Route2 after forward move");
-
-    // Verify evaluated cost matches actual cost
-    CostViol actualCost = route1.costViol + route2.costViol;
-    EXPECT_EQ(actualCost, evalCost) << "Actual cost should match evaluated cost";
-
-    // Verify distance change matches cost change
-    double afterDist = calculateTotalDistance(route1) + calculateTotalDistance(route2);
-    EXPECT_EQ(afterDist - beforeDist, evalCost.cost - beforeCost.cost) << "Distance change should match cost change";
-}
-
-// Test crossed move with 5-vertex routes
-TEST_F(InterTwoOptNeighTest, CrossedMoveWithLargeRoutes) {
-    // Initial routes:
-    // Route1: 3 -> 5 -> 7 -> 9 -> 4
-    // Route2: 6 -> 8 -> 10
-    Route<int> route1(1, {3, 5, 7, 9, 4});
-    route1.syncStats(data);
-
-    Route<int> route2(1, {6, 8, 10});
-    route2.syncStats(data);
-
-    CostViol beforeCost = route1.costViol + route2.costViol;
-    double beforeDist = calculateTotalDistance(route1) + calculateTotalDistance(route2);
-
-    InterTwoOptNeigh neigh;
-    auto [evalCost, crossed] = neigh.evaluate(data, route1, route2, 2, 1);
-
-    neigh.apply(data, route1, route2, 2, 1, true);
-
-    // After crossed move at position 2,1:
-    // For route1: Keep [3,5,7], add reversed [8,6]
-    // For route2: Add reversed [9,4], keep [10]
-    verifyRouteSequence(route1, {3, 5, 7, 8, 6}, "Route1 after crossed move");
-    verifyRouteSequence(route2, {4, 9, 10}, "Route2 after crossed move");
-
-    // Verify evaluated cost matches actual cost
-    CostViol actualCost = route1.costViol + route2.costViol;
-    EXPECT_EQ(actualCost, evalCost) << "Actual cost should match evaluated cost";
-
-    // Verify distance change matches cost change
-    double afterDist = calculateTotalDistance(route1) + calculateTotalDistance(route2);
-    EXPECT_EQ(afterDist - beforeDist, evalCost.cost - beforeCost.cost) << "Distance change should match cost change";
-}
-
-// Test capacity constraints
-TEST_F(InterTwoOptNeighTest, CapacityWithLargeRoutes) {
-    // Create routes with carefully distributed loads
-    Route<int> route1(1, {3, 5, 7, 9, 4});  // Total: 20 + 25 + 10 + 15 + 30 = 100 (at capacity)
-    route1.syncStats(data);
-
-    Route<int> route2(1, {6, 8, 10});  // Total: 15 + 20 + 25 = 60
-    route2.syncStats(data);
-
-    InterTwoOptNeigh neigh;
-    auto [evalCost, crossed] = neigh.evaluate(data, route1, route2, 2, 1);
-
-    neigh.apply(data, route1, route2, 2, 1, crossed);
-
-    // Verify that the actual violation matches the evaluated violation
-    CostViol actualCost = route1.costViol + route2.costViol;
-    EXPECT_EQ(actualCost.violation, evalCost.violation) << "Actual violation should match evaluated violation";
-
-    // Verify cost components
-    EXPECT_EQ(actualCost.cost, evalCost.cost) << "Actual cost should match evaluated cost";
-}
-
-TEST_F(InterTwoOptNeighTest, EmptyRoutes) {
-    Route<int> route1(1);
-    route1.syncStats(data);
-
-    Route<int> route2(1);
-    route2.syncStats(data);
-
-    InterTwoOptNeigh neigh;
-    bool improved = neigh.explore(data, route1, route2);
-
+    // Should not improve since routes are from different satellites
     EXPECT_FALSE(improved);
-    EXPECT_EQ(route1.size(), 0);
-    EXPECT_EQ(route2.size(), 0);
 }
 
-TEST_F(InterTwoOptNeighTest, OptimalSolution) {
-    Route<int> route1(1, {3, 4});
-    route1.syncStats(data);
-
-    Route<int> route2(1, {5});
-    route2.syncStats(data);
-
+// Test exploration finds improvement
+TEST_F(InterTwoOptNeighTest, FindsImprovement) {
+    auto solution = createTestSolution();
+    const CostViol initialCost = solution.se[0].costViol + solution.se[1].costViol;
     InterTwoOptNeigh neigh;
-    bool improved = neigh.explore(data, route1, route2);
 
-    EXPECT_FALSE(improved) << "Should not improve optimal solution";
-    verifyRouteSequence(route1, {3, 4});
-    verifyRouteSequence(route2, {5});
+    // Explore routes from same satellite
+    const bool improved = neigh.explore(data, solution.se, 0, 1);
+
+    // Should find an improvement
+    EXPECT_TRUE(improved);
+
+    // Cost should be better after move
+    const CostViol finalCost = solution.se[0].costViol + solution.se[1].costViol;
+    EXPECT_LT(finalCost, initialCost);
+}
+
+// Test no improvement when already optimal
+TEST_F(InterTwoOptNeighTest, NoImprovementWhenOptimal) {
+    auto solution = createTestSolution();
+    InterTwoOptNeigh neigh;
+
+    // First apply an improving move
+    neigh.explore(data, solution.se, 0, 1);
+
+    // Try to explore again - should find no improvement
+    const bool improved = neigh.explore(data, solution.se, 0, 1);
+    EXPECT_FALSE(improved);
+}
+
+// Test maintains feasibility
+TEST_F(InterTwoOptNeighTest, MaintainsFeasibility) {
+    auto solution = createTestSolution();
+    InterTwoOptNeigh neigh;
+
+    // Get initial feasibility status
+    const bool initiallyFeasible = solution.isFeasible();
+
+    // Apply neighborhood exploration
+    neigh.explore(data, solution.se, 0, 1);
+
+    // Solution should maintain its feasibility status
+    EXPECT_EQ(solution.isFeasible(), initiallyFeasible);
+}
+
+// Test all vertices preserved after move
+TEST_F(InterTwoOptNeighTest, PreservesAllVertices) {
+    auto solution = createTestSolution();
+    InterTwoOptNeigh neigh;
+
+    // Store all vertices before move
+    std::vector<int> vertices;
+    for (const auto& route : solution.se) {
+        vertices.insert(vertices.end(), route.begin(), route.end());
+    }
+    std::sort(vertices.begin(), vertices.end());
+
+    // Apply neighborhood exploration
+    neigh.explore(data, solution.se, 0, 1);
+
+    // Collect vertices after move
+    std::vector<int> verticesAfter;
+    for (const auto& route : solution.se) {
+        verticesAfter.insert(verticesAfter.end(), route.begin(), route.end());
+    }
+    std::sort(verticesAfter.begin(), verticesAfter.end());
+
+    // All vertices should still be present
+    EXPECT_EQ(vertices, verticesAfter);
 }

@@ -19,6 +19,6 @@ struct IntraNeighborhood {
      * @param route The route to explore
      * @return true if an improving move was found and applied
      */
-    virtual bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) = 0;
-    virtual bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) = 0;
+    virtual bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) const = 0;
+    virtual bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) const = 0;
 };

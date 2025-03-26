@@ -130,6 +130,15 @@ target_include_directories(IntraSwapMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(IntraSwapMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(IntraSwapMoveTest)
 
+# InterSwapMove test
+add_executable(InterSwapMoveTest
+    local_search/inter_moves/InterSwapMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterSwapMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterSwapMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterSwapMoveTest)
+
 # NewRouteReinsertion test
 add_executable(NewRouteReinsertionNeighTest
     local_search/intra/NewRouteReinsertionNeighTest.cpp
@@ -141,11 +150,21 @@ gtest_discover_tests(NewRouteReinsertionNeighTest)
 
 # InterTwoOptNeigh test
 add_executable(InterTwoOptNeighTest
-    # local_search/inter/InterTwoOptNeighTest.cpp  # Temporarily disabled during refactoring
+    local_search/inter/InterTwoOptNeighTest.cpp
     ../src/data/Data.cpp
 )
 target_include_directories(InterTwoOptNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(InterTwoOptNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+
+# InterTwoOptMove test
+add_executable(InterTwoOptMoveTest
+    local_search/inter_moves/InterTwoOptMoveTest.cpp
+    ../src/data/Data.cpp
+)
+target_include_directories(InterTwoOptMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterTwoOptMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterTwoOptMoveTest)
+
 gtest_discover_tests(InterTwoOptNeighTest)
 
 # JsonSerializer test
@@ -176,3 +195,4 @@ foreach(target ${AllTargets}) # Add dependencies for any target that ends with "
         add_dependencies(AllTests ${target})
     endif()
 endforeach()
+

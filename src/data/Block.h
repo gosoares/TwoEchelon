@@ -44,8 +44,17 @@ struct Block {
      */
     template <size_t B2>
     inline bool isBefore(const Block<B2>& other) const {
-        return pos < other.pos;
+        return isBefore(other.pos);
     }
+
+    /**
+     * @brief Checks if this block is before a position
+     * @note This method assumes that the position is not within the block
+     *
+     * @param pos The position to check against
+     * @return true if this block is before the position, false otherwise
+     */
+    inline bool isBefore(size_t pos) const { return this->pos < pos; }
 
     /**
      * @brief Access operator to get the i-th position in the block

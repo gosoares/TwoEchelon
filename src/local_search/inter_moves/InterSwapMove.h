@@ -4,6 +4,27 @@
 
 #include "local_search/IMove.h"
 
+/**
+ * @brief Inter-route block swap move implementation for 2EVRP local search
+ *
+ * This move swaps contiguous blocks of B1 and B2 vertices between two routes, handling:
+ * - Equal block sizes (B1 == B2): Direct element swaps
+ * - Unequal block sizes: Swaps common elements + moves remaining elements
+ *
+ * Template parameters:
+ * - B1: Size of block to take from first route
+ * - B2: Size of block to take from second route
+ *
+ * Implements CRTP pattern via IMove for efficient virtual dispatch. The move evaluation
+ * calculates cost/violation changes while the application performs in-place route modifications
+ * using compile-time optimizations:
+ * - std::index_sequence for loop unrolling
+ * - if constexpr for size-dependent logic elimination
+ * - Block load caching for constraint checks
+ *
+ * @see InterSwapNeigh for the neighborhood generator using this move
+ * @see IMove for interface requirements and CRTP documentation
+ */
 template <size_t B1, size_t B2>
 struct InterSwapMove : public IMove<InterSwapMove<B1, B2>> {
     friend struct IMove<InterSwapMove>;

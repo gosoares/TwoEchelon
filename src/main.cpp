@@ -11,7 +11,7 @@
 #include "local_search/inter/InterRVND.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
 #include "local_search/inter/InterSwapNeigh.h"
-// #include "local_search/inter/InterTwoOptNeigh.h"
+#include "local_search/inter/InterTwoOptNeigh.h"
 #include "local_search/intra/IntraRVND.h"
 #include "local_search/intra/IntraReinsertionNeigh.h"
 #include "local_search/intra/IntraSwapNeigh.h"
@@ -51,7 +51,7 @@ void run(const Data& data, const ExecutionParameters& params) {
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
     // interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
     // interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
-    // interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
+    interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
 
     IntraRVND intraRVND(rng, intraNeighs);
     InterRVND interRVND(rng, interNeighs, intraRVND);

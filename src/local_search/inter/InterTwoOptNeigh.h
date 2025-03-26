@@ -9,6 +9,7 @@
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"
+#include "local_search/inter_moves/InterTwoOptMove.h"
 
 /**
  * @brief Inter-route two-opt neighborhood for the 2EVRP
@@ -57,114 +58,40 @@ class InterTwoOptNeigh : public InterNeighborhood {
     InterTwoOptNeigh() = default;
 
     template <typename V>
-    inline bool explore(const EchelonData& data, Route<V>& route1, Route<V>& route2) {
+    inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
+        auto &route1 = sol[r1], route2 = sol[r2];          // Get the routes to explore
         if (route1.source != route2.source) return false;  // Only consider routes from the same source
 
         CostViol bestCost = route1.costViol + route2.costViol;
-        size_t bestPos1 = -1, bestPos2 = -1;
-        bool bestCrossed = false;
+        std::unique_ptr<InterTwoOptMove> bestMove = nullptr;
 
         // For each edge in first route
         for (size_t i = 0; i < route1.size(); i++) {
             // For each edge in second route
             for (size_t j = 0; j < route2.size(); j++) {
-                // Try both reconnection possibilities
-                auto [eval, crossed] = this->evaluate(data, route1, route2, i, j);
-
+                auto move = std::make_unique<InterTwoOptMove>(i, j);
+                auto eval = move->evaluate(data, route1, route2);
                 if (eval < bestCost) {
                     bestCost = eval;
-                    bestPos1 = i;
-                    bestPos2 = j;
-                    bestCrossed = crossed;
+                    bestMove = std::move(move);
                 }
             }
         }
 
         // Apply the best move if found
-        if (bestPos1 != -1 && bestPos2 != -1) {
-            this->apply(data, route1, route2, bestPos1, bestPos2, bestCrossed);
+        if (bestMove != nullptr) {
+            bestMove->apply(data, sol, r1, r2);
             return true;
         }
 
         return false;
     }
 
-    template <typename V>
-    inline std::pair<CostViol, bool> evaluate(
-        const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j
-    ) {
-        // Cache edge endpoints
-        const auto i1 = route1[i];
-        const auto i1Next = route1.getNextId(i);
-        const auto j1 = route2[j];
-        const auto j1Next = route2.getNextId(j);
-
-        // Calculate distance change
-        const auto oldDist = data.distance(i1, i1Next) + data.distance(j1, j1Next);
-        const auto forwardNewDist = data.distance(i1, j1Next) + data.distance(j1, i1Next);
-        const auto crossedNewDist = data.distance(i1, j1) + data.distance(i1Next, j1Next);
-
-        // calculate forward CostViol
-        const auto load1 = route1.getBlockLoad(0, i) + route2.getBlockLoad(j + 1, route2.size() - 1);
-        const auto load2 = route2.getBlockLoad(0, j) + route1.getBlockLoad(i + 1, route1.size() - 1);
-        const auto forwardViol1 = std::max(0, load1 - data.vehicleCapacity);
-        const auto forwardViol2 = std::max(0, load2 - data.vehicleCapacity);
-        const auto forwardCostViol = CostViol(
-            route1.costViol.cost + route2.costViol.cost + forwardNewDist - oldDist, forwardViol1 + forwardViol2
-        );
-
-        // calculate crossed CostViol
-        const auto crossedLoad1 = route1.getBlockLoad(0, i) + route2.getBlockLoad(0, j);
-        const auto crossedLoad2 =
-            route1.getBlockLoad(i + 1, route1.size() - 1) + route2.getBlockLoad(j + 1, route2.size() - 1);
-        const auto crossedViol1 = std::max(0, crossedLoad1 - data.vehicleCapacity);
-        const auto crossedViol2 = std::max(0, crossedLoad2 - data.vehicleCapacity);
-        const auto crossedCostViol = CostViol(
-            route1.costViol.cost + route2.costViol.cost + crossedNewDist - oldDist, crossedViol1 + crossedViol2
-        );
-
-        // Choose the best option
-        if (forwardCostViol < crossedCostViol) {
-            return std::make_pair(forwardCostViol, false);
-        } else {
-            return std::make_pair(crossedCostViol, true);
-        }
+    bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r1, size_t r2) const override {
+        return explore<int>(data, sol, r1, r2);
     }
 
-    template <typename V>
-    inline void apply(const EchelonData& data, Route<V>& route1, Route<V>& route2, int i, int j, bool crossed) {
-        if (crossed) {
-            route1.insert(
-                route1.begin() + i + 1,
-                std::make_reverse_iterator(route2.begin() + j + 1),
-                std::make_reverse_iterator(route2.begin())
-            );
-            route2.erase(route2.begin(), route2.begin() + j + 1);  // 19 .. 35
-            route2.insert(
-                route2.begin(),
-                std::make_reverse_iterator(route1.end()),
-                std::make_reverse_iterator(route1.begin() + i + j + 2)
-            );
-            route1.erase(route1.begin() + i + j + 2, route1.end());
-
-        } else {
-            const auto nElementsMoved2 = route2.size() - j - 1;
-            route1.insert(route1.begin() + i + 1, route2.begin() + j + 1, route2.end());
-            route2.erase(route2.begin() + j + 1, route2.end());
-            route2.insert(route2.end(), route1.begin() + i + nElementsMoved2 + 1, route1.end());
-            route1.erase(route1.begin() + i + nElementsMoved2 + 1, route1.end());
-        }
-
-        // Update route statistics
-        route1.syncStats(data);
-        route2.syncStats(data);
-    }
-
-    bool explore(const EchelonData& data, Route<int>& route1, Route<int>& route2) override {
-        return explore<int>(data, route1, route2);
-    }
-
-    bool explore(const EchelonData& data, Route<FeVertex>& route1, Route<FeVertex>& route2) override {
-        return explore<FeVertex>(data, route1, route2);
+    bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2) const override {
+        return explore<FeVertex>(data, sol, r1, r2);
     }
 };

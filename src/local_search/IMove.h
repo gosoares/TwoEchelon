@@ -8,12 +8,6 @@
 #include "data/Solution.h"
 #include "util/Logger.h"
 
-// Type trait to check if a type has a formatter
-template <typename T, typename = void>
-struct has_formatter : std::false_type {};
-template <typename T>
-struct has_formatter<T, std::void_t<decltype(fmt::formatter<T>())>> : std::true_type {};
-
 /**
  * @brief Interface for local search moves using CRTP pattern
  *
@@ -59,14 +53,6 @@ struct has_formatter<T, std::void_t<decltype(fmt::formatter<T>())>> : std::true_
  */
 template <typename Derived>
 struct IMove {
-    static_assert(
-        has_formatter<Derived>::value,
-        "Move classes must declare a formatter for logging support.\n"
-        "Use DECLARE_MOVE_FORMATTER(YourMoveClass) or manually declare:\n"
-        "template <typename... Args>\n"
-        "struct fmt::formatter<YourMoveClass<Args...>> : fmt::ostream_formatter {};"
-    );
-
     /**
      * @brief Evaluates a potential move
      *
@@ -83,7 +69,7 @@ struct IMove {
     template <typename V, typename... Routes>
     CostViol evaluate(const EchelonData& data, const Route<V>& route1, const Routes&... route2) {
         static_assert(sizeof...(route2) <= 1, "Maximum 2 routes supported");
-        return static_cast<const Derived*>(this)->template evaluateImpl<V>(data, route1, route2...);
+        return static_cast<Derived*>(this)->template evaluateImpl<V>(data, route1, route2...);
     }
 
     /**

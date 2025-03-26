@@ -42,7 +42,12 @@ struct Route : private std::vector<V> {
     /** @brief Get the sum of loads of vertices in positions [start, end] */
     template <size_t B>
     int getBlockLoad(const Block<B>& block) const {
-        return this->cumulativeLoad[block.last() + 1] - this->cumulativeLoad[block.first()];
+        return this->getBlockLoad(block.first(), block.last());
+    }
+
+    /** @brief Get the sum of loads of vertices in positions [start, end] */
+    int getBlockLoad(size_t start, size_t end) const {
+        return this->cumulativeLoad[end + 1] - this->cumulativeLoad[start];
     }
 
     /** @brief Get vertex id at given position */

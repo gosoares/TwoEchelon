@@ -1,5 +1,5 @@
 {
-    "version": 6,
+    "version": 8,
     "configurePresets": [
         {
             "name": "base",
@@ -27,7 +27,7 @@
             "inherits": "base",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-                "CMAKE_CXX_FLAGS_INIT": "-O3 -DNDEBUG -pg -fexceptions -DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_INFO"
+                "CMAKE_CXX_FLAGS_INIT": "-O3 -DNDEBUG -g -fno-omit-frame-pointer -fexceptions -DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_INFO"
             }
         },
         {
@@ -85,6 +85,24 @@
                 "noTestsAction": "error",
                 "stopOnFailure": false
             }
+        },
+        {
+            "name": "profile",
+            "displayName": "Profile",
+            "configurePreset": "profile",
+            "output": {
+                "outputOnFailure": true,
+                "verbosity": "verbose"
+            },
+            "execution": {
+                "noTestsAction": "error",
+                "stopOnFailure": true
+            },
+            "filter": {
+                "include": {
+                    "name": "ProfileTest"
+                }
+            }
         }
     ],
     "workflowPresets": [
@@ -117,6 +135,24 @@
                 {
                     "type": "build",
                     "name": "debug"
+                }
+            ]
+        },
+        {
+            "name": "profile",
+            "displayName": "Profile Workflow",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "profile"
+                },
+                {
+                    "type": "build",
+                    "name": "profile"
+                },
+                {
+                    "type": "test",
+                    "name": "profile"
                 }
             ]
         }

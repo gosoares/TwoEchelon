@@ -2,6 +2,7 @@
 
 #include "data/EchelonData.h"
 #include "data/Route.h"
+#include "data/Solution.h"
 
 /**
  * @brief Base class for inter-route neighborhood structures in 2EVRP local search
@@ -19,6 +20,8 @@ struct InterNeighborhood {
      * @param data Problem instance data
      * @return true if an improving move was found and applied
      */
-    virtual bool explore(const EchelonData& data, Route<FeVertex>& route1, Route<FeVertex>& route2) = 0;
-    virtual bool explore(const EchelonData& data, Route<int>& route1, Route<int>& route2) = 0;
+    virtual bool explore(const EchelonData& data, EchelonSolution<FeVertex>&, size_t r1, size_t r2) = 0;
+    virtual bool explore(const EchelonData& data, EchelonSolution<int>&, size_t r1, size_t r2) = 0;
+
+    virtual bool symmetric() const { return true; }  ///< Check if the neighborhood is symmetric
 };

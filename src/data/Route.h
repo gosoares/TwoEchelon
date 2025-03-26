@@ -7,6 +7,7 @@
 #include <ranges>
 #include <vector>
 
+#include "data/Block.h"
 #include "data/CostViol.h"
 #include "data/EchelonData.h"
 #include "data/Vertex.h"
@@ -39,8 +40,9 @@ struct Route : private std::vector<V> {
     int load() const { return this->cumulativeLoad.back(); }
 
     /** @brief Get the sum of loads of vertices in positions [start, end] */
-    int getBlockLoad(size_t start, size_t end) const {
-        return this->cumulativeLoad[end + 1] - this->cumulativeLoad[start];
+    template <size_t B>
+    int getBlockLoad(const Block<B>& block) const {
+        return this->cumulativeLoad[block.last() + 1] - this->cumulativeLoad[block.first()];
     }
 
     /** @brief Get vertex id at given position */

@@ -11,7 +11,7 @@
 #include "local_search/inter/InterRVND.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
 #include "local_search/inter/InterSwapNeigh.h"
-#include "local_search/inter/InterTwoOptNeigh.h"
+// #include "local_search/inter/InterTwoOptNeigh.h"
 #include "local_search/intra/IntraRVND.h"
 #include "local_search/intra/IntraReinsertionNeigh.h"
 #include "local_search/intra/IntraSwapNeigh.h"
@@ -49,9 +49,9 @@ void run(const Data& data, const ExecutionParameters& params) {
     std::vector<std::unique_ptr<InterNeighborhood>> interNeighs;
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 1>>());
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
-    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
-    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
-    interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
+    // interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
+    // interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
+    // interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
 
     IntraRVND intraRVND(rng, intraNeighs);
     InterRVND interRVND(rng, interNeighs, intraRVND);
@@ -64,7 +64,6 @@ void run(const Data& data, const ExecutionParameters& params) {
     // Run ILS
     auto ilsSolution = ils.run(data);
     auto ilsTime = data.elapsedTime();
-    auto ilsCost = ilsSolution.costViol.cost;
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);
     Validators::validateSolution(ilsSolution, data);
 
@@ -77,8 +76,7 @@ void run(const Data& data, const ExecutionParameters& params) {
     Validators::validateSolution(solution, data);
 
     // Write solution to JSON file
-    auto result =
-        JsonSerializer::result(solution, params, execTime, ilsCost, ilsTime, routePools, ils.improvedSolutions);
+    auto result = JsonSerializer::result(solution, params, execTime, routePools, ils.improvedSolutions);
 
     // Write to file with indentation
     std::ofstream output(params.outputFile);

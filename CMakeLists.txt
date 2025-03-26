@@ -37,6 +37,7 @@ set(DATA
     src/data/Route.h src/data/Vertex.h
     src/data/Solution.h
     src/data/RoutePool.h
+    src/data/Block.h
 )
 
 set(ALGORITHMS
@@ -56,6 +57,12 @@ set(ALGORITHMS
     src/algos/perturbation/DestroyAndRepairAlgo.h
 )
 
+set(MOVES
+    src/local_search/IMove.h
+    src/local_search/intra_moves/IntraSwapMove.h
+    src/local_search/inter_moves/InterSwapMove.h
+)
+
 set(NEIGHBORHOODS
     src/local_search/intra/IntraNeighborhood.h
     src/local_search/intra/IntraSwapNeigh.h
@@ -67,7 +74,7 @@ set(NEIGHBORHOODS
     src/local_search/inter/InterNeighborhood.h
     src/local_search/inter/InterSwapNeigh.h
     src/local_search/inter/InterReinsertionNeigh.h
-    src/local_search/inter/InterTwoOptNeigh.h
+    # src/local_search/inter/InterTwoOptNeigh.h
     src/local_search/inter/InterRVND.h
 )
 
@@ -84,8 +91,9 @@ set(UTILS
 add_executable(2ECVRP
     src/main.cpp
     ${DATA}
-    ${ALGORITHMS}
+    ${MOVES}
     ${NEIGHBORHOODS}
+    ${ALGORITHMS}
     ${UTILS}
 )
 

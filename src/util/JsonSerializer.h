@@ -27,8 +27,6 @@ struct JsonSerializer {
         const Solution& solution,
         const ExecutionParameters& params,
         int execTime,
-        double ilsCost,
-        int ilsTime,
         const RoutePools& routePools,
         const std::vector<IlsImprovedSolution>& ilsSolutions
     ) {

@@ -40,7 +40,8 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
      * @return true if an improving move was found and applied
      */
     template <typename V>
-    inline bool explore(const EchelonData& data, Route<V>& route) {
+    inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r) {
+        Route<V>& route = sol[r];
         CostViol bestCost = route.costViol;  // Initialize with current cost
         size_t bestPos1 = -1, bestPos2 = -1;
 
@@ -96,9 +97,9 @@ class IntraTwoOptNeigh : public IntraNeighborhood {
     }
 
     bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) override {
-        return explore<int>(data, sol[r_index]);
+        return explore<int>(data, sol, r_index);
     }
     bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) override {
-        return explore<FeVertex>(data, sol[r_index]);
+        return explore<FeVertex>(data, sol, r_index);
     };
 };

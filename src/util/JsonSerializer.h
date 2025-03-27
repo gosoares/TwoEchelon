@@ -56,6 +56,11 @@ struct JsonSerializer {
             ilsJson["iteration"] = ilsSolution.iteration;
             ilsJson["time"] = ilsSolution.time;
             ilsJson["solution"] = JsonSerializer::solution(ilsSolution.solution);
+
+            nlohmann::ordered_json moveStatistics;
+            moveStatistics["fe"] = JsonSerializer::applyCount(ilsSolution.stats.feApplyCount);
+            moveStatistics["se"] = JsonSerializer::applyCount(ilsSolution.stats.seApplyCount);
+            ilsJson["moveStatistics"] = moveStatistics;
             j["ils_solutions"].push_back(ilsJson);
         }
 
@@ -108,6 +113,15 @@ struct JsonSerializer {
             j["se_routes"].push_back(routeJson);
         }
 
+        return j;
+    }
+
+    static nlohmann::ordered_json applyCount(
+        const std::unordered_map<MoveType, std::unordered_map<std::string, size_t> >& applyCount
+    ) {
+        nlohmann::ordered_json j;
+        j["intra"] = applyCount.at(MoveType::Intra);
+        j["inter"] = applyCount.at(MoveType::Inter);
         return j;
     }
 };

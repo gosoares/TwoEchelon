@@ -106,7 +106,7 @@ struct IMove {
         }
 #endif
         // Record move application
-        MoveStatistics::record<Derived>();
+        MoveStatistics::record<Derived, V>();
 
         if constexpr (MoveTraits<Derived>::applyType() == ApplyType::RouteOnly) {
             static_cast<Derived*>(this)->template applyImpl<V>(sol[indices]...);

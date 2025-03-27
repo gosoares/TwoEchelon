@@ -6,13 +6,15 @@
 #include "data/Data.h"
 #include "data/RoutePool.h"
 #include "data/Solution.h"
+#include "local_search/MoveStatistics.h"
 #include "local_search/inter/InterRVND.h"
 
 // Represents a solution that improved on the previous best solution
 struct IlsImprovedSolution {
     Solution solution;  ///< The improved solution
-    int iteration;      ///< The iteration number when the improvement was found
-    int time;           ///< The time taken to find the improvement
+    MoveStatistics stats;
+    int iteration;  ///< The iteration number when the improvement was found
+    int time;       ///< The time taken to find the improvement
 };
 
 /**

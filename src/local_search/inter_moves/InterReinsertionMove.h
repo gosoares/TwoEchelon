@@ -89,8 +89,17 @@ struct InterReinsertionMove : public IMove<InterReinsertionMove<B>> {
 };
 
 template <size_t B>
+struct MoveTraits<InterReinsertionMove<B>> {
+    static constexpr MoveType type() { return MoveType::Inter; }
+    static const std::string name() { return fmt::format("InterReinsertion<{}>", B); }
+    static constexpr ApplyType applyType() { return ApplyType::RouteOnly; }
+};
+
+template <size_t B>
 std::ostream& operator<<(std::ostream& os, const InterReinsertionMove<B>& move) {
-    return os << fmt::format("InterReinsertionMove<{}>(srcPos={}, dstPos={})", B, move.srcBlock.pos, move.dstPos);
+    return os << fmt::format(
+               "{}(srcPos={}, dstPos={})", MoveTraits<InterReinsertionMove<B>>::name(), move.srcBlock.pos, move.dstPos
+           );
 }
 template <size_t B>
 struct fmt::formatter<InterReinsertionMove<B>> : fmt::ostream_formatter {};

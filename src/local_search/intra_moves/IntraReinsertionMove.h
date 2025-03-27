@@ -2,6 +2,7 @@
 
 #include "data/Block.h"
 #include "local_search/IMove.h"
+#include "local_search/MoveTraits.h"
 
 template <size_t B>
 struct IntraReinsertionMove : public IMove<IntraReinsertionMove<B>> {
@@ -75,8 +76,15 @@ struct IntraReinsertionMove : public IMove<IntraReinsertionMove<B>> {
 };
 
 template <size_t B>
+struct MoveTraits<IntraReinsertionMove<B>> {
+    static constexpr MoveType type() { return MoveType::Intra; }
+    static const std::string name() { return fmt::format("IntraReinsertion<{}>", B); }
+    static constexpr ApplyType applyType() { return ApplyType::RouteOnly; }
+};
+
+template <size_t B>
 std::ostream& operator<<(std::ostream& os, const IntraReinsertionMove<B>& move) {
-    return os << fmt::format("IntraReinsertionMove<{}>(i={}, j={})", B, move.block.pos, move.pos);
+    return os << fmt::format("{}(i={}, j={})", MoveTraits<IntraReinsertionMove<B>>::name(), move.block.pos, move.pos);
 }
 template <size_t B>
 struct fmt::formatter<IntraReinsertionMove<B>> : fmt::ostream_formatter {};

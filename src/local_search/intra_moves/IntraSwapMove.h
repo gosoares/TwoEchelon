@@ -125,8 +125,17 @@ struct IntraSwapMove : public IMove<IntraSwapMove<B1, B2>> {
 };
 
 template <size_t B1, size_t B2>
+struct MoveTraits<IntraSwapMove<B1, B2>> {
+    static constexpr MoveType type() { return MoveType::Intra; }
+    static const std::string name() { return fmt::format("IntraSwap<{},{}>", B1, B2); }
+    static constexpr ApplyType applyType() { return ApplyType::RouteOnly; }
+};
+
+template <size_t B1, size_t B2>
 std::ostream& operator<<(std::ostream& os, const IntraSwapMove<B1, B2>& move) {
-    return os << fmt::format("IntraSwapMove<{},{}>(i={}, j={})", B1, B2, move.block1.pos, move.block2.pos);
+    return os << fmt::format(
+               "{}(i={}, j={})", MoveTraits<IntraSwapMove<B1, B2>>::name(), move.block1.pos, move.block2.pos
+           );
 }
 template <size_t B1, size_t B2>
 struct fmt::formatter<IntraSwapMove<B1, B2>> : fmt::ostream_formatter {};

@@ -26,11 +26,8 @@ FetchContent_Declare(
     GIT_TAG v3.11.3
 )
 FetchContent_MakeAvailable(argparse nlohmann_json)
-
 get_target_property(JSON_INC_DIR nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES) # Include directories for json library
-
 find_package(spdlog REQUIRED) # apt install libspdlog-dev / brew install spdlog
-set(SPDLOG_USE_STD_FORMAT ON)
 
 set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
@@ -58,7 +55,10 @@ set(ALGORITHMS
 )
 
 set(MOVES
+    src/local_search/MoveTraits.h
     src/local_search/IMove.h
+    src/local_search/MoveStatistics.h
+
     src/local_search/intra_moves/IntraSwapMove.h
     src/local_search/intra_moves/IntraReinsertionMove.h
     src/local_search/intra_moves/IntraTwoOptMove.h

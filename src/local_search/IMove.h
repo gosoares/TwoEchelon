@@ -2,13 +2,13 @@
 
 #include <fmt/format.h>
 
-#include <type_traits>
+#include <string>
 
 #include "data/Route.h"
 #include "data/Solution.h"
+#include "local_search/MoveStatistics.h"
+#include "local_search/MoveTraits.h"
 #include "util/Logger.h"
-
-enum class MoveCategory { RouteOnly, SolutionModifying };
 
 /**
  * @brief Interface for local search moves using CRTP pattern
@@ -51,9 +51,8 @@ enum class MoveCategory { RouteOnly, SolutionModifying };
  *    - Two routes: move.evaluate(data, route1, route2);
  *
  * @tparam Derived The concrete move class implementing this interface
- * @tparam Category The move category (RouteOnly or SolutionModifying)
  */
-template <typename Derived, MoveCategory Category = MoveCategory::RouteOnly>
+template <typename Derived>
 struct IMove {
     /**
      * @brief Evaluates a potential move
@@ -106,8 +105,13 @@ struct IMove {
             throw std::runtime_error(msg);
         }
 #endif
+        // Record move application
+        MoveStatistics::record<Derived>();
 
-        if constexpr (Category == MoveCategory::SolutionModifying) {
+        if constexpr (MoveTraits<Derived>::applyType() == ApplyType::RouteOnly) {
+            static_cast<Derived*>(this)->template applyImpl<V>(sol[indices]...);
+            (..., sol[indices].syncStats(data));
+        } else {
             static_cast<Derived*>(this)->template applyImpl<V>(data, sol, indices...);
 
             // Clean up empty routes after modification
@@ -124,9 +128,6 @@ struct IMove {
             for (auto& route : sol) {
                 route.syncStats(data);
             }
-        } else {
-            static_cast<Derived*>(this)->template applyImpl<V>(sol[indices]...);
-            (..., sol[indices].syncStats(data));
         }
 
 #ifdef MOVES_CHECKS

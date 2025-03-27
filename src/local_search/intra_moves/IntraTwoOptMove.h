@@ -53,8 +53,15 @@ struct IntraTwoOptMove : public IMove<IntraTwoOptMove> {
     }
 };
 
+template <>
+struct MoveTraits<IntraTwoOptMove> {
+    static constexpr MoveType type() { return MoveType::Intra; }
+    static constexpr std::string name() { return "IntraTwoOpt"; }
+    static constexpr ApplyType applyType() { return ApplyType::RouteOnly; }
+};
+
 std::ostream& operator<<(std::ostream& os, const IntraTwoOptMove& move) {
-    return os << fmt::format("IntraTwoOptMove(i={}, j={})", move.i, move.j);
+    return os << fmt::format("{}(i={}, j={})", MoveTraits<IntraTwoOptMove>::name(), move.i, move.j);
 }
 template <>
 struct fmt::formatter<IntraTwoOptMove> : fmt::ostream_formatter {};

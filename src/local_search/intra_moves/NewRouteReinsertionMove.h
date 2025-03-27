@@ -3,8 +3,8 @@
 #include "local_search/IMove.h"
 
 template <size_t B>
-struct NewRouteReinsertionMove : public IMove<NewRouteReinsertionMove<B>, MoveCategory::SolutionModifying> {
-    friend struct IMove<NewRouteReinsertionMove<B>, MoveCategory::SolutionModifying>;
+struct NewRouteReinsertionMove : public IMove<NewRouteReinsertionMove<B>> {
+    friend struct IMove<NewRouteReinsertionMove<B>>;
 
     Block<B> block;  // Positions of block to be removed from source route
     int source;      // the source vertex of the new route
@@ -52,8 +52,17 @@ struct NewRouteReinsertionMove : public IMove<NewRouteReinsertionMove<B>, MoveCa
 };
 
 template <size_t B>
+struct MoveTraits<NewRouteReinsertionMove<B>> {
+    static constexpr MoveType type() { return MoveType::Intra; }
+    static const std::string name() { return fmt::format("NewRouteReinsertion<{}>", B); }
+    static constexpr ApplyType applyType() { return ApplyType::SolutionModifying; }
+};
+
+template <size_t B>
 std::ostream& operator<<(std::ostream& os, const NewRouteReinsertionMove<B>& move) {
-    return os << fmt::format("NewRouteReinsertionMove<{}>(pos={}, source={})", B, move.block.pos, move.source);
+    return os << fmt::format(
+               "{}(pos={}, source={})", MoveTraits<NewRouteReinsertionMove<B>>::name(), move.block.pos, move.source
+           );
 }
 template <size_t B>
 struct fmt::formatter<NewRouteReinsertionMove<B>> : fmt::ostream_formatter {};

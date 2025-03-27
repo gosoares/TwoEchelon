@@ -161,4 +161,3 @@ def setup_executions(options: list[ExecutionOptions]):
 
 if __name__ == "__main__":
     main()
-    main()

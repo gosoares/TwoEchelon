@@ -54,6 +54,8 @@
  */
 template <typename Derived>
 struct IMove {
+    IMove() { MoveStatistics::meet<Derived>(); };
+
     /**
      * @brief Evaluates a potential move
      *

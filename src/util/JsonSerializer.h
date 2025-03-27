@@ -22,15 +22,18 @@
  * @param params Execution parameters
  * @param outputFile Path to the output file
  */
+
+using namespace nlohmann;
+
 struct JsonSerializer {
-    static nlohmann::ordered_json result(
+    static ordered_json result(
         const Solution& solution,
         const ExecutionParameters& params,
         int execTime,
         const RoutePools& routePools,
         const std::vector<IlsImprovedSolution>& ilsSolutions
     ) {
-        nlohmann::ordered_json j;
+        ordered_json j;
 
         // Extract instance set and name from path
         auto path = std::filesystem::path(params.instancePath);
@@ -44,37 +47,42 @@ struct JsonSerializer {
         // Parameters
         j["params"] = {
             {"seed", params.seed},
-            {"maxIterations", params.maxIterations},
-            {"maxNoImprovementIterations", params.maxNoImprovementIterations}
+            {"max_iterations", params.maxIterations},
+            {"max_no_improvement_iterations", params.maxNoImprovementIterations}
         };
 
         j["nb_route_pool"] = {{"fe", routePools.fe.routes.size()}, {"se", routePools.se.routes.size()}};
 
-        j["ils_solutions"] = nlohmann::ordered_json::array();
+        ordered_json moveNames;
+        moveNames["intra"] = MoveStatistics::moveNames.at(MoveType::Intra);
+        moveNames["inter"] = MoveStatistics::moveNames.at(MoveType::Inter);
+        j["move_names"] = moveNames;
+
+        j["ils_solutions"] = ordered_json::array();
         for (const auto& ilsSolution : ilsSolutions) {
-            nlohmann::ordered_json ilsJson;
+            ordered_json ilsJson;
             ilsJson["iteration"] = ilsSolution.iteration;
             ilsJson["time"] = ilsSolution.time;
             ilsJson["solution"] = JsonSerializer::solution(ilsSolution.solution);
 
-            nlohmann::ordered_json moveStatistics;
+            ordered_json moveStatistics;
             moveStatistics["fe"] = JsonSerializer::applyCount(ilsSolution.stats.feApplyCount);
             moveStatistics["se"] = JsonSerializer::applyCount(ilsSolution.stats.seApplyCount);
-            ilsJson["moveStatistics"] = moveStatistics;
+            ilsJson["move_statistics"] = moveStatistics;
             j["ils_solutions"].push_back(ilsJson);
         }
 
         return j;
     }
 
-    static nlohmann::ordered_json solution(const Solution& solution) {
-        nlohmann::ordered_json j;
+    static ordered_json solution(const Solution& solution) {
+        ordered_json j;
         j["cost"] = solution.costViol.cost;
 
         // First echelon routes
-        j["fe_routes"] = nlohmann::ordered_json::array();
+        j["fe_routes"] = ordered_json::array();
         for (const auto& route : solution.fe) {
-            nlohmann::ordered_json routeJson;
+            ordered_json routeJson;
             routeJson["source"] = route.source;
 
             std::vector<int> vertices;
@@ -98,9 +106,9 @@ struct JsonSerializer {
         });
 
         // Second echelon routes
-        j["se_routes"] = nlohmann::ordered_json::array();
+        j["se_routes"] = ordered_json::array();
         for (const auto& route : seSolution) {
-            nlohmann::ordered_json routeJson;
+            ordered_json routeJson;
             routeJson["source"] = route.source;
 
             std::vector<int> vertices;
@@ -116,10 +124,10 @@ struct JsonSerializer {
         return j;
     }
 
-    static nlohmann::ordered_json applyCount(
+    static ordered_json applyCount(
         const std::unordered_map<MoveType, std::unordered_map<std::string, size_t> >& applyCount
     ) {
-        nlohmann::ordered_json j;
+        ordered_json j;
         j["intra"] = applyCount.at(MoveType::Intra);
         j["inter"] = applyCount.at(MoveType::Inter);
         return j;

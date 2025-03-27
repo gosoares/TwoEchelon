@@ -5,6 +5,7 @@
 #include <string>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "data/EchelonData.h"
@@ -15,12 +16,23 @@
  * @brief Tracks statistics about move applications
  */
 struct MoveStatistics {
-    std::unordered_map<MoveType, std::unordered_map<std::string, size_t> > feApplyCount;
-    std::unordered_map<MoveType, std::unordered_map<std::string, size_t> > seApplyCount;
+    static inline std::unordered_map<MoveType, std::unordered_set<std::string>> moveNames;
+
+    std::unordered_map<MoveType, std::unordered_map<std::string, size_t>> feApplyCount;
+    std::unordered_map<MoveType, std::unordered_map<std::string, size_t>> seApplyCount;
 
     static MoveStatistics& instance() {
         static MoveStatistics stats;
         return stats;
+    }
+
+    /**
+     * @brief Records a move name
+     * @tparam Move The move type
+     */
+    template <typename Move>
+    static void meet() {
+        MoveStatistics::moveNames[MoveTraits<Move>::type()].insert(MoveTraits<Move>::name());
     }
 
     /**

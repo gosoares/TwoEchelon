@@ -3,15 +3,11 @@ project(2ECVRP VERSION 0.1.0 LANGUAGES C CXX)
 
 enable_testing()
 
-if(APPLE)
-    set(CPLEX_DIR "/Applications/CPLEX_Studio_Community2212")
-    set(CPLEX_ARCH "x86-64_osx")
-elseif(UNIX)
-    set(CPLEX_DIR "/opt/ibm/ILOG/CPLEX_Studio2212")
-    set(CPLEX_ARCH "x86-64_linux")
-endif()
-include_directories("${CPLEX_DIR}/cplex/include" "${CPLEX_DIR}/concert/include" "${CMAKE_SOURCE_DIR}/src")
-link_directories("${CPLEX_DIR}/cplex/lib/${CPLEX_ARCH}/static_pic" "${CPLEX_DIR}/concert/lib/${CPLEX_ARCH}/static_pic")
+# CPLEX configuration
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+find_package(CPLEX REQUIRED)
+include_directories(${CPLEX_INCLUDE_DIR} ${CPLEX_CONCERT_INCLUDE_DIR} "${CMAKE_SOURCE_DIR}/src")
+link_directories(${CPLEX_LIB_DIR} ${CPLEX_CONCERT_LIB_DIR})
 
 add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
 

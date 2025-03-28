@@ -21,9 +21,13 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/nlohmann/json.git
     GIT_TAG v3.11.3
 )
-FetchContent_MakeAvailable(argparse nlohmann_json)
+FetchContent_Declare(
+    spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.1
+)
+FetchContent_MakeAvailable(argparse nlohmann_json spdlog)
 get_target_property(JSON_INC_DIR nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES) # Include directories for json library
-find_package(spdlog REQUIRED) # apt install libspdlog-dev / brew install spdlog
 
 set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h

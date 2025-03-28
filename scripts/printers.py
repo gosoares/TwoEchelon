@@ -186,9 +186,9 @@ class ExecutionPrinter:
                 f"{instance.set}/{instance.name}",
                 instance.bks,
                 best_cost,
-                " " if best_gap_str == "0.00%" else best_gap_str,
+                " " if best_gap_str in ("0.00%", "-0.00%") else best_gap_str,
                 avg_cost,
-                " " if avg_gap_str == "0.00%" else avg_gap_str,
+                " " if avg_gap_str in ("0.00%", "-0.00%") else avg_gap_str,
                 int(sum(times) / len(times)),
             )
 

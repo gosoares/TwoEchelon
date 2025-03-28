@@ -9,15 +9,6 @@
 #include <sstream>
 #include <stdexcept>
 
-std::string extractSetName(const std::string& path) {
-    std::regex setPattern(R"(instances/([^/]+)/)");
-    std::smatch matches;
-    if (std::regex_search(path, matches, setPattern) && matches.size() > 1) {
-        return matches[1].str();
-    }
-    return "";
-}
-
 Data Data::fromFile(const std::string& path) {
     std::ifstream file(path);
     if (!file.is_open()) {
@@ -91,14 +82,6 @@ Data Data::fromFile(const std::string& path) {
     int nbVertices = demands.size();
     int nbCustomers = nbVertices - (nbSatellites + 1);
     int sumDemands = std::accumulate(demands.begin(), demands.end(), 0);
-
-    std::string setName = extractSetName(path);
-    if (setName == "Set4a" || setName == "Set4b") {
-        for (size_t i = 0; i < coordsX.size(); ++i) {
-            coordsX[i] = (coordsX[i] - 1000.0) / 100.0;
-            coordsY[i] = (coordsY[i] - 1000.0) / 100.0;
-        }
-    }
 
     // Compute distance matrix for the first echelon
     std::vector<std::vector<double> > feDistances(nbSatellites + 1, std::vector<double>(nbSatellites + 1, 0.0));

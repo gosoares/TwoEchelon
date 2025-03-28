@@ -180,15 +180,15 @@ class ExecutionPrinter:
             best_gap = (round(best_cost, 2) - instance.bks) / instance.bks * 100
             avg_gap = (round(avg_cost, 2) - instance.bks) / instance.bks * 100
 
-            best_gap_str = " " if abs(best_gap) < 1e-2 else f"{best_gap:.2f}%"
-            avg_gap_str = " " if abs(avg_gap) < 1e-2 else f"{avg_gap:.2f}%"
+            best_gap_str = f"{best_gap:.2f}%"
+            avg_gap_str = f"{avg_gap:.2f}%"
             result_line = "{:<25} | {:>10.2f} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
                 f"{instance.set}/{instance.name}",
                 instance.bks,
                 best_cost,
-                best_gap_str,
+                " " if best_gap_str == "0.00%" else best_gap_str,
                 avg_cost,
-                avg_gap_str,
+                " " if avg_gap_str == "0.00%" else best_gap_str,
                 int(sum(times) / len(times)),
             )
 

@@ -54,7 +54,7 @@
  */
 template <typename Derived>
 struct IMove {
-    IMove() { MoveStatistics::meet<Derived>(); };
+    IMove() { (void)registered; }
 
     /**
      * @brief Evaluates a potential move
@@ -149,4 +149,11 @@ struct IMove {
         }
 #endif
     }
+
+   private:
+    // Register the move type with MoveStatistics
+    static inline bool registered = []() {
+        MoveStatistics::meet<Derived>();
+        return true;
+    }();
 };

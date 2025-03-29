@@ -13,7 +13,7 @@ def extract_cost_from_sol_file(file_path):
     try:
         with open(file_path, "r") as f:
             data = json.load(f)
-            return float(data["solution"]["cost"])
+            return min(float(s["solution"]["cost"]) for s in data["solutions"])
     except Exception as e:
         print(f"Error reading file {file_path}: {e}")
         return float("inf")

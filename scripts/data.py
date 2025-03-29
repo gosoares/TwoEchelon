@@ -24,7 +24,7 @@ def read_data() -> list[Instance]:
         reader = csv.DictReader(f)
         for row in reader:
             instance_path = os.path.join(
-                project_root, "instances", row["set"], f"{row["Name"]}.dat"
+                project_root, "instances", row["set"], f"{row['Name']}.dat"
             )
             if os.path.exists(instance_path):
                 instance = Instance(

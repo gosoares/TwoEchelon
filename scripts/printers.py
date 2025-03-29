@@ -169,7 +169,7 @@ class ExecutionPrinter:
         with open(output_file, "r") as f:
             data = json.load(f)
             time = data["execution_time"]
-            cost = data["solution"]["cost"]
+            cost = min(s["solution"]["cost"] for s in data["solutions"])
 
             key = (options, instance)
             self.results[key].append((time, cost))

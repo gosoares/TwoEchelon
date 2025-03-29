@@ -8,7 +8,7 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
     Solution bestGlobalSolution(data.nbSatellites);
     bestGlobalSolution.costViol = CostViol::infinite();
 
-    for (int it = 0; it < this->maxIterations; ++it) {
+    for (int it = 0; it < this->maxIterations && data.elapsedTime() < this->timeLimit; ++it) {
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Iteration {}/{}", it + 1, this->maxIterations);
 
         // Generate initial solution using construction heuristic
@@ -18,7 +18,7 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
 
         // Local search iterations
         int noImprovementCount = 0;
-        while (noImprovementCount < this->maxNoImprovementIterations) {
+        while (noImprovementCount < this->maxNoImprovementIterations && data.elapsedTime() < this->timeLimit) {
             // Perform local search on the second echelon routes
             this->localSearchAlgo.improve(currentSolution.se, data.se);
 
@@ -47,10 +47,12 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
         }
 
         // Update the best global solution if the current one is better
-        this->improvedSolutions.emplace_back(bestSolution, MoveStatistics::instance(), it + 1, data.elapsedTime());
+        this->solutionHistory.emplace_back(
+            bestSolution, std::make_unique<MoveStatistics>(MoveStatistics::instance()), it + 1, data.elapsedTime()
+        );
         MoveStatistics::reset();
         if (bestSolution.costViol < bestGlobalSolution.costViol) {
-            SPDLOG_LOGGER_INFO(Logger::algo(), "{}", this->improvedSolutions.back());
+            SPDLOG_LOGGER_INFO(Logger::algo(), "{}", this->solutionHistory.back());
             bestGlobalSolution = bestSolution;
         }
     }

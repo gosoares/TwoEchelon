@@ -6,16 +6,9 @@
 #include "data/Data.h"
 #include "data/RoutePool.h"
 #include "data/Solution.h"
+#include "data/SolutionHistory.h"
 #include "local_search/MoveStatistics.h"
 #include "local_search/inter/InterRVND.h"
-
-// Represents a solution that improved on the previous best solution
-struct IlsImprovedSolution {
-    Solution solution;  ///< The improved solution
-    MoveStatistics stats;
-    int iteration;  ///< The iteration number when the improvement was found
-    int time;       ///< The time taken to find the improvement
-};
 
 /**
  * Implements the Iterated Local Search meta-heuristic for the 2ECVRP.
@@ -29,12 +22,12 @@ struct IteratedLocalSearchAlgo {
 
     RoutePools& routePools;  ///< Route pools for storing routes
 
-    /** Maximum number of iterations for the ILS algorithm */
-    const int maxIterations;
-    /** Maximum iterations without improvement before termination */
-    const int maxNoImprovementIterations;
+    SolutionHistory solutionHistory;
 
-    std::vector<IlsImprovedSolution> improvedSolutions;  ///< List of improved solutions found during the run
+    const int maxIterations;               ///< Maximum number of iterations for the ILS algorithm
+    const int maxNoImprovementIterations;  ///< Maximum iterations without improvement before termination
+
+    const int timeLimit;  ///< Time limit for the algorithm in milliseconds
 
     /**
      * Initialize the ILS algorithm with the given components and parameters.
@@ -48,15 +41,17 @@ struct IteratedLocalSearchAlgo {
         InterRVND& localSearchAlgo,
         IPerturbationAlgo& perturbationAlgo,
         RoutePools& routePools,
-        int maxIterations = 20,
-        int maxNoImprovementIterations = 100
+        int maxIterations,
+        int maxNoImprovementIterations,
+        int timeLimit
     )
         : constructionAlgo(constructionAlgo)
         , localSearchAlgo(localSearchAlgo)
         , perturbationAlgo(perturbationAlgo)
         , routePools(routePools)
         , maxIterations(maxIterations)
-        , maxNoImprovementIterations(maxNoImprovementIterations) {}
+        , maxNoImprovementIterations(maxNoImprovementIterations)
+        , timeLimit(timeLimit) {}
 
     /**
      * Execute the Iterated Local Search algorithm:

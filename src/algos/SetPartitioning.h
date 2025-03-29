@@ -1,3 +1,5 @@
+#pragma once
+
 #include <ilcplex/ilocplex.h>
 
 #include <ranges>
@@ -6,25 +8,43 @@
 #include "data/RoutePool.h"
 #include "util/Logger.h"
 
+struct SPResult {
+    std::unique_ptr<Solution> solution = nullptr;
+    std::string terminationStatus;
+};
+
 struct SetPartitioning {
+    const Data& data;                   ///< Problem data
     const RoutePool<FeVertex>& fePool;  ///< First echelon route pool
     const RoutePool<int>& sePool;       ///< Second echelon route pool
 
-    Solution run(const Data& data) {
-        IloEnv env;
-        IloModel model(env);
-        IloCplex cplex(model);
+    const size_t nbFeVertices;
+    const std::ranges::iota_view<int, int> feVertices;
+    const std::ranges::iota_view<int, int> feVehicles;
 
-        const auto nbFeVertices = data.nbSatellites + 1;
-        const auto feVertices = std::ranges::iota_view<int, int>(0, nbFeVertices);
-        const auto& satellites = data.satellites;
-        const auto& customers = data.customers;
-        const auto feVehicles = std::ranges::iota_view<int, int>(0, data.fe.nbVehicles);
+    IloEnv env;
+    IloModel model;
 
-        const std::vector<PoolRoute> seRoutes =
-            this->sePool.routes | std::views::values | std::ranges::to<std::vector>();
+    IloArray<IloArray<IloBoolVarArray>> x;  ///< First echelon route selection variables
+    IloBoolVarArray y;                      ///< Second echelon route selection variables
+    IloArray<IloNumVarArray> W;             ///< Load delivered to each satellite by each vehicle
 
-        std::vector<std::vector<int>> vertexRoutes(customers.back() + 1, std::vector<int>());
+    std::vector<PoolRoute> seRoutes;
+
+    SetPartitioning(const Data& data, const RoutePool<FeVertex>& fePool, const RoutePool<int>& sePool)
+        : data(data)
+        , fePool(fePool)
+        , sePool(sePool)
+        , nbFeVertices(data.nbSatellites + 1)
+        , feVertices(std::ranges::iota_view<int, int>(0, nbFeVertices))
+        , feVehicles(std::ranges::iota_view<int, int>(0, data.fe.nbVehicles))
+        , env()
+        , model(env)
+        , x(env, nbFeVertices)
+        , y(IloAdd(model, IloBoolVarArray(env, sePool.routes.size())))  // y[r] = 1 if route r is selected
+        , W(env, nbFeVertices)
+        , seRoutes(sePool.routes | std::views::values | std::ranges::to<std::vector>()) {
+        std::vector<std::vector<int>> vertexRoutes(data.customers.back() + 1, std::vector<int>());
         for (const auto& [r, route] : std::views::enumerate(seRoutes)) {
             vertexRoutes[route.source].push_back(r);
             for (const auto& vertex : route.vertices) {
@@ -36,7 +56,6 @@ struct SetPartitioning {
 
         // x[i][j][v] = 1 if vehicle `v` traverses edge (i, j)
         // I[i,j,v] = load on vehicle v when leaving i for j
-        IloArray<IloArray<IloBoolVarArray>> x(env, nbFeVertices);
         IloArray<IloArray<IloNumVarArray>> I(env, nbFeVertices);
         for (int i : feVertices) {
             x[i] = IloArray<IloBoolVarArray>(env, nbFeVertices);
@@ -49,16 +68,12 @@ struct SetPartitioning {
 
         // T[i] = total demand delivered to satellite i
         IloNumVarArray T(IloNumVarArray(env, nbFeVertices, 0, IloInfinity));
-        for (int s : satellites) model.add(T[s]);
+        for (int s : data.satellites) model.add(T[s]);
 
         // W[i,v] = total demand delivered to satellite i by vehicle v
-        IloArray<IloNumVarArray> W(env, nbFeVertices);
-        for (int i : satellites) {
+        for (int i : data.satellites) {
             W[i] = IloAdd(model, IloNumVarArray(env, data.fe.nbVehicles, 0, IloInfinity));
         }
-
-        // y[r] = 1 if route r is selected
-        IloBoolVarArray y(IloAdd(model, IloBoolVarArray(env, seRoutes.size())));
 
         // ############ Objective Function ##############
         IloExpr obj(env);
@@ -76,7 +91,7 @@ struct SetPartitioning {
         // ############ Constraints ##############
 
         // First echelon flow conservation
-        for (const auto& [i, v] : std::views::cartesian_product(satellites, feVehicles)) {
+        for (const auto& [i, v] : std::views::cartesian_product(data.satellites, feVehicles)) {
             IloExpr outFlow(env);
             IloExpr inFlow(env);
             for (int j : feVertices) {
@@ -99,7 +114,7 @@ struct SetPartitioning {
         }
 
         // Load flow conservation with demand delivered at satellites
-        for (const auto& [i, v] : std::views::cartesian_product(satellites, feVehicles)) {
+        for (const auto& [i, v] : std::views::cartesian_product(data.satellites, feVehicles)) {
             IloExpr outFlow(env);
             IloExpr inFlow(env);
             for (int j : feVertices) {
@@ -127,7 +142,7 @@ struct SetPartitioning {
         }
 
         // Link total demand delivered to each satellite
-        for (int i : satellites) {
+        for (int i : data.satellites) {
             IloExpr totalDelivered(env);
             for (int v : feVehicles) {
                 totalDelivered += W[i][v];
@@ -137,7 +152,7 @@ struct SetPartitioning {
         }
 
         // Each customer must be visited exactly once
-        for (int i : customers) {
+        for (int i : data.customers) {
             IloExpr visits(env);
             for (int r : vertexRoutes[i]) {
                 visits += y[r];
@@ -147,7 +162,7 @@ struct SetPartitioning {
         }
 
         // Link the demand delivered from satellites to second echelon routes
-        for (int j : satellites) {
+        for (int j : data.satellites) {
             IloExpr satelliteDemand(env);
             for (int r : vertexRoutes[j]) {
                 satelliteDemand += seRoutes[r].load * y[r];
@@ -157,7 +172,7 @@ struct SetPartitioning {
         }
 
         // Maximum number of vehicles per satellite
-        for (int i : satellites) {
+        for (int i : data.satellites) {
             IloExpr nbVehicles(env);
             for (int r : vertexRoutes[i]) {
                 nbVehicles += y[r];
@@ -173,16 +188,43 @@ struct SetPartitioning {
         }
         model.add(totalVehicles <= data.se.nbVehicles);
         totalVehicles.end();
+    }
 
+    SPResult run(int timeLimit) {
         // ############ Solve Model ##############
-        SPDLOG_LOGGER_INFO(Logger::algo(), "Starting set partitioning. Using {} se routes.", seRoutes.size());
+        SPDLOG_LOGGER_INFO(Logger::algo(), "Starting set partitioning. Using {} se routes.", this->seRoutes.size());
 
+        IloCplex cplex(this->model);
         cplex.setOut(env.getNullStream());  // suppress output
         cplex.setParam(IloCplex::Param::Threads, 1);
+        cplex.setParam(IloCplex::Param::TimeLimit, timeLimit);
         cplex.solve();
 
+        SPResult result;
+
+        const auto status = cplex.getStatus();
+        if (cplex.getCplexStatus() == IloCplex::CplexStatus::AbortTimeLim) {
+            SPDLOG_LOGGER_WARN(Logger::algo(), "SP Time limit reached.");
+            if (status == IloAlgorithm::Feasible) {
+                result.terminationStatus = "Feasible";  // reached time limit but has a feasible solution
+            } else {
+                result.terminationStatus = "TimeLimit";  // reached time limit without feasible solution
+                SPDLOG_LOGGER_WARN(Logger::algo(), "SP: No feasible solution found.");
+                return result;
+            }
+        } else {
+            if (status != IloAlgorithm::Optimal)
+                throw std::runtime_error("Unexpected status: " + std::to_string(status));
+
+            result.terminationStatus = "Optimal";
+        }
+
+        SPDLOG_LOGGER_INFO(
+            Logger::algo(), "Status: {}, Objective: {:.2f}", std::to_string(status), cplex.getObjValue()
+        );
+
         // ############ Build Solution ##############
-        Solution solution(data.nbSatellites);
+        result.solution = std::make_unique<Solution>(data.nbSatellites);
 
         // Build first echelon routes
         for (int v : feVehicles) {
@@ -204,7 +246,7 @@ struct SetPartitioning {
             }
 
             if (!route.empty()) {
-                auto& feRoute = solution.fe.newRoute(0);
+                auto& feRoute = result.solution->fe.newRoute(0);
                 for (int satellite : route) {
                     feRoute.push_back(
                         FeVertex{satellite, static_cast<int>(std::round(cplex.getValue(W[satellite][v])))}
@@ -218,15 +260,15 @@ struct SetPartitioning {
         for (int r = 0; r < seRoutes.size(); ++r) {
             if (cplex.getValue(y[r]) > 0.5) {
                 const auto& poolRoute = seRoutes[r];
-                auto& seRoute = solution.se.newRoute(poolRoute.source);
+                auto& seRoute = result.solution->se.newRoute(poolRoute.source);
                 seRoute.insert(seRoute.end(), poolRoute.vertices.begin(), poolRoute.vertices.end());
                 seRoute.syncStats(data.se);
             }
         }
-        solution.syncStats();
+        result.solution->syncStats();
 
-        SPDLOG_LOGGER_INFO(Logger::algo(), "SetPartitioning finished. Solution: {}", solution);
+        SPDLOG_LOGGER_INFO(Logger::algo(), "SetPartitioning finished. Solution: {}", *(result.solution));
 
-        return solution;
+        return result;
     }
 };

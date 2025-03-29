@@ -9,7 +9,10 @@
             "args": [
                 "--log-level",
                 "info",
-                "instances/Set3/E-n51-k5-s41-44.dat",
+                "-t",
+                "200",
+                "instances/Set5/100-5-1.dat",
+                // "instances/Set2a/E-n22-k4-s6-17.dat",
             ],
             "stopAtEntry": false,
             "cwd": "${workspaceFolder}",

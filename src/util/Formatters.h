@@ -2,11 +2,11 @@
 
 #include <fmt/ostream.h>
 
-#include "algos/IteratedLocalSearchAlgo.h"
 #include "data/CostViol.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"
+#include "data/SolutionHistory.h"
 #include "data/Vertex.h"
 
 // #### FeVertex
@@ -58,8 +58,8 @@ inline std::ostream& operator<<(std::ostream& os, const Solution& solution) {
 template <>
 struct fmt::formatter<Solution> : fmt::ostream_formatter {};
 
-// #### IlsImprovedSolution
-inline std::ostream& operator<<(std::ostream& os, const IlsImprovedSolution& s) {
+// #### SolutionHistoryItem
+inline std::ostream& operator<<(std::ostream& os, const SolutionHistoryItem& s) {
     os << fmt::format(
         "IT: {:>3}  C: {:8.2f}{}  T: {:6} ms",
         s.iteration,
@@ -71,4 +71,4 @@ inline std::ostream& operator<<(std::ostream& os, const IlsImprovedSolution& s) 
 }
 
 template <>
-struct fmt::formatter<IlsImprovedSolution> : fmt::ostream_formatter {};
+struct fmt::formatter<SolutionHistoryItem> : fmt::ostream_formatter {};

@@ -46,6 +46,7 @@ set(DATA
     src/data/Solution.h
     src/data/RoutePool.h
     src/data/Block.h
+    src/data/SolutionHistory.h
 )
 
 set(ALGORITHMS

@@ -59,32 +59,42 @@ void run(const Data& data, const ExecutionParameters& params) {
 
     RoutePools routePools;
     IteratedLocalSearchAlgo ils(
-        repair, interRVND, perturbation, routePools, params.maxIterations, params.maxNoImprovementIterations
+        repair,
+        interRVND,
+        perturbation,
+        routePools,
+        params.maxIterations,
+        params.maxNoImprovementIterations,
+        params.timeLimit * 1000
     );
 
     // Run ILS
     auto ilsSolution = ils.run(data);
     auto ilsTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);
-    Validators::validateSolution(ilsSolution, data);
 
     // Run set partitioning
-    SetPartitioning setPartitioning(routePools.fe, routePools.se);
-    auto solution = setPartitioning.run(data);
+    const int spTimeLimit = std::max(0, params.timeLimit * 1000 - static_cast<int>(ilsTime)) / 1000;
+    SPDLOG_LOGGER_INFO(Logger::algo(), "SpTimeLimit: {} s", spTimeLimit);
+    SetPartitioning setPartitioning(data, routePools.fe, routePools.se);
+    auto spResult = setPartitioning.run(spTimeLimit);
     auto execTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "Total Time: {} ms", execTime);
 
-    Validators::validateSolution(solution, data);
+    SolutionHistory& solutionHistory = ils.solutionHistory;
+    if (spResult.solution != nullptr) {
+        solutionHistory.emplace_back(*spResult.solution, nullptr, SolutionHistory::SP_IT, execTime);
+    }
 
     // Write solution to JSON file
-    auto result = JsonSerializer::result(solution, params, execTime, routePools, ils.improvedSolutions);
+    auto jsonResult = JsonSerializer::result(solutionHistory, params, execTime, routePools, spResult);
 
     // Write to file with indentation
     std::ofstream output(params.outputFile);
     if (!output.is_open()) {
         throw std::runtime_error("Failed to open output file: " + params.outputFile.string());
     }
-    output << result.dump(2);
+    output << jsonResult.dump(2);
     output.close();
 }
 

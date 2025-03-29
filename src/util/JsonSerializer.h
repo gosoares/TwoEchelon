@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "algos/SetPartitioning.h"
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"
@@ -27,11 +28,11 @@ using namespace nlohmann;
 
 struct JsonSerializer {
     static ordered_json result(
-        const Solution& solution,
+        const SolutionHistory& solutionHistory,
         const ExecutionParameters& params,
         int execTime,
         const RoutePools& routePools,
-        const std::vector<IlsImprovedSolution>& ilsSolutions
+        const SPResult& spResult
     ) {
         ordered_json j;
 
@@ -42,34 +43,39 @@ struct JsonSerializer {
 
         j["execution_time"] = execTime;
 
-        j["solution"] = JsonSerializer::solution(solution);
-
         // Parameters
         j["params"] = {
             {"seed", params.seed},
             {"max_iterations", params.maxIterations},
-            {"max_no_improvement_iterations", params.maxNoImprovementIterations}
+            {"max_no_improvement_iterations", params.maxNoImprovementIterations},
+            {"time_limit", params.timeLimit}
         };
 
-        j["nb_route_pool"] = {{"fe", routePools.fe.routes.size()}, {"se", routePools.se.routes.size()}};
+        j["sp_result"] = {
+            {"status", spResult.terminationStatus},
+            {"nb_fe_routes", routePools.fe.routes.size()},
+            {"nb_se_routes", routePools.se.routes.size()}
+        };
 
         ordered_json moveNames;
         moveNames["intra"] = MoveStatistics::moveNames.at(MoveType::Intra);
         moveNames["inter"] = MoveStatistics::moveNames.at(MoveType::Inter);
         j["move_names"] = moveNames;
 
-        j["ils_solutions"] = ordered_json::array();
-        for (const auto& ilsSolution : ilsSolutions) {
-            ordered_json ilsJson;
-            ilsJson["iteration"] = ilsSolution.iteration;
-            ilsJson["time"] = ilsSolution.time;
-            ilsJson["solution"] = JsonSerializer::solution(ilsSolution.solution);
+        j["solutions"] = ordered_json::array();
+        for (const auto& solution : solutionHistory) {
+            ordered_json solutions;
+            solutions["iteration"] = solution.iteration;
+            solutions["time"] = solution.time;
+            solutions["solution"] = JsonSerializer::solution(solution.solution);
 
-            ordered_json moveStatistics;
-            moveStatistics["fe"] = JsonSerializer::applyCount(ilsSolution.stats.feApplyCount);
-            moveStatistics["se"] = JsonSerializer::applyCount(ilsSolution.stats.seApplyCount);
-            ilsJson["move_statistics"] = moveStatistics;
-            j["ils_solutions"].push_back(ilsJson);
+            if (solution.stats != nullptr) {
+                solutions["move_statistics"] = {
+                    {"fe", JsonSerializer::applyCount(solution.stats->feApplyCount)},
+                    {"se", JsonSerializer::applyCount(solution.stats->seApplyCount)}
+                };
+            }
+            j["solutions"].push_back(solutions);
         }
 
         return j;

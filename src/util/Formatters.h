@@ -1,12 +1,13 @@
 #pragma once
 
+#include <fmt/ostream.h>
+
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "data/CostViol.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"
-#include "spdlog/fmt/ostr.h"
 
 // #### FeVertex
 inline std::ostream& operator<<(std::ostream& os, const FeVertex& vertex) { return os << vertex.id; }
@@ -63,7 +64,7 @@ inline std::ostream& operator<<(std::ostream& os, const IlsImprovedSolution& s) 
         "IT: {:>3}  C: {:8.2f}{}  T: {:6} ms",
         s.iteration,
         s.solution.costViol.cost,
-        s.solution.isFeasible() ? "" : std::format("({} viol)", s.solution.costViol.violation),
+        s.solution.isFeasible() ? "" : fmt::format("({} viol)", s.solution.costViol.violation),
         s.time
     );
     return os;

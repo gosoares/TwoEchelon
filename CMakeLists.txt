@@ -22,11 +22,22 @@ FetchContent_Declare(
     GIT_TAG v3.11.3
 )
 FetchContent_Declare(
+    fmt
+    GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+    GIT_TAG 11.1.4
+)
+
+FetchContent_Declare(
     spdlog
     GIT_REPOSITORY https://github.com/gabime/spdlog.git
     GIT_TAG v1.15.1
 )
-FetchContent_MakeAvailable(argparse nlohmann_json spdlog)
+
+# Make dependencies available
+FetchContent_MakeAvailable(argparse nlohmann_json fmt)
+
+set(SPDLOG_FMT_EXTERNAL ON CACHE BOOL "Use external fmt library instead of bundled")
+FetchContent_MakeAvailable(spdlog)
 get_target_property(JSON_INC_DIR nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES) # Include directories for json library
 
 set(DATA
@@ -115,6 +126,7 @@ target_link_libraries(2ECVRP PRIVATE
     pthread
     argparse
     spdlog::spdlog
+    fmt::fmt
     nlohmann_json::nlohmann_json
 )
 

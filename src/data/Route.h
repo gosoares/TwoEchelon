@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <concepts>
-#include <format>
 #include <print>
 #include <ranges>
 #include <vector>

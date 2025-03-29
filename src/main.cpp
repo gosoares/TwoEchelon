@@ -1,3 +1,5 @@
+#include <fmt/ostream.h>
+
 #include "algos/CheapestInsertionRepair.h"
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/SetPartitioning.h"
@@ -17,7 +19,6 @@
 #include "local_search/intra/IntraSwapNeigh.h"
 #include "local_search/intra/IntraTwoOptNeigh.h"
 #include "local_search/intra/NewRouteReinsertionNeigh.h"
-#include "spdlog/fmt/ostr.h"
 #include "util/ExecutionParameters.h"
 #include "util/JsonSerializer.h"
 #include "util/Logger.h"

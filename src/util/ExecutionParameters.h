@@ -1,11 +1,12 @@
 #pragma once
 
+#include <fmt/ostream.h>
+
 #include <argparse/argparse.hpp>
 #include <chrono>
 #include <string>
 
 #include "Logger.h"
-#include "spdlog/fmt/ostr.h"
 
 struct ExecutionParameters {
     std::string instancePath;

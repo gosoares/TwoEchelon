@@ -16,7 +16,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
     }
     for (int i = 1; i <= data.nbSatellites; i++) {
         if (solution.satelliteDemands[i] != calculatedSatelliteDemands[i]) {
-            auto msg = std::format(
+            auto msg = fmt::format(
                 "Invalid satellite {} demand: stored demand is {} but calculated demand is {}",
                 i,
                 solution.satelliteDemands[i],
@@ -36,7 +36,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         calculatedCostViol += route.costViol;
     }
     if (calculatedCostViol != solution.costViol) {
-        auto msg = std::format(
+        auto msg = fmt::format(
             "Invalid solution cost/violation: stored (cost={}, viol={}) but calculated (cost={}, viol={})",
             solution.costViol.cost,
             solution.costViol.violation,
@@ -53,7 +53,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         for (int customer : route) {
             customerVisits[customer]++;
             if (customerVisits[customer] > 1) {
-                auto msg = std::format("Customer {} is visited {} times", customer, customerVisits[customer]);
+                auto msg = fmt::format("Customer {} is visited {} times", customer, customerVisits[customer]);
                 SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
                 throw std::runtime_error(msg);
             }
@@ -61,7 +61,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
     }
     for (int customer : data.customers) {
         if (customerVisits[customer] != 1) {
-            auto msg = std::format(
+            auto msg = fmt::format(
                 "Customer {} is not visited or visited more than once: {} times", customer, customerVisits[customer]
             );
             SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
@@ -73,7 +73,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
     for (int satellite : data.satellites) {
         int routeCount = solution.satelliteRouteCount(satellite);
         if (routeCount > data.se.maxVehiclesPerSource) {
-            auto msg = std::format(
+            auto msg = fmt::format(
                 "Satellite {} has {} routes but maximum allowed is {}",
                 satellite,
                 routeCount,
@@ -86,14 +86,14 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
 
     // Check echelon vehicle limits
     if (solution.fe.size() > data.fe.nbVehicles) {
-        auto msg = std::format(
+        auto msg = fmt::format(
             "First echelon has {} routes but maximum allowed is {}", solution.fe.size(), data.fe.nbVehicles
         );
         SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
         throw std::runtime_error(msg);
     }
     if (solution.se.size() > data.se.nbVehicles) {
-        auto msg = std::format(
+        auto msg = fmt::format(
             "Second echelon has {} routes but maximum allowed is {}", solution.se.size(), data.se.nbVehicles
         );
         SPDLOG_LOGGER_ERROR(Logger::algo(), msg);
@@ -109,7 +109,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
     }
     for (int satellite : data.satellites) {
         if (satelliteSupply[satellite] != solution.satelliteDemands[satellite]) {
-            const auto msg = std::format(
+            const auto msg = fmt::format(
                 "Satellite {} demand is {} but {} is served",
                 satellite,
                 solution.satelliteDemands[satellite],

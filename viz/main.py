@@ -6,11 +6,11 @@ from pathlib import Path
 from dash import Dash, Input, Output, State, callback, dcc, html, no_update
 from models.instance import Instance
 from models.solution_data import SolutionData
-from views.evolution_graph import EvolutionGraph
 from views.instance_graph import InstanceGraph
 from views.instance_selector import InstanceSelector
 from views.iteration_slider import IterationSlider
 from views.solution_details import SolutionDetails
+from views.solution_history_graph import SolutionHistoryGraph
 
 app = Dash(
     __name__,
@@ -79,7 +79,7 @@ app.layout = html.Div(
                             className="checkbox-container custom-checklist",
                         ),
                     ),
-                    EvolutionGraph(
+                    SolutionHistoryGraph(
                         app,
                         solutions_store=SOLUTIONS_TO_SHOW_STORE,
                         selected_solution_store=SELECTED_SOLUTION_STORE,
@@ -169,4 +169,5 @@ def update_solutions_to_show(solution_data_dict: dict, only_improved: list):
 if __name__ == "__main__":
     # Debug mode is True by default in development, False in production
     debug = os.environ.get("DEBUG", "true").lower() == "true"
+    app.run(debug=debug, port=8052, host="0.0.0.0")
     app.run(debug=debug, port=8052, host="0.0.0.0")

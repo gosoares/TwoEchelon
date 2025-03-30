@@ -1,13 +1,3 @@
-/* Evolution Graph Styles */
-.evolution-graph-wrapper {
-    margin: 20px auto;
-    box-sizing: border-box;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-}
-
 /* Graph Content */
 .graph-content {
     position: relative;
@@ -21,7 +11,7 @@
 }
 
 /* Controls Section */
-.evolution-controls {
+.iteration-controls {
     width: 100%;
     margin: 20px 0;
     flex-direction: column;
@@ -138,7 +128,7 @@
 
 /* Mobile Optimizations */
 @media (max-width: 768px) {
-    .evolution-controls {
+    .iteration-controls {
         padding: 8px 12px;
         margin: 10px 0;
         gap: 4px;
@@ -208,7 +198,7 @@
 /* Print Optimization */
 @media print {
 
-    .evolution-controls,
+    .iteration-controls,
     .checkbox-container {
         display: none;
     }

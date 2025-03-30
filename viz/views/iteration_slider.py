@@ -16,7 +16,7 @@ class IterationSlider(html.Div):
         super().__init__(
             id="iteration-slider",
             hidden=True,
-            className="evolution-controls",
+            className="iteration-controls",
             children=[
                 # Navigation group
                 html.Div(
@@ -42,7 +42,7 @@ class IterationSlider(html.Div):
                 # Slider
                 html.Div(
                     dcc.Slider(
-                        id="sol-evo-slider",
+                        id="sol-it-slider",
                         min=0,
                         max=100,
                         step=None,
@@ -61,10 +61,10 @@ class IterationSlider(html.Div):
 
         # Update slider when solutions change
         @app.callback(
-            Output("sol-evo-slider", "max"),
-            Output("sol-evo-slider", "marks"),
-            Output("sol-evo-slider", "value"),
-            Output("sol-evo-slider", "disabled"),
+            Output("sol-it-slider", "max"),
+            Output("sol-it-slider", "marks"),
+            Output("sol-it-slider", "value"),
+            Output("sol-it-slider", "disabled"),
             Output("iteration-slider", "hidden"),
             Input(solutions_store, "data"),
             prevent_initial_call=True,
@@ -130,8 +130,8 @@ class IterationSlider(html.Div):
         @app.callback(
             Output(selected_solution_store, "data", allow_duplicate=True),
             Output("iteration-display", "children", allow_duplicate=True),
-            Input("sol-evo-slider", "value"),
-            State("sol-evo-slider", "marks"),
+            Input("sol-it-slider", "value"),
+            State("sol-it-slider", "marks"),
             State(solutions_store, "data"),
             prevent_initial_call=True,
         )
@@ -153,9 +153,9 @@ class IterationSlider(html.Div):
 
         # Add callback for navigation buttons
         @app.callback(
-            Output("sol-evo-slider", "value", allow_duplicate=True),
+            Output("sol-it-slider", "value", allow_duplicate=True),
             [Input("prev-solution", "n_clicks"), Input("next-solution", "n_clicks")],
-            [State("sol-evo-slider", "value"), State("sol-evo-slider", "marks")],
+            [State("sol-it-slider", "value"), State("sol-it-slider", "marks")],
             prevent_initial_call=True,
         )
         def handle_navigation(prev_clicks, next_clicks, current_value, marks):

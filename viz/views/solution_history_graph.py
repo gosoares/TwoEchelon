@@ -1,5 +1,3 @@
-"""Evolution graph component for visualizing solution cost over time."""
-
 from typing import List, Tuple
 
 import plotly.graph_objects as go
@@ -7,14 +5,14 @@ from dash import Dash, Input, Output, State, dcc, html, no_update
 from models.solution_data import SolutionHistoryItem
 
 
-class EvolutionGraph(html.Div):
+class SolutionHistoryGraph(html.Div):
     def __init__(self, app: Dash, solutions_store: str, selected_solution_store: str):
-        """Initialize the evolution graph component."""
+        """Initialize the history graph component."""
         super().__init__(
-            id="evolution-graph-container",
+            id="sol-history-graph-container",
             hidden=True,
             children=dcc.Graph(
-                id="sol-evo-graph",
+                id="sol-history-graph",
                 config={
                     "displayModeBar": True,
                     "scrollZoom": True,
@@ -37,8 +35,8 @@ class EvolutionGraph(html.Div):
 
         # Update graph when selected solution changes
         @app.callback(
-            Output("sol-evo-graph", "figure"),
-            Output("evolution-graph-container", "hidden"),
+            Output("sol-history-graph", "figure"),
+            Output("sol-history-graph-container", "hidden"),
             Input(selected_solution_store, "data"),
             State(solutions_store, "data"),
             prevent_initial_call=True,
@@ -54,12 +52,12 @@ class EvolutionGraph(html.Div):
                 if x.iteration == selected_solution_dict["iteration"]
             )
 
-            return EvolutionGraphFig(solutions, selected_solution), False
+            return SolutionHistoryFig(solutions, selected_solution), False
 
         # Add callback for graph clicks
         @app.callback(
-            Output("sol-evo-slider", "value", allow_duplicate=True),
-            Input("sol-evo-graph", "clickData"),
+            Output("sol-it-slider", "value", allow_duplicate=True),
+            Input("sol-history-graph", "clickData"),
             State(solutions_store, "data"),
             prevent_initial_call=True,
         )
@@ -74,8 +72,8 @@ class EvolutionGraph(html.Div):
             return iteration
 
 
-class EvolutionGraphFig(go.Figure):
-    """Visualizes the evolution of solution cost over time."""
+class SolutionHistoryFig(go.Figure):
+    """Visualizes the history of solution cost over time."""
 
     def __init__(
         self,
@@ -92,13 +90,13 @@ class EvolutionGraphFig(go.Figure):
         min_cost, max_cost = min(costs), max(costs)
         cost_padding = (max_cost - min_cost) * 0.05  # 5% padding
 
-        # Add cost evolution line
+        # Add cost history line
         self.add_trace(
             go.Scatter(
                 x=times,
                 y=costs,
                 mode="lines+markers",
-                name="Cost Evolution",
+                name="Cost History",
                 line=self.STYLE["cost_line"],
                 hovertemplate=(
                     "Time: %{x:.2f}s<br>"
@@ -112,7 +110,7 @@ class EvolutionGraphFig(go.Figure):
         # Configure layout
         self.update_layout(
             title={
-                "text": "Solution Evolution",
+                "text": "Solution History",
                 "x": 0.5,
                 "xanchor": "center",
                 "yanchor": "top",

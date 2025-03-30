@@ -48,15 +48,7 @@ struct JsonSerializer {
             {"seed", params.seed},
             {"max_iterations", params.maxIterations},
             {"max_no_improvement_iterations", params.maxNoImprovementIterations},
-            {"time_limit", params.timeLimit * 1000},  // Convert to milliseconds
-            {"nb_fe_routes", routePools.fe.routes.size()},
-            {"nb_se_routes", routePools.se.routes.size()},
-            {"nb_fe_vehicles", params.nbFeVehicles},
-            {"nb_se_vehicles", params.nbSeVehicles},
-            {"max_nb_se_vehicles_per_route", params.maxNbSeVehiclesPerRoute},
-            {"max_nb_fe_vehicles_per_route", params.maxNbFeVehiclesPerRoute},
-            {"max_nb_se_routes_per_vehicle", params.maxNbSeRoutesPerVehicle},
-            {"max_nb_fe_routes_per_vehicle", params.maxNbFeRoutesPerVehicle}
+            {"time_limit", params.timeLimit * 1000}  // Convert to milliseconds
         };
 
         j["sp_result"] = {

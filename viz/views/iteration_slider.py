@@ -16,6 +16,7 @@ class IterationSlider(html.Div):
         super().__init__(
             id="iteration-slider",
             hidden=True,
+            className="evolution-controls",
             children=[
                 # Navigation group
                 html.Div(
@@ -54,27 +55,24 @@ class IterationSlider(html.Div):
                     className="slider-container",
                 ),
             ],
-            className="evolution-controls",
         )
 
         ##### Callbacks #####
 
         # Update slider when solutions change
         @app.callback(
-            [
-                Output("sol-evo-slider", "max"),
-                Output("sol-evo-slider", "marks"),
-                Output("sol-evo-slider", "value"),
-                Output("sol-evo-slider", "disabled"),
-                Output("iteration-slider", "hidden"),
-            ],
+            Output("sol-evo-slider", "max"),
+            Output("sol-evo-slider", "marks"),
+            Output("sol-evo-slider", "value"),
+            Output("sol-evo-slider", "disabled"),
+            Output("iteration-slider", "hidden"),
             Input(solutions_store, "data"),
             prevent_initial_call=True,
         )
         def update_slider(solutions_dict: dict):
             """Update the slider and visibility based on the selected instance."""
             if not solutions_dict:
-                return no_update, no_update, no_update, no_update, no_update, True
+                return no_update, no_update, no_update, True, True
 
             solutions = [SolutionHistoryItem.from_dict(s) for s in solutions_dict]
 

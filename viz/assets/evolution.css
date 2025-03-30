@@ -24,7 +24,6 @@
 .evolution-controls {
     width: 100%;
     margin: 20px 0;
-    display: flex;
     flex-direction: column;
     gap: 8px;
     background-color: #ffffff;

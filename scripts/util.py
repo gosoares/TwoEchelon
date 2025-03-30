@@ -1,44 +1,38 @@
-import os
 import subprocess
+from pathlib import Path
 
-script_dir = os.path.dirname(os.path.abspath(__file__))
-project_root = os.path.dirname(script_dir)
+project_root = Path(__file__).parent.parent
 
 
-def save_git_commit_hash(output_folder: str):
+def save_git_commit_hash(output_folder: Path):
     """Save the current git commit hash to a file."""
-
     git_hash = (
         subprocess.check_output(["git", "rev-parse", "HEAD"]).decode("ascii").strip()
     )
-    print(git_hash, file=open("{}/git-commit.hash".format(output_folder), "w"))
+    output_path = Path(output_folder) / "git-commit.hash"
+    output_path.write_text(f"{git_hash}\n")
 
 
 def build_project():
     """Rebuild the project using CMake."""
-    build_dir = os.path.join(project_root, "out/build/release")
+    build_dir = project_root / "out/build/release"
 
     # Remove the build directory if it exists
-    # subprocess.run(
-    #     ["rm -rf {}".format(build_dir)],
-    #     stdout=subprocess.DEVNULL,
-    #     shell=True,
-    # )
+    # if build_dir.exists():
+    #     build_dir.unlink(missing_ok=True)
 
     print("\rBuilding the project...", end="", flush=True)
 
     # Configure the project using CMake
     status_sum = subprocess.run(
-        ["cmake --preset release -S {}".format(project_root)],
+        ["cmake", "--preset", "release", "-S", str(project_root)],
         stdout=subprocess.DEVNULL,
-        shell=True,
     ).returncode
 
     # Build the project using CMake
     status_sum += subprocess.run(
-        ["cmake --build {} --target 2ECVRP".format(build_dir)],
+        ["cmake", "--build", str(build_dir), "--target", "2ECVRP"],
         stdout=subprocess.DEVNULL,
-        shell=True,
     ).returncode
 
     if status_sum > 0:  # some error happened

@@ -1,7 +1,8 @@
 import json
-import os
+import math
 import time
 from os import cpu_count, getloadavg
+from pathlib import Path
 
 from data import ExecutionOptions, Instance, get_output_file
 
@@ -35,49 +36,52 @@ class LogPrinter:
 
         # Create summary file with header
         for options in exec_options:
-            summary_file = os.path.join(options.output_folder, "summary.txt")
-            with open(summary_file, "w") as f:
-                f.write(header + "\n")
+            summary_file = Path(options.output_folder) / "summary.txt"
+            summary_file.write_text(header + "\n")
 
     def notify(self, instance: Instance, options: ExecutionOptions, exec_id: int):
         """Notify the completion of a execution"""
-        output_file = get_output_file(instance, options, exec_id)
-        if not os.path.exists(output_file):
+        output_file = Path(get_output_file(instance, options, exec_id))
+        if not output_file.exists():
             raise FileNotFoundError(f"Output file {output_file} not found.")
 
-        with open(output_file, "r") as f:
-            data = json.load(f)
+        data = json.loads(output_file.read_text())
 
-            ils_time = data["ils_solutions"][-1]["time"]
-            ils_cost = data["ils_solutions"][-1]["solution"]["cost"]
-            total_time = data["execution_time"]
-            final_cost = data["solution"]["cost"]
+        ils_time = data["ils_solutions"][-1]["time"]
+        ils_cost = data["ils_solutions"][-1]["solution"]["cost"]
+        total_time = data["execution_time"]
+        final_cost = data["solution"]["cost"]
 
-            # Calculate SP time as total - ILS time
-            sp_time = total_time - ils_time
+        # Calculate SP time as total - ILS time
+        sp_time = total_time - ils_time
 
-            # Calculate gap in relation to SP cost
+        # Calculate gap in relation to SP cost if BKS is available
+        if math.isinf(instance.bks):
+            bks_str = "inf"
+            gap_str = "n/a"
+        else:
+            bks_str = f"{instance.bks:.2f}"
             gap = (round(final_cost, 2) - instance.bks) / instance.bks * 100
             gap_str = " " if abs(gap) < 1e-2 else f"{gap:.2f}%"
 
-            result_line = "{:<25} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>9} | {:>9d} | {:>9d} | {:>9d}".format(
-                f"{instance.set}/{instance.name}",
-                instance.bks,
-                ils_cost,
-                final_cost,
-                gap_str,
-                ils_time,
-                sp_time,
-                total_time,
-            )
+        result_line = "{:<25} | {:>10} | {:>10.2f} | {:>10.2f} | {:>9} | {:>9d} | {:>9d} | {:>9d}".format(
+            f"{instance.set}/{instance.name}",
+            bks_str,
+            ils_cost,
+            final_cost,
+            gap_str,
+            ils_time,
+            sp_time,
+            total_time,
+        )
 
-            if self.print_to_terminal:
-                print(f"\r{result_line}")
+        if self.print_to_terminal:
+            print(f"\r{result_line}")
 
-            # Write to summary file
-            summary_file = os.path.join(options.output_folder, "summary.txt")
-            with open(summary_file, "a") as f:
-                f.write(result_line + "\n")
+        # Write to summary file
+        summary_file = Path(options.output_folder) / "summary.txt"
+        with summary_file.open("a") as f:
+            f.write(result_line + "\n")
 
 
 class ParallelExecutionPrinter:
@@ -156,60 +160,67 @@ class ExecutionPrinter:
 
         # Create summary file with header
         for options in exec_options:
-            summary_file = os.path.join(options.output_folder, "summary.txt")
-            with open(summary_file, "w") as f:
-                f.write(header + "\n")
+            summary_file = Path(options.output_folder) / "summary.txt"
+            summary_file.write_text(header + "\n")
 
     def notify(self, instance: Instance, options: ExecutionOptions, exec_id: int):
         """Notify the completion of a execution"""
-        output_file = get_output_file(instance, options, exec_id)
-        if not os.path.exists(output_file):
+        output_file = Path(get_output_file(instance, options, exec_id))
+        if not output_file.exists():
             raise FileNotFoundError(f"Output file {output_file} not found.")
 
-        with open(output_file, "r") as f:
-            data = json.load(f)
-            time = data["execution_time"]
-            cost = min(s["solution"]["cost"] for s in data["solutions"])
+        data = json.loads(output_file.read_text())
+        time = data["execution_time"]
+        cost = min(s["solution"]["cost"] for s in data["solutions"])
 
-            key = (options, instance)
-            self.results[key].append((time, cost))
+        key = (options, instance)
+        self.results[key].append((time, cost))
 
-            times, costs = zip(*self.results[key])
-            best_cost = min(costs)
-            avg_cost = sum(costs) / len(costs)
+        times, costs = zip(*self.results[key])
+        best_cost = min(costs)
+        avg_cost = sum(costs) / len(costs)
+
+        if math.isinf(instance.bks):
+            bks_str = "inf"
+            best_gap_str = "n/a"
+            avg_gap_str = "n/a"
+        else:
+            bks_str = f"{instance.bks:.2f}"
             best_gap = (round(best_cost, 2) - instance.bks) / instance.bks * 100
             avg_gap = (round(avg_cost, 2) - instance.bks) / instance.bks * 100
+            best_gap_str = " " if abs(best_gap) < 1e-2 else f"{best_gap:.2f}%"
+            avg_gap_str = " " if abs(avg_gap) < 1e-2 else f"{avg_gap:.2f}%"
 
-            best_gap_str = f"{best_gap:.2f}%"
-            avg_gap_str = f"{avg_gap:.2f}%"
-            result_line = "{:<25} | {:>10.2f} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
+        result_line = (
+            "{:<25} | {:>10} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
                 f"{instance.set}/{instance.name}",
-                instance.bks,
+                bks_str,
                 best_cost,
-                " " if best_gap_str in ("0.00%", "-0.00%") else best_gap_str,
+                best_gap_str,
                 avg_cost,
-                " " if avg_gap_str in ("0.00%", "-0.00%") else avg_gap_str,
+                avg_gap_str,
                 int(sum(times) / len(times)),
             )
+        )
 
-            nb_executed = len(self.results[key])
-            finished_instance = (
-                nb_executed == options.nb_executions
-            )  # whether all executions of that instance are finished
+        nb_executed = len(self.results[key])
+        finished_instance = (
+            nb_executed == options.nb_executions
+        )  # whether all executions of that instance are finished
 
-            if self.print_to_terminal:
-                print(
-                    f"\r{result_line}",
-                    end=(
-                        "                         \n"
-                        if finished_instance
-                        else f"  {nb_executed}/{options.nb_executions}"
-                    ),
-                    flush=True,
-                )
+        if self.print_to_terminal:
+            print(
+                f"\r{result_line}",
+                end=(
+                    "                         \n"
+                    if finished_instance
+                    else f"  {nb_executed}/{options.nb_executions}"
+                ),
+                flush=True,
+            )
 
-            # Write header to all output folders summary files
-            if finished_instance:
-                summary_file = os.path.join(options.output_folder, "summary.txt")
-                with open(summary_file, "a") as f:
-                    f.write(result_line + "\n")
+        # Write header to all output folders summary files
+        if finished_instance:
+            summary_file = Path(options.output_folder) / "summary.txt"
+            with summary_file.open("a") as f:
+                f.write(result_line + "\n")

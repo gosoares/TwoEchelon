@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
-import os
 import subprocess
-from os import makedirs
+from pathlib import Path
 
 from printers import ExecutionPrinter, LogPrinter, ParallelExecutionPrinter
 
@@ -47,7 +46,7 @@ def main():
         help="Use parallel printer to show execution progress.",
     )
     args = parser.parse_args()
-    option = ExecutionOptions(args.output_folder, nb_executions=args.executions)
+    option = ExecutionOptions(Path(args.output_folder), nb_executions=args.executions)
     execute_all_from([option], args.n_threads, args.parallel, args.set)
 
 
@@ -85,7 +84,6 @@ def execute_all(
         for i in range(options.nb_executions)
     ]
 
-    """Execute all items using n_threads."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=n_threads) as executor:
         for result in executor.map(lambda x: execute_instance(*x), execs):
             try:
@@ -96,27 +94,27 @@ def execute_all(
 
 def execute_instance(instance: Instance, options: ExecutionOptions, exec_id: int):
     """Execute the instance and save the output."""
+    output_file: Path = get_output_file(instance, options, exec_id)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
 
-    output_file = get_output_file(instance, options, exec_id)
-    makedirs(output_file.rsplit("/", 1)[0], exist_ok=True)
-    binary_path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "../out/build/release/2ECVRP"
-    )
-    run_command = "{} -l info -o {} {}".format(
-        binary_path, output_file, instance.instance_path
-    )
+    binary_path = Path(__file__).parent.parent / "out/build/release/2ECVRP"
 
-    if not os.path.exists(
-        output_file
-    ):  # Skip execution if output file already exists (assumed to be complete)
+    args = [
+        str(binary_path),
+        "-l",
+        "info",
+        "-o",
+        str(output_file),
+        str(instance.instance_path),
+    ]
+
+    if not output_file.exists():  # Skip if output file exists
         try:
-            process = subprocess.run(
-                [run_command], shell=True, capture_output=True, text=True
-            )
+            process = subprocess.run(args, capture_output=True, text=True)
             if process.returncode != 0:
-                _log_error(instance, options, run_command, process=process)
+                _log_error(instance, options, " ".join(args), process=process)
         except subprocess.SubprocessError as e:
-            _log_error(instance, options, run_command, error=e)
+            _log_error(instance, options, " ".join(args), error=e)
 
     return instance, options, exec_id
 
@@ -128,8 +126,8 @@ def _log_error(
     process=None,
     error=None,
 ):
-    error_file = os.path.join(options.output_folder, "errors.txt")
-    with open(error_file, "a") as f:
+    error_file = options.output_folder / "errors.txt"
+    with error_file.open("a") as f:
         f.write(f"\n{'='*80}\n")
         f.write(f"Error running instance: {instance.name}\n")
         f.write(f"Command: {run_command}\n")
@@ -153,9 +151,10 @@ def setup_executions(options: list[ExecutionOptions]):
     build_project()
 
     for option in options:
-        makedirs(option.output_folder, exist_ok=True)
-        save_git_commit_hash(option.output_folder)
-        with open(os.path.join(option.output_folder, "options.txt"), "w") as f:
+        output_path = option.output_folder
+        output_path.mkdir(parents=True, exist_ok=True)
+        save_git_commit_hash(output_path)
+        with (output_path / "options.txt").open("w") as f:
             print(option.__dict__, file=f)
 
 

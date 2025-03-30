@@ -82,7 +82,8 @@ app.layout = html.Div(
                     SolutionHistoryGraph(
                         app,
                         solutions_store=SOLUTIONS_TO_SHOW_STORE,
-                        selected_solution_store=SELECTED_SOLUTION_STORE,
+                        solution_store=SELECTED_SOLUTION_STORE,
+                        instance_store=SELECTED_INSTANCE_STORE,
                     ),
                 ],
                 className="main-container",

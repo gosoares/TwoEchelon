@@ -117,10 +117,18 @@ class InstanceSelector(html.Div):
         )
         def handle_instance_selection(selected_instance: str, selected_set: str):
             instance = Instance.read(selected_set, selected_instance)
+            instance_dict = instance.to_dict()
+
+            # Add BKS info to instance data
             bks_data = self._bks.get((selected_set, selected_instance), None)
+            if bks_data:
+                instance_dict["bks"] = {
+                    "value": float(bks_data["BKS"]),
+                    "is_optimal": bks_data["optimal"],
+                }
 
             return (
-                instance.to_dict(),
+                instance_dict,
                 self._render_instance_details(instance),
                 self._render_bks_display(bks_data),
             )

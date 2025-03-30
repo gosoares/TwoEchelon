@@ -6,7 +6,9 @@ from models.solution_data import SolutionHistoryItem
 
 
 class SolutionHistoryGraph(html.Div):
-    def __init__(self, app: Dash, solutions_store: str, selected_solution_store: str):
+    def __init__(
+        self, app: Dash, solutions_store: str, solution_store: str, instance_store: str
+    ):
         """Initialize the history graph component."""
         super().__init__(
             id="sol-history-graph-container",
@@ -37,11 +39,14 @@ class SolutionHistoryGraph(html.Div):
         @app.callback(
             Output("sol-history-graph", "figure"),
             Output("sol-history-graph-container", "hidden"),
-            Input(selected_solution_store, "data"),
+            Input(solution_store, "data"),
             State(solutions_store, "data"),
+            State(instance_store, "data"),
             prevent_initial_call=True,
         )
-        def update_figure(selected_solution_dict: dict, solutions_dict: dict):
+        def update_figure(
+            selected_solution_dict: dict, solutions_dict: dict, instance_dict: dict
+        ):
             if not selected_solution_dict or not solutions_dict:
                 return None, True
 
@@ -52,7 +57,12 @@ class SolutionHistoryGraph(html.Div):
                 if x.iteration == selected_solution_dict["iteration"]
             )
 
-            return SolutionHistoryFig(solutions, selected_solution), False
+            return (
+                SolutionHistoryFig(
+                    solutions, selected_solution, instance_dict.get("bks", None)
+                ),
+                False,
+            )
 
         # Add callback for graph clicks
         @app.callback(
@@ -79,6 +89,7 @@ class SolutionHistoryFig(go.Figure):
         self,
         solutions: list[SolutionHistoryItem],
         selected_solution: SolutionHistoryItem,
+        bks: dict | None,
     ):
         super().__init__()
         # Extract data points including final solution
@@ -88,6 +99,9 @@ class SolutionHistoryFig(go.Figure):
         time_range = times[-1] - times[0]
         padding = time_range * 0.05  # 5% padding
         min_cost, max_cost = min(costs), max(costs)
+        if bks:
+            min_cost = min(min_cost, bks["value"])
+
         cost_padding = (max_cost - min_cost) * 0.05  # 5% padding
 
         # Add cost history line
@@ -158,6 +172,21 @@ class SolutionHistoryFig(go.Figure):
                 "font": {"color": "#059669", "size": 12},
             },
         )
+
+        # Add BKS/Optimal line if available
+        if bks:
+            bks_value = round(float(bks["value"]), 2)
+            label = "Optimal" if bks["is_optimal"] else "BKS"
+            self.add_hline(
+                y=bks_value,
+                line={"color": "#9333ea", "width": 1, "dash": "dot"},
+                annotation={
+                    "text": f"{label}: {bks_value:.2f}",
+                    "align": "right",
+                    "yshift": -20,
+                    "font": {"color": "#9333ea", "size": 12},
+                },
+            )
 
         # Add markers for each solution
         marker_colors = []

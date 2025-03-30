@@ -84,12 +84,41 @@ class Solution:
 
 
 @dataclass
+class MoveStatistics:
+    """Statistics for a move."""
+
+    nb_apply_intra: dict[str, int] | None  # Number of times each intra move was applied
+    nb_apply_inter: dict[str, int] | None  # Number of times each inter move was applied
+
+    @staticmethod
+    def from_dict(data: dict | None) -> Self | None:
+        """Create a MoveStatistics instance from a dictionary."""
+
+        if data is None:
+            return None
+
+        return MoveStatistics(
+            nb_apply_intra=data.get("intra", None),
+            nb_apply_inter=data.get("inter", None),
+        )
+
+    def to_dict(self) -> dict | None:
+        """Convert the MoveStatistics to a dictionary."""
+        return {
+            "intra": self.nb_apply_intra,
+            "inter": self.nb_apply_inter,
+        }
+
+
+@dataclass
 class SolutionHistoryItem:
     """A solution improvement found during ILS."""
 
     iteration: int
     time: int  # in milliseconds
     solution: Solution
+    fe_move_stats: MoveStatistics
+    se_move_stats: MoveStatistics
 
     def from_sp(self) -> bool:
         """Check if the solution is from the SP algorithm."""
@@ -98,19 +127,30 @@ class SolutionHistoryItem:
     @staticmethod
     def from_dict(data: dict) -> Self:
         """Create an SolutionHistoryItem instance from a dictionary."""
+        move_stats = data.get("move_statistics", {})
         return SolutionHistoryItem(
             iteration=data["iteration"],
             time=data["time"],
             solution=Solution.from_dict(data["solution"]),
+            fe_move_stats=MoveStatistics.from_dict(move_stats.get("fe", None)),
+            se_move_stats=MoveStatistics.from_dict(move_stats.get("se", None)),
         )
 
     def to_dict(self) -> dict:
-        """Convert the ILS solution to a dictionary."""
-        return {
+        """Convert the solution history item to a dictionary."""
+
+        data = {
             "iteration": self.iteration,
             "time": self.time,
             "solution": self.solution.to_dict(),
         }
+
+        if self.fe_move_stats or self.se_move_stats:
+            data["move_statistics"] = {
+                "fe": self.fe_move_stats.to_dict() if self.fe_move_stats else None,
+                "se": self.se_move_stats.to_dict() if self.se_move_stats else None,
+            }
+        return data
 
 
 @dataclass

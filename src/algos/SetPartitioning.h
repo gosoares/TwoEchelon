@@ -11,6 +11,7 @@
 struct SPResult {
     std::unique_ptr<Solution> solution = nullptr;
     std::string terminationStatus;
+    int executionTime;  // in milliseconds
 };
 
 struct SetPartitioning {
@@ -201,6 +202,7 @@ struct SetPartitioning {
         cplex.solve();
 
         SPResult result;
+        result.executionTime = static_cast<int>(cplex.getTime() * 1000);
 
         const auto status = cplex.getStatus();
         if (cplex.getCplexStatus() == IloCplex::CplexStatus::AbortTimeLim) {

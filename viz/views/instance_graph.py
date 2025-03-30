@@ -6,6 +6,46 @@ from models.instance import Instance
 from models.solution_data import Route, Solution
 from plotly import graph_objects as go
 
+FE_ROUTES_COLORS = [
+    "#1f77b4",
+    "#d62728",
+    "#2ca02c",
+    "#9467bd",
+    "#8c564b",
+    "#e377c2",
+    "#7f7f7f",
+    "#bcbd22",
+    "#17becf",
+    "#ff7f0e",
+]
+
+SE_ROUTES_COLORS = [
+    "#4e79a7",
+    "#f28e2c",
+    "#59a14f",
+    "#e15759",
+    "#76b7b2",
+    "#edc949",
+    "#af7aa1",
+    "#ff9da7",
+    "#9c755f",
+    "#bab0ab",
+    "#22577a",
+    "#38a3a5",
+    "#57cc99",
+    "#80ed99",
+    "#c7f9cc",
+    "#e63946",
+    "#a8dadc",
+    "#457b9d",
+    "#1d3557",
+    "#006466",
+    "#065a60",
+    "#0b525b",
+    "#144552",
+    "#1b3a4b",
+]
+
 
 class InstanceGraph(html.Div):
     """Visualizes the instance graph for the 2EVRP problem."""
@@ -94,7 +134,6 @@ class InstanceGraph(html.Div):
         @app.callback(
             Output("instance-graph", "figure"),
             Output("instance-graph-div", "hidden"),
-            Output("solution-details", "children"),
             Output("solution-toggle-container", "hidden"),
             Input(solution_store, "data"),
             Input("window-width-store", "children"),
@@ -117,96 +156,9 @@ class InstanceGraph(html.Div):
             instance_graph = InstanceGraphFig(
                 instance,
                 solution,
-                showlegend=window_width is None or int(window_width) <= 768,
+                showlegend=window_width is None or int(window_width) > 768,
             )
-            solution_details = SolutionDetails(instance, solution)
-            return instance_graph, False, solution_details, (solution_dict is None)
-
-
-class SolutionDetails(html.Div):
-    """Displays details about the selected solution."""
-
-    def __init__(self, instance: Instance, solution: Solution | None):
-        if not solution:
-            super().__init__()
-            return
-
-        fe_routes = self._create_route_elements(
-            solution.fe_routes,
-            instance,
-            InstanceGraphFig.FIRST_ECHELON_COLORS,
-            is_first_echelon=True,
-        )
-        se_routes = self._create_route_elements(
-            solution.se_routes,
-            instance,
-            InstanceGraphFig.SECOND_ECHELON_COLORS,
-            is_first_echelon=False,
-        )
-
-        super().__init__(
-            html.Details(
-                [
-                    html.Summary("Routes", className="routes-summary"),
-                    html.Div(
-                        [
-                            html.H3("First Echelon", className="route-section-title"),
-                            html.Div(fe_routes, className="routes-list"),
-                            html.H3("Second Echelon", className="route-section-title"),
-                            html.Div(se_routes, className="routes-list"),
-                        ],
-                        className="routes-content",
-                    ),
-                ],
-                open=False,
-                className="routes-details",
-            ),
-        )
-
-    def _create_route_elements(
-        self,
-        routes: list[Route],
-        instance: Instance,
-        color_palette: list[str],
-        is_first_echelon: bool,
-    ) -> list:
-        """Create route elements with consistent styling."""
-        route_elements = []
-        for i, route in enumerate(routes, 1):
-            color = color_palette[i % len(color_palette)]
-
-            if is_first_echelon:
-                vertices_str = " → ".join(
-                    map(lambda x: f"{x[0]}[{x[1]}]", zip(route.vertices, route.demands))
-                )
-                load = sum(route.demands)
-            else:
-                vertices_str = " → ".join(map(str, route.vertices))
-                load = route.get_load(instance)
-
-            vertices_str = f"{route.source} → {vertices_str} → {route.source}"
-
-            route_elements.append(
-                html.Div(
-                    [
-                        html.Span(
-                            "■", className="route-indicator", style={"color": color}
-                        ),
-                        html.Span(
-                            [
-                                html.Div(
-                                    f"Route {i}  -  Cost: {route.get_cost(instance):.2f}    Load: {load}",
-                                    className="route-header",
-                                ),
-                                html.Div(vertices_str, className="route-vertices"),
-                            ],
-                            className="route-text",
-                        ),
-                    ],
-                    className="route-item",
-                )
-            )
-        return route_elements
+            return instance_graph, False, (solution_dict is None)
 
 
 class InstanceGraphFig(go.Figure):
@@ -337,7 +289,7 @@ class InstanceGraphFig(go.Figure):
         """Add first echelon routes to the visualization."""
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
-            color = self.FIRST_ECHELON_COLORS[i % len(self.FIRST_ECHELON_COLORS)]
+            color = FE_ROUTES_COLORS[i % len(FE_ROUTES_COLORS)]
             style = {**self.ROUTE_STYLE["first_echelon"], "color": color}
 
             self.add_trace(
@@ -357,7 +309,7 @@ class InstanceGraphFig(go.Figure):
         """Add second echelon routes to the visualization."""
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
-            color = self.SECOND_ECHELON_COLORS[i % len(self.SECOND_ECHELON_COLORS)]
+            color = SE_ROUTES_COLORS[i % len(SE_ROUTES_COLORS)]
             style = {**self.ROUTE_STYLE["second_echelon"], "color": color}
 
             self.add_trace(
@@ -400,46 +352,6 @@ class InstanceGraphFig(go.Figure):
         "satellite": {"symbol": "square", "size": 12, "color": "#ff8c00"},
         "customer": {"symbol": "circle", "size": 8, "color": "#4169e1"},
     }
-
-    FIRST_ECHELON_COLORS = [
-        "#1f77b4",
-        "#d62728",
-        "#2ca02c",
-        "#9467bd",
-        "#8c564b",
-        "#e377c2",
-        "#7f7f7f",
-        "#bcbd22",
-        "#17becf",
-        "#ff7f0e",
-    ]
-
-    SECOND_ECHELON_COLORS = [
-        "#4e79a7",
-        "#f28e2c",
-        "#59a14f",
-        "#e15759",
-        "#76b7b2",
-        "#edc949",
-        "#af7aa1",
-        "#ff9da7",
-        "#9c755f",
-        "#bab0ab",
-        "#22577a",
-        "#38a3a5",
-        "#57cc99",
-        "#80ed99",
-        "#c7f9cc",
-        "#e63946",
-        "#a8dadc",
-        "#457b9d",
-        "#1d3557",
-        "#006466",
-        "#065a60",
-        "#0b525b",
-        "#144552",
-        "#1b3a4b",
-    ]
 
     ROUTE_STYLE = {
         "first_echelon": {"width": 3, "dash": "dash"},

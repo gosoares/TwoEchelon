@@ -10,6 +10,7 @@ from views.evolution_graph import EvolutionGraph
 from views.instance_graph import InstanceGraph
 from views.instance_selector import InstanceSelector
 from views.iteration_slider import IterationSlider
+from views.solution_details import SolutionDetails
 
 app = Dash(
     __name__,
@@ -54,6 +55,11 @@ app.layout = html.Div(
                         app,
                         instance_store=SELECTED_INSTANCE_STORE,
                         solution_store=SELECTED_SOLUTION_STORE,
+                    ),
+                    SolutionDetails(
+                        app,
+                        instance_store=SELECTED_INSTANCE_STORE,
+                        selected_solution_store=SELECTED_SOLUTION_STORE,
                     ),
                     IterationSlider(
                         app,

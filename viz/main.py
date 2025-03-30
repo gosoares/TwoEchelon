@@ -9,6 +9,7 @@ from models.solution_data import SolutionData
 from views.evolution_graph import EvolutionGraph
 from views.instance_graph import InstanceGraph
 from views.instance_selector import InstanceSelector
+from views.iteration_slider import IterationSlider
 
 app = Dash(
     __name__,
@@ -21,8 +22,10 @@ server = app.server  # Explicit server reference for Gunicorn
 app.title = "Two-Echelon Vehicle Routing Problem"
 
 SOLUTION_DATA_STORE = "solution_data"
+SOLUTIONS_TO_SHOW_STORE = "solutions_to_show"
 SELECTED_SOLUTION_STORE = "selected_solution"
 SELECTED_INSTANCE_STORE = "selected_instance"
+ONLY_IMPROVED_CHECKBOX = "only-improved-checkbox"
 
 # Create layout
 app.layout = html.Div(
@@ -30,6 +33,7 @@ app.layout = html.Div(
         dcc.Store(id=SELECTED_INSTANCE_STORE, storage_type="session"),
         dcc.Store(id=SELECTED_SOLUTION_STORE, storage_type="session"),
         dcc.Store(id=SOLUTION_DATA_STORE, storage_type="session"),
+        dcc.Store(id=SOLUTIONS_TO_SHOW_STORE, data=[]),
         dcc.Upload(
             id="solution-upload",
             disable_click=True,
@@ -51,9 +55,27 @@ app.layout = html.Div(
                         instance_store=SELECTED_INSTANCE_STORE,
                         solution_store=SELECTED_SOLUTION_STORE,
                     ),
+                    IterationSlider(
+                        app,
+                        solutions_store=SOLUTIONS_TO_SHOW_STORE,
+                        selected_solution_store=SELECTED_SOLUTION_STORE,
+                        only_improved_checkbox=dcc.Checklist(
+                            id=ONLY_IMPROVED_CHECKBOX,
+                            options=[
+                                {
+                                    "label": "Only improved",
+                                    "value": "improved",
+                                }
+                            ],
+                            value=[],
+                            persistence=True,
+                            persistence_type="session",
+                            className="checkbox-container custom-checklist",
+                        ),
+                    ),
                     EvolutionGraph(
                         app,
-                        solution_data_store=SOLUTION_DATA_STORE,
+                        solutions_store=SOLUTIONS_TO_SHOW_STORE,
                         selected_solution_store=SELECTED_SOLUTION_STORE,
                     ),
                 ],
@@ -63,11 +85,12 @@ app.layout = html.Div(
     ]
 )
 
+##### CALLBACKS #####
+
 
 # Update solution_data and selected_solution when instance is selected
 @callback(
     Output(SOLUTION_DATA_STORE, "data"),
-    Output(SELECTED_SOLUTION_STORE, "data"),
     Input(SELECTED_INSTANCE_STORE, "data"),
     State(SOLUTION_DATA_STORE, "data"),
 )
@@ -78,23 +101,17 @@ def update_solution_data(instance: dict, solution_data: dict):
         and solution_data["name"] == instance["name"]
     ):
         # Solution already loaded, no need to reload (normally by the upload)
-        return solution_data, solution_data["solution"]
+        return no_update
 
     sol_file = Instance.get_default_solution_file_from(instance)
-
-    if sol_file.exists():
-        solution_data = SolutionData.from_file(sol_file)
-        return solution_data.to_dict(), solution_data.solution.to_dict()
-    else:
-        return None, None
+    return SolutionData.from_file(sol_file).to_dict() if sol_file.exists() else None
 
 
-# Update solution when a new solution is uploaded
+# Update solution_data when a new solution is uploaded
 @callback(
     Output("set-dropdown", "value", allow_duplicate=True),
     Output(SELECTED_INSTANCE_STORE, "data", allow_duplicate=True),
     Output(SOLUTION_DATA_STORE, "data", allow_duplicate=True),
-    Output(SELECTED_SOLUTION_STORE, "data", allow_duplicate=True),
     Input("solution-upload", "contents"),  # upload via drag
     Input("upload-solution-button", "contents"),  # upload via button
     prevent_initial_call=True,
@@ -102,20 +119,47 @@ def update_solution_data(instance: dict, solution_data: dict):
 def update_output(drag_contents: str, button_contents: str):
     contents = drag_contents if drag_contents else button_contents
     if not contents:
-        return no_update, no_update
+        return no_update, no_update, no_update
 
     decoded = base64.b64decode(contents.split(",")[1])
-    solution_data = json.loads(decoded)
+    solution_data = SolutionData.from_dict(json.loads(decoded))
+    instance = Instance.read(solution_data.set, solution_data.name)
 
     return (
-        solution_data["set"],
-        Instance.read(
-            solution_data["set"],
-            solution_data["name"],
-        ).to_dict(),
-        solution_data,
-        solution_data["solution"],
+        solution_data.set,
+        instance.to_dict(),
+        solution_data.to_dict(),
     )
+
+
+# Update solutions_to_show and selected_solution when solution_data or only_improved changes
+@app.callback(
+    Output(SOLUTIONS_TO_SHOW_STORE, "data"),
+    Output(SELECTED_SOLUTION_STORE, "data", allow_duplicate=True),
+    Input(SOLUTION_DATA_STORE, "data"),
+    Input(ONLY_IMPROVED_CHECKBOX, "value"),
+    prevent_initial_call=True,
+)
+def update_solutions_to_show(solution_data_dict: dict, only_improved: list):
+    """Update solutions_to_show and selected_solution when solution_data or only_improved changes"""
+
+    if not solution_data_dict:
+        return None, None
+    solution_data = SolutionData.from_dict(solution_data_dict)
+
+    # Filter solutions based on the checkbox
+    if "improved" in only_improved:
+        solutions = []
+        best_cost = float("inf")
+        for sol in solution_data.solutions:
+            if sol.solution.cost + 1e-6 < best_cost:
+                best_cost = sol.solution.cost
+                solutions.append(sol)
+    else:
+        solutions = solution_data.solutions
+
+    select_solution = min(solutions, key=lambda s: s.solution.cost).to_dict()
+    return [s.to_dict() for s in solutions], select_solution
 
 
 if __name__ == "__main__":

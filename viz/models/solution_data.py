@@ -84,17 +84,21 @@ class Solution:
 
 
 @dataclass
-class IlsImprovedSolution:
+class SolutionHistoryItem:
     """A solution improvement found during ILS."""
 
     iteration: int
     time: int  # in milliseconds
     solution: Solution
 
+    def from_sp(self) -> bool:
+        """Check if the solution is from the SP algorithm."""
+        return self.iteration == -1
+
     @staticmethod
     def from_dict(data: dict) -> Self:
-        """Create an IlsImprovedSolution instance from a dictionary."""
-        return IlsImprovedSolution(
+        """Create an SolutionHistoryItem instance from a dictionary."""
+        return SolutionHistoryItem(
             iteration=data["iteration"],
             time=data["time"],
             solution=Solution.from_dict(data["solution"]),
@@ -136,16 +140,47 @@ class ExecutionParams:
 
 
 @dataclass
+class SPResult:
+    """Result of the SP algorithm."""
+
+    status: str
+    nb_fe_routes: int
+    nb_se_routes: int
+
+    @staticmethod
+    def from_dict(data: dict) -> Self:
+        """Create an SPResult instance from a dictionary."""
+        return SPResult(
+            status=data["status"],
+            nb_fe_routes=data["nb_fe_routes"],
+            nb_se_routes=data["nb_se_routes"],
+        )
+
+    def to_dict(self) -> dict:
+        """Convert the SPResult to a dictionary."""
+        return {
+            "status": self.status,
+            "nb_fe_routes": self.nb_fe_routes,
+            "nb_se_routes": self.nb_se_routes,
+        }
+
+
+@dataclass
 class SolutionData:
     """Complete solution data including execution information."""
 
     set: str
     name: str
     execution_time: int  # in milliseconds
-    solution: Solution
     params: ExecutionParams
-    route_pool_size: tuple[int, int]
-    ils_solutions: list[IlsImprovedSolution]
+    sp_result: SPResult
+    intra_move_names: list[str]
+    inter_move_names: list[str]
+    solutions: list[SolutionHistoryItem]
+
+    def get_min_cost_solution(self) -> Solution:
+        """Get the solution with the minimum cost."""
+        return min(self.solutions, key=lambda s: s.solution.cost).solution
 
     def to_dict(self) -> dict:
         """Convert the solution data to a dictionary."""
@@ -153,13 +188,13 @@ class SolutionData:
             "set": self.set,
             "name": self.name,
             "execution_time": self.execution_time,
-            "solution": self.solution.to_dict(),
             "params": self.params.to_dict(),
-            "nb_route_pool": {
-                "fe": self.route_pool_size[0],
-                "se": self.route_pool_size[1],
+            "sp_result": self.sp_result.to_dict(),
+            "move_names": {
+                "intra": self.intra_move_names,
+                "inter": self.inter_move_names,
             },
-            "ils_solutions": [s.to_dict() for s in self.ils_solutions],
+            "solutions": [s.to_dict() for s in self.solutions],
         }
 
     @staticmethod
@@ -176,11 +211,9 @@ class SolutionData:
             set=data["set"],
             name=data["name"],
             execution_time=data["execution_time"],
-            solution=Solution.from_dict(data["solution"]),
             params=ExecutionParams.from_dict(data["params"]),
-            route_pool_size=(data["nb_route_pool"]["fe"], data["nb_route_pool"]["se"]),
-            ils_solutions=[
-                IlsImprovedSolution.from_dict(ils_data)
-                for ils_data in data["ils_solutions"]
-            ],
+            sp_result=SPResult.from_dict(data["sp_result"]),
+            intra_move_names=data["move_names"]["intra"],
+            inter_move_names=data["move_names"]["inter"],
+            solutions=[SolutionHistoryItem.from_dict(s) for s in data["solutions"]],
         )

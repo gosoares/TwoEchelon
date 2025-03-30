@@ -109,18 +109,15 @@ class InstanceGraph(html.Div):
         ):
             instance = Instance.from_dict(instance_dict)
             solution = (
-                Solution.from_dict(solution_dict)
+                Solution.from_dict(solution_dict["solution"])
                 if solution_dict and ("show" in (toggle_value or []))
                 else None
             )
 
-            # Show legend only if window width is greater than 768px
-            show_legend = True
-            if window_width is not None and int(window_width) <= 768:
-                show_legend = False
-
             instance_graph = InstanceGraphFig(
-                instance, solution, showlegend=show_legend
+                instance,
+                solution,
+                showlegend=window_width is None or int(window_width) <= 768,
             )
             solution_details = SolutionDetails(instance, solution)
             return instance_graph, False, solution_details, (solution_dict is None)

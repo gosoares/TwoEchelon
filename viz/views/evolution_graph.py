@@ -2,231 +2,70 @@
 
 from typing import List, Tuple
 
-import dash
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, dcc, html, no_update
-from models.solution_data import IlsImprovedSolution, SolutionData
+from models.solution_data import SolutionHistoryItem
 
 
 class EvolutionGraph(html.Div):
-    def __init__(
-        self, app: Dash, solution_data_store: str, selected_solution_store: str
-    ):
+    def __init__(self, app: Dash, solutions_store: str, selected_solution_store: str):
         """Initialize the evolution graph component."""
         super().__init__(
-            [
-                dcc.Store(id="evolution-graph-solutions", data=[]),
-                # Navigation Controls
-                html.Div(
-                    [
-                        # Navigation group
-                        html.Div(
-                            [
-                                html.Button(
-                                    "◄",
-                                    id="prev-solution",
-                                    className="nav-button prev-button",
-                                ),
-                                html.Button(
-                                    "►",
-                                    id="next-solution",
-                                    className="nav-button next-button",
-                                ),
-                                html.Div(
-                                    id="iteration-display",
-                                    className="iteration-display",
-                                ),
-                                dcc.Checklist(
-                                    id="only-improved-checkbox",
-                                    options=[
-                                        {
-                                            "label": "Only improved",
-                                            "value": "improved",
-                                        }
-                                    ],
-                                    value=[],
-                                    persistence=True,
-                                    persistence_type="session",
-                                    className="checkbox-container custom-checklist",
-                                ),
-                            ],
-                            className="nav-group",
-                        ),
-                        # Slider
-                        html.Div(
-                            dcc.Slider(
-                                id="sol-evo-slider",
-                                min=0,
-                                max=100,
-                                step=None,
-                                disabled=True,
-                                marks=None,
-                                tooltip={"always_visible": False},
-                                updatemode="drag",
-                                className="custom-slider",
-                            ),
-                            className="slider-container",
-                        ),
-                    ],
-                    className="evolution-controls",
-                ),
-                html.Div(
-                    id="sol-evo-graph-container",
-                    children=dcc.Graph(
-                        id="sol-evo-graph",
-                        config={
-                            "displayModeBar": True,
-                            "scrollZoom": True,
-                            "modeBarButtonsToAdd": [
-                                "drawopenpath",
-                                "eraseshape",
-                            ],
-                        },
-                        style={
-                            "width": "100%",
-                            "height": "min(calc(100vw * 0.6), 500px)",
-                            "margin": "0",
-                            "padding": "0",
-                        },
-                        className="graph-content",
-                    ),
-                    hidden=True,
-                ),
-            ],
             id="evolution-graph-container",
             hidden=True,
+            children=dcc.Graph(
+                id="sol-evo-graph",
+                config={
+                    "displayModeBar": True,
+                    "scrollZoom": True,
+                    "modeBarButtonsToAdd": [
+                        "drawopenpath",
+                        "eraseshape",
+                    ],
+                },
+                style={
+                    "width": "100%",
+                    "height": "min(calc(100vw * 0.6), 500px)",
+                    "margin": "0",
+                    "padding": "0",
+                },
+                className="graph-content",
+            ),
         )
 
         ##### Callbacks #####
 
-        # Update evo solutions when solution_data or only_improved changes
+        # Update graph when selected solution changes
         @app.callback(
-            Output("evolution-graph-solutions", "data"),
+            Output("sol-evo-graph", "figure"),
             Output("evolution-graph-container", "hidden"),
-            Input(solution_data_store, "data"),
-            Input("only-improved-checkbox", "value"),
-        )
-        def update_evo_solutions(solution_data_dict: dict, only_improved: list):
-            """Update the solutions for the evolution graph."""
-            if not solution_data_dict:
-                return [], True
-            solution_data = SolutionData.from_dict(solution_data_dict)
-
-            # Filter solutions based on the checkbox
-            if "improved" in only_improved:
-                solutions = []
-                best_cost = float("inf")
-                for sol in solution_data.ils_solutions:
-                    if sol.solution.cost + 1e-6 < best_cost:
-                        best_cost = sol.solution.cost
-                        solutions.append(sol)
-            else:
-                solutions = solution_data.ils_solutions.copy()
-
-            solutions.append(  # add the final solution from model
-                IlsImprovedSolution(
-                    iteration=solution_data.params.max_iterations + 1,
-                    time=solution_data.execution_time,
-                    solution=solution_data.solution,
-                )
-            )
-
-            return [s.to_dict() for s in solutions], False
-
-        # Update slider when solutions change
-        @app.callback(
-            [
-                Output("sol-evo-slider", "max"),
-                Output("sol-evo-slider", "marks"),
-                Output("sol-evo-slider", "value"),
-                Output("sol-evo-slider", "disabled"),
-                Output("iteration-display", "children", allow_duplicate=True),
-            ],
-            Input("evolution-graph-solutions", "data"),
+            Input(selected_solution_store, "data"),
+            State(solutions_store, "data"),
             prevent_initial_call=True,
         )
-        def update_slider(solutions_dict: dict):
-            """Update the slider and visibility based on the selected instance."""
-            if not solutions_dict:
-                return no_update, no_update, no_update, no_update, no_update
+        def update_figure(selected_solution_dict: dict, solutions_dict: dict):
+            if not selected_solution_dict or not solutions_dict:
+                return None, True
 
-            solutions = [IlsImprovedSolution.from_dict(s) for s in solutions_dict]
-
-            max_iterations = solutions[-1].iteration
-            iterations = [s.iteration for s in solutions]
-            n_labels = min(9, len(iterations))  # Show at most 9 labels
-            step = max(1, len(iterations) // (n_labels - 1))
-
-            # Create marks with selective labeling
-            slider_marks = {
-                it: {
-                    "label": (
-                        str(it)
-                        if (i == 1 or i % step == 0) and (max_iterations - it) > step
-                        else ""
-                    ),
-                    "style": {"fontSize": 11},
-                }
-                for i, it in enumerate(iterations, 1)
-            }
-
-            # Add special point mark
-            slider_marks[max_iterations] = {
-                "label": "SP",
-                "style": {
-                    "fontSize": 11,
-                    "color": "#059669",
-                    "fontWeight": "500",
-                },
-            }
-
-            return (
-                max_iterations,
-                slider_marks,
-                max_iterations,
-                False,
-                "Iteration: SP",
+            solutions = [SolutionHistoryItem.from_dict(s) for s in solutions_dict]
+            selected_solution = next(
+                x
+                for x in solutions
+                if x.iteration == selected_solution_dict["iteration"]
             )
 
-        # Update graph and iteration display when slider value changes
-        @app.callback(
-            [
-                Output("sol-evo-graph", "figure"),
-                Output(selected_solution_store, "data", allow_duplicate=True),
-                Output("iteration-display", "children", allow_duplicate=True),
-                Output("sol-evo-graph-container", "hidden", allow_duplicate=True),
-            ],
-            Input("sol-evo-slider", "value"),
-            State("evolution-graph-solutions", "data"),
-            prevent_initial_call=True,
-        )
-        def update_figure(selected_iteration: int, solutions_dict: dict):
-            if not solutions_dict:
-                return no_update, no_update, no_update, True
-
-            solutions = [IlsImprovedSolution.from_dict(s) for s in solutions_dict]
-            selected_solution_index = next(
-                i for i, x in enumerate(solutions) if x.iteration == selected_iteration
-            )
-
-            figure = EvolutionGraphFig(solutions, selected_solution_index)
-            return (
-                figure,
-                solutions[selected_solution_index].solution.to_dict(),
-                f"Iteration: {selected_iteration if selected_iteration != solutions[-1].iteration else 'SP'}",
-                False,
-            )
+            return EvolutionGraphFig(solutions, selected_solution), False
 
         # Add callback for graph clicks
         @app.callback(
             Output("sol-evo-slider", "value", allow_duplicate=True),
             Input("sol-evo-graph", "clickData"),
-            State("evolution-graph-solutions", "data"),
+            State(solutions_store, "data"),
             prevent_initial_call=True,
         )
-        def handle_graph_click(click_data, solutions_dict: dict):
+        def handle_graph_click(click_data: dict, solutions_dict: dict):
             if not click_data or not solutions_dict:
-                return no_update
+                return no_update, no_update
 
             clicked_point = click_data["points"][0]
             point_index = clicked_point["pointIndex"]
@@ -234,42 +73,15 @@ class EvolutionGraph(html.Div):
 
             return iteration
 
-        # Add callback for navigation buttons
-        @app.callback(
-            Output("sol-evo-slider", "value", allow_duplicate=True),
-            [Input("prev-solution", "n_clicks"), Input("next-solution", "n_clicks")],
-            [State("sol-evo-slider", "value"), State("sol-evo-slider", "marks")],
-            prevent_initial_call=True,
-        )
-        def handle_navigation(prev_clicks, next_clicks, current_value, marks):
-            if not marks or current_value is None:
-                return no_update
-
-            triggered = dash.callback_context.triggered
-            if not triggered:
-                return no_update
-
-            trigger_id = triggered[0]["prop_id"].split(".")[0]
-
-            mark_values = sorted(
-                [int(x) if x.isdigit() else len(marks) - 1 for x in marks.keys()]
-            )
-            current_idx = mark_values.index(current_value)
-
-            if trigger_id == "prev-solution":
-                new_idx = max(0, current_idx - 1)
-            elif trigger_id == "next-solution":
-                new_idx = min(len(mark_values) - 1, current_idx + 1)
-            else:
-                return no_update
-
-            return mark_values[new_idx]
-
 
 class EvolutionGraphFig(go.Figure):
     """Visualizes the evolution of solution cost over time."""
 
-    def __init__(self, solutions: list[IlsImprovedSolution], selected_index: int):
+    def __init__(
+        self,
+        solutions: list[SolutionHistoryItem],
+        selected_solution: SolutionHistoryItem,
+    ):
         super().__init__()
         # Extract data points including final solution
         times, costs, iterations = self._get_data_points(solutions)
@@ -353,8 +165,8 @@ class EvolutionGraphFig(go.Figure):
         marker_colors = []
         marker_symbols = []
         marker_sizes = []
-        for i in range(len(solutions)):
-            if i == selected_index:
+        for s in solutions:
+            if s.iteration == selected_solution.iteration:
                 marker_colors.append(self.STYLE["selected_marker"]["color"])
                 marker_symbols.append(self.STYLE["selected_marker"]["symbol"])
                 marker_sizes.append(self.STYLE["selected_marker"]["size"])
@@ -374,13 +186,12 @@ class EvolutionGraphFig(go.Figure):
         )
 
     def _get_data_points(
-        self, solutions: list[IlsImprovedSolution]
+        self, solutions: list[SolutionHistoryItem]
     ) -> Tuple[List[float], List[float], List[int]]:
         """Extract time and cost data points from solution data."""
         times = [s.time / 1000 for s in solutions]
         costs = [round(s.solution.cost, 2) for s in solutions]
-        iterations = [s.iteration for s in solutions]
-        iterations[-1] = "SP"
+        iterations = [s.iteration if not s.from_sp() else "SP" for s in solutions]
         return times, costs, iterations
 
     STYLE = {

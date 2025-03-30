@@ -149,7 +149,7 @@ class EvolutionGraphFig(go.Figure):
         )
 
         # Add best solution line
-        best_cost = round(solutions[-1].solution.cost, 2)
+        best_cost = round(min(s.solution.cost for s in solutions), 2)
         self.add_hline(
             y=best_cost,
             line={"color": "#059669", "width": 1, "dash": "dash"},

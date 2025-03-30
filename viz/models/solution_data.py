@@ -125,6 +125,15 @@ class SolutionHistoryItem:
         return self.iteration == -1
 
     @staticmethod
+    def select_min_cost(solutions: list[Self]) -> Self:
+        """Get the solution with the minimum cost."""
+        sol = solutions[0]
+        for s in solutions:
+            if s.solution.cost < sol.solution.cost - 1e-6:
+                sol = s
+        return sol
+
+    @staticmethod
     def from_dict(data: dict) -> Self:
         """Create an SolutionHistoryItem instance from a dictionary."""
         move_stats = data.get("move_statistics", {})

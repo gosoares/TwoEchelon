@@ -141,7 +141,6 @@ def update_output(drag_contents: str, button_contents: str):
 # Update solutions_to_show and selected_solution when solution_data or only_improved changes
 @app.callback(
     Output(SOLUTIONS_TO_SHOW_STORE, "data"),
-    Output(SELECTED_SOLUTION_STORE, "data", allow_duplicate=True),
     Input(SOLUTION_DATA_STORE, "data"),
     Input(ONLY_IMPROVED_CHECKBOX, "value"),
     prevent_initial_call=True,
@@ -164,8 +163,7 @@ def update_solutions_to_show(solution_data_dict: dict, only_improved: list):
     else:
         solutions = solution_data.solutions
 
-    select_solution = min(solutions, key=lambda s: s.solution.cost).to_dict()
-    return [s.to_dict() for s in solutions], select_solution
+    return [s.to_dict() for s in solutions]
 
 
 if __name__ == "__main__":

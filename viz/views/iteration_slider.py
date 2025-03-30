@@ -90,6 +90,7 @@ class IterationSlider(html.Div):
                     "label": (
                         str(s.iteration)
                         if i == 1
+                        or i == max_iterations
                         or (i % step == 0 and (max_iterations - s.iteration) > step)
                         else ""
                     ),
@@ -110,10 +111,17 @@ class IterationSlider(html.Div):
                     },
                 }
 
+            # select the iteration of the solution with the lowest cost
+            selected_iteration = SolutionHistoryItem.select_min_cost(
+                solutions
+            ).iteration
+            if selected_iteration == -1:
+                selected_iteration = max_iterations
+
             return (
                 max_iterations,
                 slider_marks,
-                max_iterations,
+                selected_iteration,
                 False,
                 False,
             )

@@ -139,6 +139,7 @@ class InstanceGraph(html.Div):
             Input("window-width-store", "children"),
             Input("solution-toggle", "value"),
             State(instance_store, "data"),
+            prevent_initial_call=True,
         )
         def update_selected_info(
             solution_dict: dict | None,
@@ -146,6 +147,10 @@ class InstanceGraph(html.Div):
             toggle_value: list,
             instance_dict: dict,
         ):
+            """Update the instance graph based on the selected solution."""
+            if not instance_dict:
+                return None, True, True
+
             instance = Instance.from_dict(instance_dict)
             solution = (
                 Solution.from_dict(solution_dict["solution"])

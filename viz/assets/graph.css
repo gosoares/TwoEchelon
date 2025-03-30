@@ -23,7 +23,7 @@
 }
 
 /* Route Details Styles */
-.routes-details {
+.solution-details {
     margin-top: 20px;
     background-color: #ffffff;
     border-radius: 8px;
@@ -31,7 +31,7 @@
     border: 1px solid #e2e8f0;
 }
 
-.routes-summary {
+.solution-summary {
     cursor: pointer;
     font-weight: bold;
     font-size: 16px;
@@ -42,11 +42,11 @@
     margin: 6px 0;
 }
 
-.routes-summary:hover {
+.solution-summary:hover {
     background-color: #f1f5f9;
 }
 
-.routes-summary::-webkit-details-marker {
+.solution-summary::-webkit-details-marker {
     color: #3b82f6;
 }
 
@@ -120,7 +120,7 @@
     }
 
     /* Touch-friendly sizing */
-    .routes-summary {
+    .solution-summary {
         padding: 15px 10px;
         font-size: 16px;
     }

@@ -100,7 +100,6 @@ class InstanceGraph(html.Div):
                             style={"position": "relative"},
                             hidden=True,
                         ),
-                        html.Div(id="solution-details", className="solution-details"),
                     ],
                     overlay_style={"visibility": "visible"},
                 ),

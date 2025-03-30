@@ -60,6 +60,7 @@ app.layout = html.Div(
                         app,
                         instance_store=SELECTED_INSTANCE_STORE,
                         selected_solution_store=SELECTED_SOLUTION_STORE,
+                        solution_data_store=SOLUTION_DATA_STORE,
                     ),
                     IterationSlider(
                         app,

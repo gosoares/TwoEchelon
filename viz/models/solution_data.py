@@ -169,6 +169,7 @@ class ExecutionParams:
     seed: int
     max_iterations: int
     max_no_improvement_iterations: int
+    time_limit: int  # in milliseconds
 
     @staticmethod
     def from_dict(data: dict) -> Self:
@@ -177,6 +178,7 @@ class ExecutionParams:
             seed=data["seed"],
             max_iterations=data["max_iterations"],
             max_no_improvement_iterations=data["max_no_improvement_iterations"],
+            time_limit=data["time_limit"],
         )
 
     def to_dict(self) -> dict:
@@ -185,6 +187,7 @@ class ExecutionParams:
             "seed": self.seed,
             "max_iterations": self.max_iterations,
             "max_no_improvement_iterations": self.max_no_improvement_iterations,
+            "time_limit": self.time_limit,
         }
 
 

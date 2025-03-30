@@ -1,33 +1,46 @@
+"""Solution details view components."""
+
 from dash import Dash, Input, Output, State, html
 from models.instance import Instance
-from models.solution_data import Route, Solution
+from models.solution_data import Route, Solution, SolutionData
 
 from .instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
 
 
 class SolutionDetails(html.Div):
+    """Container for solution details."""
 
-    def __init__(self, app: Dash, instance_store: str, selected_solution_store: str):
+    def __init__(
+        self,
+        app: Dash,
+        instance_store: str,
+        selected_solution_store: str,
+        solution_data_store: str,
+    ):
         super().__init__(
             id="solutions-details",
             hidden=True,
         )
 
         @app.callback(
-            Output("solution-details", "children"),
-            Output("solution-details", "hidden"),
+            Output("solutions-details", "children"),
+            Output("solutions-details", "hidden"),
             Input(selected_solution_store, "data"),
             State(instance_store, "data"),
+            State(solution_data_store, "data"),
         )
-        def update_solution_details(selected_solution: str, instance: str):
+        def update_solution_details(
+            selected_solution: str, instance: str, solution_data_dict: str
+        ):
             """Update the solution details based on the selected solution."""
-            if not selected_solution or not instance:
+            if not selected_solution or not instance or not solution_data_dict:
                 return None, True
 
             return (
                 SolutionDetailsView(
                     Instance.from_dict(instance),
                     Solution.from_dict(selected_solution["solution"]),
+                    SolutionData.from_dict(solution_data_dict),
                 ),
                 False,
             )
@@ -36,39 +49,214 @@ class SolutionDetails(html.Div):
 class SolutionDetailsView(html.Details):
     """Displays details about the selected solution."""
 
-    def __init__(self, instance: Instance, solution: Solution | None):
+    def __init__(
+        self,
+        instance: Instance,
+        solution: Solution | None,
+        solution_data: SolutionData,
+    ):
         if not solution:
             super().__init__()
             return
 
-        fe_routes = self._create_route_elements(
-            solution.fe_routes,
-            instance,
-            FE_ROUTES_COLORS,
-            is_first_echelon=True,
-        )
-        se_routes = self._create_route_elements(
-            solution.se_routes,
-            instance,
-            SE_ROUTES_COLORS,
-            is_first_echelon=False,
-        )
+        self.move_counts = self._calculate_move_counts(solution_data)
 
-        super().__init__(
+        sections = [
+            html.Summary("Solution Details", className="solution-summary"),
+            html.Div(
+                [
+                    self._create_routes_section(instance, solution),
+                    html.Div(
+                        [
+                            self._create_execution_section(solution_data),
+                            self._create_sp_section(solution_data),
+                        ],
+                        className="info-sections",
+                    ),
+                    self._create_moves_section(solution_data),
+                ],
+                className="solution-content",
+            ),
+        ]
+
+        super().__init__(sections, open=False, className="solution-details")
+
+    def _calculate_move_counts(self, solution_data: SolutionData) -> dict:
+        """Pre-calculate move counts for both echelons."""
+        counts = {"intra": {"fe": {}, "se": {}}, "inter": {"fe": {}, "se": {}}}
+
+        # Initialize counts
+        for move in solution_data.intra_move_names:
+            counts["intra"]["fe"][move] = 0
+            counts["intra"]["se"][move] = 0
+        for move in solution_data.inter_move_names:
+            counts["inter"]["fe"][move] = 0
+            counts["inter"]["se"][move] = 0
+
+        # Calculate counts in a single pass
+        for solution in solution_data.solutions:
+            # First echelon counts
+            if solution.fe_move_stats:
+                if solution.fe_move_stats.nb_apply_intra:
+                    for move, count in solution.fe_move_stats.nb_apply_intra.items():
+                        counts["intra"]["fe"][move] += count
+                if solution.fe_move_stats.nb_apply_inter:
+                    for move, count in solution.fe_move_stats.nb_apply_inter.items():
+                        counts["inter"]["fe"][move] += count
+
+            # Second echelon counts
+            if solution.se_move_stats:
+                if solution.se_move_stats.nb_apply_intra:
+                    for move, count in solution.se_move_stats.nb_apply_intra.items():
+                        counts["intra"]["se"][move] += count
+                if solution.se_move_stats.nb_apply_inter:
+                    for move, count in solution.se_move_stats.nb_apply_inter.items():
+                        counts["inter"]["se"][move] += count
+
+        return counts
+
+    def _create_routes_section(
+        self, instance: Instance, solution: Solution
+    ) -> html.Div:
+        """Create the routes section."""
+        return html.Div(
             [
-                html.Summary("Routes", className="routes-summary"),
+                html.H3("Routes", className="section-title"),
                 html.Div(
                     [
-                        html.H3("First Echelon", className="route-section-title"),
-                        html.Div(fe_routes, className="routes-list"),
-                        html.H3("Second Echelon", className="route-section-title"),
-                        html.Div(se_routes, className="routes-list"),
+                        html.H4("First Echelon", className="subsection-title"),
+                        html.Div(
+                            self._create_route_elements(
+                                solution.fe_routes,
+                                instance,
+                                FE_ROUTES_COLORS,
+                                is_first_echelon=True,
+                            ),
+                            className="routes-list",
+                        ),
+                        html.H4("Second Echelon", className="subsection-title"),
+                        html.Div(
+                            self._create_route_elements(
+                                solution.se_routes,
+                                instance,
+                                SE_ROUTES_COLORS,
+                                is_first_echelon=False,
+                            ),
+                            className="routes-list",
+                        ),
                     ],
-                    className="routes-content",
+                    className="section-content",
                 ),
             ],
-            open=False,
-            className="routes-details",
+            className="details-section",
+        )
+
+    def _create_execution_section(self, solution_data: SolutionData) -> html.Div:
+        """Create the execution information section."""
+        return html.Div(
+            [
+                html.H3("Execution Information", className="section-title"),
+                html.Div(
+                    [
+                        html.Div(
+                            f"Total Time: {solution_data.execution_time/1000:.2f}s"
+                        ),
+                        html.Div(
+                            f"Max Iterations: {solution_data.params.max_iterations}"
+                        ),
+                        html.Div(
+                            f"No Improvement Limit: {solution_data.params.max_no_improvement_iterations}"
+                        ),
+                        html.Div(
+                            f"Time Limit: {solution_data.params.time_limit/1000:.2f}s"
+                        ),
+                        html.Div(f"Seed: {solution_data.params.seed}"),
+                    ],
+                    className="section-content",
+                ),
+            ],
+            className="details-section",
+        )
+
+    def _create_moves_section(self, solution_data: SolutionData) -> html.Div:
+        """Create the neighborhood moves section."""
+
+        def create_move_li(move: str, move_type: str) -> html.Li:
+            """Create a list item for a move with both echelon counts."""
+            return html.Li(
+                [
+                    html.Span(move),
+                    html.Div(
+                        [
+                            html.Span(
+                                str(self.move_counts[move_type]["fe"][move]),
+                                className="move-count fe",
+                            ),
+                            html.Span(
+                                str(self.move_counts[move_type]["se"][move]),
+                                className="move-count se",
+                            ),
+                        ],
+                        className="move-counts",
+                    ),
+                ]
+            )
+
+        return html.Div(
+            [
+                html.H3("Neighborhood Moves", className="section-title"),
+                html.Div(
+                    className="moves-groups section-content",
+                    children=[
+                        html.Div(
+                            [
+                                html.H4("Intra-Route"),
+                                html.Ul(
+                                    [
+                                        create_move_li(move, "intra")
+                                        for move in solution_data.intra_move_names
+                                    ]
+                                ),
+                            ],
+                            className="moves-group",
+                        ),
+                        html.Div(
+                            [
+                                html.H4("Inter-Route"),
+                                html.Ul(
+                                    [
+                                        create_move_li(move, "inter")
+                                        for move in solution_data.inter_move_names
+                                    ]
+                                ),
+                            ],
+                            className="moves-group",
+                        ),
+                    ],
+                ),
+            ],
+            className="details-section",
+        )
+
+    def _create_sp_section(self, solution_data: SolutionData) -> html.Div:
+        """Create the set partitioning results section."""
+        return html.Div(
+            [
+                html.H3("Set Partitioning", className="section-title"),
+                html.Div(
+                    [
+                        html.Div(f"Status: {solution_data.sp_result.status}"),
+                        html.Div(
+                            f"First Echelon Routes: {solution_data.sp_result.nb_fe_routes}"
+                        ),
+                        html.Div(
+                            f"Second Echelon Routes: {solution_data.sp_result.nb_se_routes}"
+                        ),
+                    ],
+                    className="section-content",
+                ),
+            ],
+            className="details-section",
         )
 
     def _create_route_elements(
@@ -114,4 +302,5 @@ class SolutionDetailsView(html.Details):
                     className="route-item",
                 )
             )
+        return route_elements
         return route_elements

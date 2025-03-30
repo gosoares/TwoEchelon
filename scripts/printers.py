@@ -19,7 +19,7 @@ class LogPrinter:
         self.print_to_terminal = print_to_terminal
 
         header = (
-            "{:<25} | {:>10} | {:>10} | {:>10} | {:>9} | {:>9} | {:>9} | {:>9}".format(
+            "{:<27} | {:>10} | {:>10} | {:>10} | {:>9} | {:>9} | {:>9} | {:>9}".format(
                 "Instance",
                 "BKS",
                 "ILS Cost",
@@ -64,7 +64,7 @@ class LogPrinter:
             gap = (round(final_cost, 2) - instance.bks) / instance.bks * 100
             gap_str = " " if abs(gap) < 1e-2 else f"{gap:.2f}%"
 
-        result_line = "{:<25} | {:>10} | {:>10.2f} | {:>10.2f} | {:>9} | {:>9d} | {:>9d} | {:>9d}".format(
+        result_line = "{:<27} | {:>10} | {:>10.2f} | {:>10.2f} | {:>9} | {:>9d} | {:>9d} | {:>9d}".format(
             f"{instance.set}/{instance.name}",
             bks_str,
             ils_cost,
@@ -145,7 +145,7 @@ class ExecutionPrinter:
         }
         self.print_to_terminal = print_to_terminal
 
-        header = "{:<25} | {:>10} | {:>10} | {:>9} | {:>10} | {:>9} | {:>8}".format(
+        header = "{:<27} | {:>10} | {:>10} | {:>9} | {:>10} | {:>9} | {:>8}".format(
             "Instance",
             "BKS",
             "Best Sol",
@@ -192,7 +192,7 @@ class ExecutionPrinter:
             avg_gap_str = " " if abs(avg_gap) < 1e-2 else f"{avg_gap:.2f}%"
 
         result_line = (
-            "{:<25} | {:>10} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
+            "{:<27} | {:>10} | {:>10.2f} | {:>9} | {:>10.2f} | {:>9} | {:>8d}".format(
                 f"{instance.set}/{instance.name}",
                 bks_str,
                 best_cost,

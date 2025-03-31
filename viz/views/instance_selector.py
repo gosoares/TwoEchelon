@@ -1,8 +1,12 @@
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
-from dash import Dash, Input, Output, State, callback_context, dcc, html
+import plotly.graph_objects as go
+from dash import Dash, Input, Output, State, callback_context, dcc, html, no_update
 from models.instance import Instance, VehicleSpecs
+
+from .instance_details_modal import InstanceDetailsModal
 
 
 class InstanceSelector(html.Div):
@@ -18,63 +22,76 @@ class InstanceSelector(html.Div):
         self._bks = df.to_dict(orient="index")
 
         set_names = list(self._sets_instances.keys())
+        self._modal = InstanceDetailsModal()
 
         super().__init__(
             [
-                # Hidden selector for maintaining state
+                self._modal,
                 dcc.Loading(
-                    # Breadcrumb navigation
-                    html.Div(
-                        [
-                            # Selector group (set and instance)
-                            html.Div(
-                                [
-                                    # Set selector dropdown
-                                    dcc.Dropdown(
-                                        id="set-dropdown",
-                                        options=set_names,
-                                        value=set_names[0],
-                                        persistence=True,
-                                        persistence_type="session",
-                                        clearable=False,
-                                        searchable=False,
-                                        className="selector-dropdown",
-                                    ),
-                                    html.Span(">", className="breadcrumb-separator"),
-                                    # Instance selector dropdown
-                                    dcc.Dropdown(
-                                        id="instance-dropdown",
-                                        persistence=True,
-                                        persistence_type="session",
-                                        clearable=False,
-                                        searchable=False,
-                                        className="selector-dropdown",
-                                    ),
-                                ],
-                                className="selector-group",
-                            ),
-                            # BKS display
-                            html.Div(
-                                [
-                                    html.Div(id="bks-display", className="bks-display"),
-                                    dcc.Upload(
-                                        id="upload-solution-button",
-                                        children=html.I(className="fas fa-upload"),
-                                        className="upload-button",
-                                    ),
-                                ],
-                                className="info-upload-group",
-                            ),
-                        ],
-                        className="breadcrumb-nav",
-                    ),
+                    [
+                        # Breadcrumb navigation
+                        html.Div(
+                            [
+                                # Selector group (set and instance)
+                                html.Div(
+                                    [
+                                        # Set selector dropdown
+                                        dcc.Dropdown(
+                                            id="set-dropdown",
+                                            options=set_names,
+                                            value=set_names[0],
+                                            persistence=True,
+                                            persistence_type="session",
+                                            clearable=False,
+                                            searchable=False,
+                                            className="selector-dropdown",
+                                        ),
+                                        html.Span(
+                                            ">", className="breadcrumb-separator"
+                                        ),
+                                        # Instance selector dropdown
+                                        dcc.Dropdown(
+                                            id="instance-dropdown",
+                                            persistence=True,
+                                            persistence_type="session",
+                                            clearable=False,
+                                            searchable=False,
+                                            className="selector-dropdown",
+                                        ),
+                                    ],
+                                    className="selector-group",
+                                ),
+                                # Info, Details and Upload buttons group
+                                html.Div(
+                                    [
+                                        html.Div(
+                                            id="bks-display", className="bks-display"
+                                        ),
+                                        html.Button(
+                                            html.I(className="fas fa-info-circle"),
+                                            id="show-details-button",
+                                            className="icon-button",
+                                            title="Show Instance Details",
+                                        ),
+                                        dcc.Upload(
+                                            id="upload-solution-button",
+                                            children=html.I(className="fas fa-upload"),
+                                            className="upload-button",
+                                        ),
+                                    ],
+                                    className="info-upload-group",
+                                ),
+                            ],
+                            className="breadcrumb-nav",
+                        ),
+                        # Instance details panels
+                        html.Div(
+                            id="instance-details",
+                            className="instance-details-container info-panels",
+                        ),
+                    ],
                     type="circle",
                     overlay_style={"visibility": "visible"},
-                ),
-                # Instance details panels
-                html.Div(
-                    id="instance-details",
-                    className="instance-details-container info-panels",
                 ),
             ]
         )
@@ -132,6 +149,71 @@ class InstanceSelector(html.Div):
                 self._render_instance_details(instance),
                 self._render_bks_display(bks_data),
             )
+
+        # Modal Visibility Callback
+        @app.callback(
+            Output("modal-container", "style"),
+            Input("show-details-button", "n_clicks"),
+            Input("modal-close-btn", "n_clicks"),
+            prevent_initial_call=True,
+        )
+        def toggle_modal(show_clicks, close_clicks):
+            if not callback_context.triggered:
+                return no_update
+
+            button_id = callback_context.triggered[0]["prop_id"].split(".")[0]
+            return {"display": "flex" if button_id == "show-details-button" else "none"}
+
+        # Modal Content Callback
+        @app.callback(
+            Output("demand-table", "data"),
+            Output("distance-matrix", "figure"),
+            Input(self._instance_store, "data"),
+        )
+        def update_modal_content(instance_data: dict | None):
+            if not instance_data:
+                return no_update, no_update
+
+            instance = Instance.from_dict(instance_data)
+
+            # Create demand data
+            demand_data = [
+                {"customer": f"Customer {id}", "demand": c.demand}
+                for id, c in instance.customers.items()
+            ]
+
+            # Process vertices and create distance matrix
+            vertices = (
+                ["D"]
+                + [f"S{i}" for i in sorted(instance.satellites.keys())]
+                + [f"C{i}" for i in sorted(instance.customers.keys())]
+            )
+            distance_matrix = instance.get_distance_matrix()
+
+            # Create heatmap
+            fig = go.Figure(
+                data=go.Heatmap(
+                    z=distance_matrix,
+                    x=vertices,
+                    y=vertices,
+                    hoverongaps=False,
+                    colorscale="Viridis",
+                    hovertemplate="From: %{y}<br>To: %{x}<br>Distance: %{z:.2f}<extra></extra>",
+                ),
+                layout=go.Layout(
+                    height=600,
+                    xaxis=dict(side="top"),
+                    yaxis=dict(autorange="reversed"),
+                    margin=dict(l=50, r=50, t=50, b=50),
+                ),
+            )
+
+            # Handle inf values in colorscale
+            max_finite = np.max(distance_matrix[np.isfinite(distance_matrix)])
+            fig.data[0].zmax = max_finite
+            fig.data[0].zmid = max_finite / 2
+
+            return demand_data, fig
 
     def _render_bks_display(self, bks_data: dict | None) -> html.Div:
         if not bks_data:

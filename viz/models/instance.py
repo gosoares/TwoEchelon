@@ -2,6 +2,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Self
 
+import numpy as np
+
 
 @dataclass
 class Depot:  # depot or satellite
@@ -70,6 +72,32 @@ class Instance:
             return self.customers[index]
         else:
             raise KeyError(f"Invalid index: {index}")
+
+    def nb_vertices(self) -> int:
+        """Return the number of vertices in the instance."""
+        return 1 + len(self.satellites) + len(self.customers)
+
+    def get_distance_matrix(self) -> np.ndarray:
+        """Calculate the euclidean distance matrix between all vertices.
+        Distance between depot 0 and customers is set to infinity.
+        """
+        size = self.nb_vertices()
+        matrix = np.zeros((size, size))
+
+        for i in range(size):
+            for j in range(i + 1, size):
+                # if i is depot and j is customer (or vice-versa),
+                # distance is infinity
+                if (i == 0 and j > len(self.satellites)) or (
+                    j == 0 and i > len(self.satellites)
+                ):
+                    dist = float("inf")
+                else:
+                    dist = self.get_distance(i, j)
+                matrix[i, j] = dist
+                matrix[j, i] = dist
+
+        return matrix
 
     @staticmethod
     def read(set_name: str, instance_name: str) -> Self:

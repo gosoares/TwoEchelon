@@ -151,7 +151,7 @@ def update_solutions_to_show(solution_data_dict: dict, only_improved: list):
     """Update solutions_to_show and selected_solution when solution_data or only_improved changes"""
 
     if not solution_data_dict:
-        return None, None
+        return None
     solution_data = SolutionData.from_dict(solution_data_dict)
 
     # Filter solutions based on the checkbox

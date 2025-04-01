@@ -59,27 +59,31 @@ class SolutionDetailsView(html.Details):
             super().__init__()
             return
 
-        self.move_counts = self._calculate_move_counts(solution_data)
+        info_sections = []
+        if solution_data.params:
+            info_sections.append(self._create_execution_section(solution_data))
+        if solution_data.sp_result:
+            info_sections.append(self._create_sp_section(solution_data))
 
-        sections = [
-            html.Summary("Solution Details", className="solution-summary"),
-            html.Div(
-                [
-                    self._create_routes_section(instance, solution),
-                    html.Div(
-                        [
-                            self._create_execution_section(solution_data),
-                            self._create_sp_section(solution_data),
-                        ],
-                        className="info-sections",
-                    ),
-                    self._create_moves_section(solution_data),
-                ],
-                className="solution-content",
-            ),
-        ]
+        sections = [self._create_routes_section(instance, solution)]
+        if info_sections:
+            sections.append(
+                html.Div(
+                    info_sections,
+                    className="info-sections",
+                )
+            )
+        if solution_data.intra_move_names:
+            sections.append(self._create_moves_section(solution_data))
 
-        super().__init__(sections, open=False, className="solution-details")
+        super().__init__(
+            [
+                html.Summary("Solution Details", className="solution-summary"),
+                html.Div(sections, className="solution-content"),
+            ],
+            open=False,
+            className="solution-details",
+        )
 
     def _calculate_move_counts(self, solution_data: SolutionData) -> dict:
         """Pre-calculate move counts for both echelons."""
@@ -181,6 +185,8 @@ class SolutionDetailsView(html.Details):
     def _create_moves_section(self, solution_data: SolutionData) -> html.Div:
         """Create the neighborhood moves section."""
 
+        move_counts = self._calculate_move_counts(solution_data)
+
         def create_move_li(move: str, move_type: str) -> html.Li:
             """Create a list item for a move with both echelon counts."""
             return html.Li(
@@ -189,11 +195,11 @@ class SolutionDetailsView(html.Details):
                     html.Div(
                         [
                             html.Span(
-                                str(self.move_counts[move_type]["fe"][move]),
+                                str(move_counts[move_type]["fe"][move]),
                                 className="move-count fe",
                             ),
                             html.Span(
-                                str(self.move_counts[move_type]["se"][move]),
+                                str(move_counts[move_type]["se"][move]),
                                 className="move-count se",
                             ),
                         ],
@@ -302,5 +308,4 @@ class SolutionDetailsView(html.Details):
                     className="route-item",
                 )
             )
-        return route_elements
         return route_elements

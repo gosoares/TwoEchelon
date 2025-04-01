@@ -172,8 +172,10 @@ class ExecutionParams:
     time_limit: int  # in milliseconds
 
     @staticmethod
-    def from_dict(data: dict) -> Self:
+    def from_dict(data: dict | None) -> Self | None:
         """Create an ExecutionParams instance from a dictionary."""
+        if data is None:
+            return None
         return ExecutionParams(
             seed=data["seed"],
             max_iterations=data["max_iterations"],
@@ -200,8 +202,10 @@ class SPResult:
     nb_se_routes: int
 
     @staticmethod
-    def from_dict(data: dict) -> Self:
+    def from_dict(data: dict | None) -> Self | None:
         """Create an SPResult instance from a dictionary."""
+        if data is None:
+            return None
         return SPResult(
             status=data["status"],
             nb_fe_routes=data["nb_fe_routes"],
@@ -224,10 +228,10 @@ class SolutionData:
     set: str
     name: str
     execution_time: int  # in milliseconds
-    params: ExecutionParams
-    sp_result: SPResult
-    intra_move_names: list[str]
-    inter_move_names: list[str]
+    params: ExecutionParams | None
+    sp_result: SPResult | None
+    intra_move_names: list[str] | None
+    inter_move_names: list[str] | None
     solutions: list[SolutionHistoryItem]
 
     def get_min_cost_solution(self) -> Solution:
@@ -237,16 +241,24 @@ class SolutionData:
     def to_dict(self) -> dict:
         """Convert the solution data to a dictionary."""
         return {
-            "set": self.set,
-            "name": self.name,
-            "execution_time": self.execution_time,
-            "params": self.params.to_dict(),
-            "sp_result": self.sp_result.to_dict(),
-            "move_names": {
-                "intra": self.intra_move_names,
-                "inter": self.inter_move_names,
-            },
-            "solutions": [s.to_dict() for s in self.solutions],
+            k: v
+            for k, v in {
+                "set": self.set,
+                "name": self.name,
+                "execution_time": self.execution_time,
+                "params": self.params.to_dict() if self.params else None,
+                "sp_result": self.sp_result.to_dict() if self.sp_result else None,
+                "move_names": (
+                    {
+                        "intra": self.intra_move_names,
+                        "inter": self.inter_move_names,
+                    }
+                    if self.intra_move_names or self.inter_move_names
+                    else None
+                ),
+                "solutions": [s.to_dict() for s in self.solutions],
+            }.items()
+            if v is not None
         }
 
     @staticmethod
@@ -259,13 +271,14 @@ class SolutionData:
     def from_dict(data: dict) -> Self:
         """Create a SolutionData instance from a dictionary."""
 
+        move_names = data.get("move_names", {})
         return SolutionData(
             set=data["set"],
             name=data["name"],
             execution_time=data["execution_time"],
-            params=ExecutionParams.from_dict(data["params"]),
-            sp_result=SPResult.from_dict(data["sp_result"]),
-            intra_move_names=data["move_names"]["intra"],
-            inter_move_names=data["move_names"]["inter"],
+            params=ExecutionParams.from_dict(data.get("params")),
+            sp_result=SPResult.from_dict(data.get("sp_result")),
+            intra_move_names=move_names.get("intra"),
+            inter_move_names=move_names.get("inter"),
             solutions=[SolutionHistoryItem.from_dict(s) for s in data["solutions"]],
         )

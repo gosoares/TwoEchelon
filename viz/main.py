@@ -56,12 +56,6 @@ app.layout = html.Div(
                         instance_store=SELECTED_INSTANCE_STORE,
                         solution_store=SELECTED_SOLUTION_STORE,
                     ),
-                    SolutionDetails(
-                        app,
-                        instance_store=SELECTED_INSTANCE_STORE,
-                        selected_solution_store=SELECTED_SOLUTION_STORE,
-                        solution_data_store=SOLUTION_DATA_STORE,
-                    ),
                     IterationSlider(
                         app,
                         solutions_store=SOLUTIONS_TO_SHOW_STORE,
@@ -85,6 +79,12 @@ app.layout = html.Div(
                         solutions_store=SOLUTIONS_TO_SHOW_STORE,
                         solution_store=SELECTED_SOLUTION_STORE,
                         instance_store=SELECTED_INSTANCE_STORE,
+                    ),
+                    SolutionDetails(
+                        app,
+                        instance_store=SELECTED_INSTANCE_STORE,
+                        selected_solution_store=SELECTED_SOLUTION_STORE,
+                        solution_data_store=SOLUTION_DATA_STORE,
                     ),
                 ],
                 className="main-container",

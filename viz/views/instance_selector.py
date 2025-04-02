@@ -18,7 +18,7 @@ class InstanceSelector(html.Div):
         # Read BKS data
         bks_file = Path(__file__).parent.parent / "solutions" / "bks.csv"
         df = pd.read_csv(bks_file)
-        df.set_index(["set", "Name"], inplace=True)
+        df.set_index(["set", "name"], inplace=True)
         self._bks = df.to_dict(orient="index")
 
         set_names = list(self._sets_instances.keys())
@@ -140,7 +140,7 @@ class InstanceSelector(html.Div):
             bks_data = self._bks.get((selected_set, selected_instance), None)
             if bks_data:
                 instance_dict["bks"] = {
-                    "value": float(bks_data["BKS"]),
+                    "value": float(bks_data["bks"]),
                     "is_optimal": bks_data["optimal"],
                 }
 
@@ -220,7 +220,7 @@ class InstanceSelector(html.Div):
             return html.Div()
 
         return html.Div(
-            f"{'Optimal' if bks_data['optimal'] else 'BKS'}: {bks_data['BKS']}",
+            f"{'Optimal' if bks_data['optimal'] else 'BKS'}: {bks_data['bks']}",
             className="bks-info",
         )
 

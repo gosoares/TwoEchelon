@@ -12,7 +12,7 @@ from .instance_details_modal import InstanceDetailsModal
 class InstanceSelector(html.Div):
     def __init__(self, app: Dash, instance_store: str):
         """Initialize the instance selector view."""
-        self._sets_instances = Instance.get_set_names()
+        self._sets_instances = Instance.get_all_instances()
         self._instance_store = instance_store
 
         # Read BKS data

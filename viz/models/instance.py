@@ -1,3 +1,4 @@
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Self
@@ -185,25 +186,15 @@ class Instance:
         return Path(__file__).parent.parent.parent / "instances"
 
     @staticmethod
-    def _extract_numeric_components(instance_name: str) -> tuple[int, ...]:
-        """Extract numeric components from instance name for sorting."""
-        try:
-            # Remove file extension if present
-            name = instance_name.replace(".dat", "")
-            # Split by hyphens and extract numbers
-            components = []
-            for part in name.split("-"):
-                # Find all numbers in the part
-                nums = "".join(c for c in part if c.isdigit())
-                if nums:
-                    components.append(int(nums))
-            return tuple(components)
-        except ValueError:
-            # If parsing fails, return a tuple that will sort to the end
-            return (float("inf"),)
+    def natural_sort_key(s: str) -> list[str | int]:
+        """Split string into list of strings and numbers for natural sorting"""
+        return [
+            int(text) if text.isdigit() else text.lower()
+            for text in re.split("([0-9]+)", str(s))
+        ]
 
     @staticmethod
-    def get_set_names() -> dict[str, list[str]]:
+    def get_all_instances() -> dict[str, list[str]]:
         instances_folder = Instance.get_instance_folder()
         sets = {}
 
@@ -215,7 +206,7 @@ class Instance:
                     if f.is_file() and f.suffix == ".dat"
                 ]
                 # Sort instance files based on numeric components
-                instance_files.sort(key=Instance._extract_numeric_components)
+                instance_files.sort(key=Instance.natural_sort_key)
                 sets[set_dir.name] = instance_files
 
         return dict(sorted(sets.items()))  # Return sorted by set name

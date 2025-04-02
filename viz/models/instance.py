@@ -9,6 +9,7 @@ import numpy as np
 class Depot:  # depot or satellite
     x: float
     y: float
+    handling_cost: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -124,12 +125,21 @@ class Instance:
         city_freighters = Instance._parse_city_freighter_line(lines[1])
 
         # Parse locations
-        locations = [
-            Depot(*map(float, coord_pair.strip().split(",")))
-            for coord_pair in lines[2].strip().split()
-        ]
+        locations = []
+        for coord_pair in lines[2].strip().split():
+            coords = coord_pair.strip().split(",")
+            if len(coords) == 2:
+                locations.append(Depot(float(coords[0]), float(coords[1])))
+            elif len(coords) == 3:
+                locations.append(
+                    Depot(float(coords[0]), float(coords[1]), float(coords[2]))
+                )
+            else:
+                raise ValueError(
+                    f"Invalid coordinate format: {coord_pair}. Expected 'x,y' or 'x,y,handling_cost'"
+                )
         depot = locations[0]
-        satellites = {1 + i: s for i, s in enumerate(locations[1:])}
+        satellites = {i: s for i, s in enumerate(locations[1:], 1)}
 
         # Parse customers
         customer_data = [c.strip().split(",") for c in lines[3].strip().split()]
@@ -137,7 +147,7 @@ class Instance:
             Customer(float(x), float(y), int(d)) for x, y, d in customer_data
         ]
         customers = {
-            1 + len(satellites) + i: data for i, data in enumerate(customer_data)
+            i: data for i, data in enumerate(customer_data, 1 + len(satellites))
         }
 
         return Instance(

@@ -1,0 +1,280 @@
+{
+    "set": "Set5",
+    "name": "100-10-2",
+    "execution_time": 2990000,
+    "solutions": [
+        {
+            "iteration": 1,
+            "time": 2990000,
+            "solution": {
+                "cost": 985.4036879630278,
+                "fe_routes": [
+                    {
+                        "source": 0,
+                        "vertices": [
+                            5,
+                            6,
+                            7
+                        ],
+                        "demands": [
+                            0,
+                            0,
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            5,
+                            8
+                        ],
+                        "demands": [
+                            0,
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            2,
+                            9,
+                            8
+                        ],
+                        "demands": [
+                            0,
+                            0,
+                            0
+                        ]
+                    }
+                ],
+                "se_routes": [
+                    {
+                        "source": 2,
+                        "vertices": [
+                            67,
+                            74,
+                            98
+                        ]
+                    },
+                    {
+                        "source": 2,
+                        "vertices": [
+                            73,
+                            70,
+                            80,
+                            82
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            71,
+                            104,
+                            93
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            75,
+                            108,
+                            94,
+                            83,
+                            110
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            76,
+                            72,
+                            87,
+                            79
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            77,
+                            66,
+                            92,
+                            109,
+                            107
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            78,
+                            69,
+                            68,
+                            64,
+                            101
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            91,
+                            84,
+                            90,
+                            86,
+                            103
+                        ]
+                    },
+                    {
+                        "source": 6,
+                        "vertices": [
+                            20,
+                            37,
+                            22
+                        ]
+                    },
+                    {
+                        "source": 6,
+                        "vertices": [
+                            26,
+                            49,
+                            34,
+                            46
+                        ]
+                    },
+                    {
+                        "source": 6,
+                        "vertices": [
+                            27,
+                            55,
+                            39,
+                            43
+                        ]
+                    },
+                    {
+                        "source": 6,
+                        "vertices": [
+                            32,
+                            31,
+                            54,
+                            40
+                        ]
+                    },
+                    {
+                        "source": 6,
+                        "vertices": [
+                            33,
+                            18,
+                            53,
+                            19,
+                            60
+                        ]
+                    },
+                    {
+                        "source": 7,
+                        "vertices": [
+                            21,
+                            29,
+                            16,
+                            51
+                        ]
+                    },
+                    {
+                        "source": 7,
+                        "vertices": [
+                            24,
+                            50,
+                            11,
+                            28
+                        ]
+                    },
+                    {
+                        "source": 7,
+                        "vertices": [
+                            25,
+                            47,
+                            15,
+                            45
+                        ]
+                    },
+                    {
+                        "source": 8,
+                        "vertices": [
+                            61,
+                            99,
+                            88,
+                            105
+                        ]
+                    },
+                    {
+                        "source": 8,
+                        "vertices": [
+                            95
+                        ]
+                    },
+                    {
+                        "source": 8,
+                        "vertices": [
+                            97,
+                            89,
+                            96,
+                            100
+                        ]
+                    },
+                    {
+                        "source": 9,
+                        "vertices": [
+                            14,
+                            63,
+                            106,
+                            65
+                        ]
+                    },
+                    {
+                        "source": 9,
+                        "vertices": [
+                            23,
+                            17,
+                            44,
+                            42
+                        ]
+                    },
+                    {
+                        "source": 9,
+                        "vertices": [
+                            35,
+                            58,
+                            56,
+                            41,
+                            52
+                        ]
+                    },
+                    {
+                        "source": 9,
+                        "vertices": [
+                            38,
+                            12,
+                            13,
+                            48
+                        ]
+                    },
+                    {
+                        "source": 9,
+                        "vertices": [
+                            57,
+                            30,
+                            36,
+                            59
+                        ]
+                    },
+                    {
+                        "source": 9,
+                        "vertices": [
+                            81,
+                            62,
+                            102,
+                            85
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

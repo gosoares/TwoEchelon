@@ -1,0 +1,125 @@
+{
+    "set": "Set4a",
+    "name": "Instance50-9",
+    "execution_time": 96970,
+    "solutions": [
+        {
+            "iteration": 1,
+            "time": 96970,
+            "solution": {
+                "cost": 1450.2684677549937,
+                "fe_routes": [
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            2
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    }
+                ],
+                "se_routes": [
+                    {
+                        "source": 1,
+                        "vertices": [
+                            4,
+                            29,
+                            22,
+                            31,
+                            28,
+                            18,
+                            19,
+                            20
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            14,
+                            16,
+                            13,
+                            27,
+                            23,
+                            25,
+                            26,
+                            24,
+                            39,
+                            42,
+                            41,
+                            38,
+                            40
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            17,
+                            15,
+                            3,
+                            7,
+                            5,
+                            6,
+                            21
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            34,
+                            35,
+                            37,
+                            33,
+                            36
+                        ]
+                    },
+                    {
+                        "source": 2,
+                        "vertices": [
+                            10,
+                            9,
+                            46,
+                            44,
+                            47,
+                            43,
+                            45
+                        ]
+                    },
+                    {
+                        "source": 2,
+                        "vertices": [
+                            11,
+                            12,
+                            8,
+                            32,
+                            30,
+                            51,
+                            50,
+                            49,
+                            48,
+                            52
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

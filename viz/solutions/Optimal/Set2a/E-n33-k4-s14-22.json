@@ -1,0 +1,88 @@
+{
+    "set": "Set2a",
+    "name": "E-n33-k4-s14-22",
+    "execution_time": 1990,
+    "solutions": [
+        {
+            "iteration": 1,
+            "time": 1990,
+            "solution": {
+                "cost": 779.0508226306753,
+                "fe_routes": [
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    }
+                ],
+                "se_routes": [
+                    {
+                        "source": 1,
+                        "vertices": [
+                            3,
+                            13,
+                            7,
+                            8,
+                            9,
+                            10,
+                            11,
+                            12,
+                            34,
+                            15
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            14,
+                            4,
+                            6,
+                            5,
+                            32,
+                            33,
+                            16
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            17,
+                            21,
+                            20,
+                            23,
+                            22,
+                            24,
+                            25,
+                            26,
+                            27,
+                            19
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            28,
+                            29,
+                            18,
+                            30,
+                            31
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

@@ -1,0 +1,77 @@
+{
+    "set": "Set3",
+    "name": "E-n22-k4-s13-14",
+    "execution_time": 2520,
+    "solutions": [
+        {
+            "iteration": 1,
+            "time": 2520,
+            "solution": {
+                "cost": 526.1482259505943,
+                "fe_routes": [
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            2
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    }
+                ],
+                "se_routes": [
+                    {
+                        "source": 1,
+                        "vertices": [
+                            10,
+                            8,
+                            4,
+                            3,
+                            5,
+                            6,
+                            13
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            15,
+                            18,
+                            21
+                        ]
+                    },
+                    {
+                        "source": 2,
+                        "vertices": [
+                            12,
+                            9,
+                            7,
+                            11,
+                            14
+                        ]
+                    },
+                    {
+                        "source": 2,
+                        "vertices": [
+                            16,
+                            19,
+                            23,
+                            22,
+                            20,
+                            17
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

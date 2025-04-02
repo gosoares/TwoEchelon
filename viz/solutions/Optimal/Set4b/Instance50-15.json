@@ -1,0 +1,125 @@
+{
+    "set": "Set4b",
+    "name": "Instance50-15",
+    "execution_time": 81000,
+    "solutions": [
+        {
+            "iteration": 1,
+            "time": 81000,
+            "solution": {
+                "cost": 1466.8300654888153,
+                "fe_routes": [
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            1
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    }
+                ],
+                "se_routes": [
+                    {
+                        "source": 1,
+                        "vertices": [
+                            11,
+                            41,
+                            48,
+                            49,
+                            50,
+                            51,
+                            45,
+                            43
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            13,
+                            3,
+                            7,
+                            5,
+                            4,
+                            6,
+                            14
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            15,
+                            8,
+                            12,
+                            10,
+                            9,
+                            28
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            18,
+                            16,
+                            26,
+                            24,
+                            25,
+                            19,
+                            20,
+                            17,
+                            23,
+                            21
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            22,
+                            27,
+                            36,
+                            33,
+                            31,
+                            29,
+                            38,
+                            39,
+                            30,
+                            32,
+                            37
+                        ]
+                    },
+                    {
+                        "source": 1,
+                        "vertices": [
+                            34,
+                            35,
+                            40,
+                            42,
+                            52,
+                            47,
+                            44,
+                            46
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

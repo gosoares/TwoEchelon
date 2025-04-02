@@ -1,0 +1,121 @@
+{
+    "set": "Set6b",
+    "name": "B-n51-6",
+    "execution_time": 215000,
+    "solutions": [
+        {
+            "iteration": 1,
+            "time": 215000,
+            "solution": {
+                "cost": 767.1273017477359,
+                "fe_routes": [
+                    {
+                        "source": 0,
+                        "vertices": [
+                            3
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    },
+                    {
+                        "source": 0,
+                        "vertices": [
+                            5
+                        ],
+                        "demands": [
+                            0
+                        ]
+                    }
+                ],
+                "se_routes": [
+                    {
+                        "source": 3,
+                        "vertices": [
+                            10,
+                            21,
+                            51,
+                            39,
+                            45,
+                            16,
+                            55,
+                            44,
+                            11,
+                            18,
+                            52
+                        ]
+                    },
+                    {
+                        "source": 3,
+                        "vertices": [
+                            20
+                        ]
+                    },
+                    {
+                        "source": 3,
+                        "vertices": [
+                            24,
+                            12,
+                            29,
+                            13,
+                            49,
+                            30
+                        ]
+                    },
+                    {
+                        "source": 3,
+                        "vertices": [
+                            31,
+                            19,
+                            47,
+                            46,
+                            25,
+                            48,
+                            50,
+                            43,
+                            23,
+                            53
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            8,
+                            35,
+                            27,
+                            40,
+                            36,
+                            15,
+                            56,
+                            22,
+                            17,
+                            38
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            14,
+                            32,
+                            37,
+                            34,
+                            9,
+                            42,
+                            41,
+                            26,
+                            28,
+                            7,
+                            33
+                        ]
+                    },
+                    {
+                        "source": 5,
+                        "vertices": [
+                            54
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

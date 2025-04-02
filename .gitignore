@@ -2,4 +2,4 @@ out/
 __pycache__/
 .venv/
 .roo/
-/viz/solutions
+/viz/solutions/Heuristic

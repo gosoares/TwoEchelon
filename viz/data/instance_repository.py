@@ -109,12 +109,11 @@ class InstanceRepository:
         """Load an instance using a dictionary containing 'set' and 'name' keys."""
         return InstanceRepository.get(instance["set"], instance["name"])
 
-    @staticmethod
+    @classmethod
     @cache.memoize()
-    def exists(set_name: str, instance_name: str) -> bool:
+    def exists(cls, set_name: str, instance_name: str) -> bool:
         """Verify if an instance file exists within the specified set in the repository."""
-        all_instances = InstanceRepository.all_names()
-        return set_name in all_instances and instance_name in all_instances[set_name]
+        return (cls._instance_folder / set_name / f"{instance_name}.dat").exists()
 
     @staticmethod
     @cache.memoize()
@@ -136,12 +135,15 @@ class InstanceRepository:
         return bks_data.get((set_name, instance_name))
 
     @classmethod
-    def preload(cls):
+    def preload(cls) -> list[tuple[str, str]]:
         """Preload all instances into cache to improve subsequent access times."""
+        ids = []
         for set_name in cls.set_names():
             for instance_name in cls.instance_names(set_name):
                 cls.get(set_name, instance_name)
+                ids.append((set_name, instance_name))
         cls.get_all_bks()
+        return ids
 
     @staticmethod
     def _natural_sort_key(s: str) -> list[str | int]:

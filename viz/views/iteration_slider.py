@@ -1,4 +1,5 @@
 from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
+from data.solution_data_repository import SolutionDataRepository
 from models.solution_data import SolutionHistoryItem
 
 
@@ -7,9 +8,10 @@ class IterationSlider(html.Div):
     def __init__(
         self,
         app: Dash,
-        solutions_store: str,
-        selected_solution_store: str,
-        only_improved_checkbox: dcc.Checklist,
+        instance_id_store: dict,
+        solution_data_name_value: str,
+        selected_solution_index_store: str,
+        only_improved_value: str,
     ):
         """Initialize the IterationSlider component."""
 
@@ -35,7 +37,19 @@ class IterationSlider(html.Div):
                             id="iteration-display",
                             className="iteration-display",
                         ),
-                        only_improved_checkbox,
+                        dcc.Checklist(
+                            id=only_improved_value,
+                            options=[
+                                {
+                                    "label": "Only improved",
+                                    "value": "improved",
+                                }
+                            ],
+                            value=[],
+                            persistence=True,
+                            persistence_type="session",
+                            className="checkbox-container custom-checklist",
+                        ),
                     ],
                     className="nav-group",
                 ),
@@ -66,15 +80,26 @@ class IterationSlider(html.Div):
             Output("sol-it-slider", "value"),
             Output("sol-it-slider", "disabled"),
             Output("iteration-slider", "hidden"),
-            Input(solutions_store, "data"),
+            Input(solution_data_name_value, "value"),
+            Input(only_improved_value, "value"),
+            State(instance_id_store, "data"),
             prevent_initial_call=True,
         )
-        def update_slider(solutions_dict: dict):
+        def update_slider(
+            solution_data_name: str, only_improved: list[str], instance_data: dict
+        ):
             """Update the slider and visibility based on the selected instance."""
-            if not solutions_dict:
+            if not solution_data_name:
                 return None, None, None, True, True
 
-            solutions = [SolutionHistoryItem.from_dict(s) for s in solutions_dict]
+            solution_data = SolutionDataRepository.get(
+                instance_data["set"], instance_data["name"], solution_data_name
+            )
+            solutions = (
+                solution_data.only_improved
+                if "improved" in only_improved
+                else solution_data.solutions
+            )
 
             max_iterations = solutions[-1].iteration
             if solutions[-1].from_sp():
@@ -128,37 +153,52 @@ class IterationSlider(html.Div):
 
         # update the selected solution and iteration display when the slider value changes
         @app.callback(
-            Output(selected_solution_store, "data", allow_duplicate=True),
+            Output(selected_solution_index_store, "data", allow_duplicate=True),
             Output("iteration-display", "children", allow_duplicate=True),
             Input("sol-it-slider", "value"),
             State("sol-it-slider", "marks"),
-            State(solutions_store, "data"),
+            State(solution_data_name_value, "value"),
+            State(instance_id_store, "data"),
             prevent_initial_call=True,
         )
-        def update_figure(selected_iteration: int, marks: dict, solutions_dict: dict):
+        def update_figure(
+            selected_iteration: int,
+            marks: dict,
+            solution_data_name: dict,
+            instance_id: dict,
+        ):
             """Update the selected solution and iteration display."""
 
             if not marks:
                 return None, None
 
+            solution_data = SolutionDataRepository.get(
+                instance_id["set"], instance_id["name"], solution_data_name
+            )
+            solutions = solution_data.solutions
+
             if (
                 selected_iteration == -1
                 or marks[str(selected_iteration)]["label"] == "SP"
             ):
-                selected_sol = solutions_dict[-1]
+                selected_sol_index = len(solutions) - 1
                 selected_iteration = "SP"
             else:
-                selected_sol = next(
-                    x for x in solutions_dict if x["iteration"] == selected_iteration
+                selected_sol_index = next(
+                    i
+                    for i, x in enumerate(solutions)
+                    if x.iteration == selected_iteration
                 )
 
-            return selected_sol, f"Iteration: {selected_iteration}"
+            return selected_sol_index, f"Iteration: {selected_iteration}"
 
         # Add callback for navigation buttons
         @app.callback(
             Output("sol-it-slider", "value", allow_duplicate=True),
-            [Input("prev-solution", "n_clicks"), Input("next-solution", "n_clicks")],
-            [State("sol-it-slider", "value"), State("sol-it-slider", "marks")],
+            Input("prev-solution", "n_clicks"),
+            Input("next-solution", "n_clicks"),
+            State("sol-it-slider", "value"),
+            State("sol-it-slider", "marks"),
             prevent_initial_call=True,
         )
         def handle_navigation(prev_clicks, next_clicks, current_value, marks):

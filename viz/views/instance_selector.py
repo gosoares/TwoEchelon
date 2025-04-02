@@ -2,6 +2,7 @@ import numpy as np
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, callback_context, dcc, html, no_update
 from data.instance_repository import InstanceRepository
+from data.solution_data_repository import SolutionDataRepository
 from models.bks import BKS
 from models.instance import Instance, VehicleSpecs
 from models.session_types import SelectedInstance
@@ -9,7 +10,7 @@ from views.instance_details_modal import InstanceDetailsModal
 
 
 class InstanceSelector(html.Div):
-    def __init__(self, app: Dash, instance_store: str):
+    def __init__(self, app: Dash, instance_store: str, solution_value: str):
         """Initialize the instance selector view."""
 
         set_names = InstanceRepository.set_names()
@@ -43,6 +44,18 @@ class InstanceSelector(html.Div):
                                         # Instance selector dropdown
                                         dcc.Dropdown(
                                             id="instance-dropdown",
+                                            persistence=True,
+                                            persistence_type="session",
+                                            clearable=False,
+                                            searchable=False,
+                                            className="selector-dropdown",
+                                        ),
+                                        html.Span(
+                                            ">", className="breadcrumb-separator"
+                                        ),
+                                        # Solution selector dropdown
+                                        dcc.Dropdown(
+                                            id=solution_value,
                                             persistence=True,
                                             persistence_type="session",
                                             clearable=False,
@@ -138,6 +151,31 @@ class InstanceSelector(html.Div):
                 self._render_instance_details(instance),
                 self._render_bks_display(bks),
             )
+
+        # When the selected instance changes, update the solution selector options.
+        @app.callback(
+            Output(solution_value, "options"),
+            Output(solution_value, "value"),
+            Input(instance_store, "data"),
+            State(solution_value, "value"),
+            prevent_initial_call=True,
+        )
+        def update_solution_selector(
+            selected_instance: dict | None, selected_solution: str | None
+        ):
+            """Update the solution selector options based on the selected instance."""
+            if not selected_instance:
+                return None, None
+
+            instance = InstanceRepository.get_dict(selected_instance)
+            options = SolutionDataRepository.names(instance.set, instance.name)
+            if not options:
+                return [], None
+
+            select_solution = (
+                selected_solution if selected_solution in options else options[0]
+            )
+            return options, select_solution
 
         # Modal Visibility Callback
         @app.callback(

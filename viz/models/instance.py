@@ -1,5 +1,4 @@
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Any, Self
 
 import numpy as np
@@ -99,25 +98,6 @@ class Instance:
                 matrix[j, i] = dist
 
         return matrix
-
-    def get_default_solution_file(self) -> Path:
-        """Return the default solution file path."""
-        return (
-            Path(__file__).parent.parent
-            / "solutions"
-            / self.set
-            / f"{self.name.removesuffix('.dat')}.json"
-        )
-
-    @staticmethod
-    def get_default_solution_file_from(set_name: str, instance_name: str) -> Path:
-        """Return the default solution folder path."""
-        return (
-            Path(__file__).parent.parent
-            / "solutions"
-            / set_name
-            / f"{instance_name}.json"
-        )
 
     @staticmethod
     def _parse_truck_line(line: str) -> VehicleSpecs:

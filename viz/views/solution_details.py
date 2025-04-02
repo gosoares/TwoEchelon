@@ -2,6 +2,7 @@
 
 from dash import Dash, Input, Output, State, html
 from data.instance_repository import InstanceRepository
+from data.solution_data_repository import SolutionDataRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution, SolutionData
 from views.instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
@@ -14,8 +15,8 @@ class SolutionDetails(html.Div):
         self,
         app: Dash,
         instance_store: str,
-        selected_solution_store: str,
-        solution_data_store: str,
+        solution_data_name_value: str,
+        selected_solution_index_store: str,
     ):
         super().__init__(
             id="solutions-details",
@@ -25,23 +26,30 @@ class SolutionDetails(html.Div):
         @app.callback(
             Output("solutions-details", "children"),
             Output("solutions-details", "hidden"),
-            Input(selected_solution_store, "data"),
+            Input(selected_solution_index_store, "data"),
             State(instance_store, "data"),
-            State(solution_data_store, "data"),
+            State(solution_data_name_value, "value"),
+            prevent_initial_call=True,
         )
         def update_solution_details(
-            selected_solution: str, instance: dict, solution_data_dict: str
+            selected_solution_index: int, instance_id: dict, solution_data_name: str
         ):
             """Update the solution details based on the selected solution."""
-            if not selected_solution or not instance or not solution_data_dict:
+            if (
+                selected_solution_index_store is None
+                or instance_id is None
+                or solution_data_name is None
+            ):
                 return None, True
 
+            instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
+            solution_data = SolutionDataRepository.get(
+                instance.set, instance.name, solution_data_name
+            )
+            solution = solution_data.solutions[selected_solution_index].solution
+
             return (
-                SolutionDetailsView(
-                    InstanceRepository.get_dict(instance),
-                    Solution.from_dict(selected_solution["solution"]),
-                    SolutionData.from_dict(solution_data_dict),
-                ),
+                SolutionDetailsView(instance, solution, solution_data),
                 False,
             )
 

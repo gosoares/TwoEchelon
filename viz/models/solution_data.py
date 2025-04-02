@@ -1,7 +1,6 @@
 """Solution data models for the 2EVRP problem."""
 
-import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
@@ -234,6 +233,15 @@ class SolutionData:
     inter_move_names: list[str] | None
     solutions: list[SolutionHistoryItem]
 
+    # only solutions that improved all previous ones
+    only_improved: list[SolutionHistoryItem] = field(init=False)
+
+    def __post_init__(self):
+        self.only_improved = [self.solutions[0]]
+        for s in self.solutions:
+            if s.solution.cost < self.only_improved[-1].solution.cost - 1e-6:
+                self.only_improved.append(s)
+
     def get_min_cost_solution(self) -> Solution:
         """Get the solution with the minimum cost."""
         return min(self.solutions, key=lambda s: s.solution.cost).solution
@@ -260,12 +268,6 @@ class SolutionData:
             }.items()
             if v is not None
         }
-
-    @staticmethod
-    def from_file(file_path: str) -> Self:
-        with open(file_path, "r") as file:
-            data = json.load(file)
-        return SolutionData.from_dict(data)
 
     @staticmethod
     def from_dict(data: dict) -> Self:

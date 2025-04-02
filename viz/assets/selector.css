@@ -36,6 +36,7 @@
 
 /* Upload Button */
 .upload-button {
+    box-sizing: border-box;
     height: 36px;
     width: 36px;
     display: flex;
@@ -86,6 +87,7 @@
 
 /* Dash Dropdown Styling */
 .selector-dropdown .Select-control {
+    box-sizing: border-box;
     height: 36px;
     border: 1px solid #e2e8f0;
     border-radius: 4px;
@@ -135,6 +137,7 @@
 
 /* BKS Display */
 .bks-display {
+    box-sizing: border-box;
     height: 36px;
 }
 
@@ -220,29 +223,31 @@
     }
 
     .info-upload-group {
+        box-sizing: border-box;
         width: 100%;
+        height: 36px;
         margin: 4px 0;
-        height: 32px;
         justify-content: flex-end;
     }
 
     .bks-display {
+        box-sizing: border-box;
+        height: 36px;
         flex: 1;
-        height: 32px;
     }
 
     .bks-info {
+        box-sizing: border-box;
         width: 100%;
-        height: 32px;
+        height: 36px;
         padding: 0 10px;
         font-size: 12px;
     }
 
     .upload-button {
-        height: 32px;
-        width: 32px;
-        min-height: 32px;
-        min-width: 32px;
+        box-sizing: border-box;
+        height: 36px;
+        width: 36px;
     }
 
     .info-panels {
@@ -275,6 +280,7 @@
     }
 
     .upload-button {
+        box-sizing: border-box;
         min-width: 44px;
         min-height: 44px;
     }

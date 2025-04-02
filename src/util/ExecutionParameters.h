@@ -49,7 +49,7 @@ struct ExecutionParameters {
 
         program.add_argument("-o", "--output")
             .help("output file for the solution")
-            .default_value((std::filesystem::path(PROJECT_ROOT) / "out" / "logs" / "execution.sol").string())
+            .default_value((std::filesystem::path(PROJECT_ROOT) / "out" / "logs" / "execution.json").string())
             .nargs(1);
 
         program.add_argument("-t", "--time-limit")

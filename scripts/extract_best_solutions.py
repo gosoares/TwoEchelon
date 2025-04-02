@@ -9,7 +9,7 @@ from collections import defaultdict
 
 
 def extract_cost_from_sol_file(file_path):
-    """Extract the solution cost from a .sol JSON file."""
+    """Extract the solution cost from a .json JSON file."""
     try:
         with open(file_path, "r") as f:
             data = json.load(f)
@@ -21,7 +21,7 @@ def extract_cost_from_sol_file(file_path):
 
 def get_instance_name(filename):
     """Extract instance name without the execution suffix (_x)."""
-    return re.sub(r"_\d+\.sol$", ".sol", filename)
+    return re.sub(r"_\d+\.json$", ".json", filename)
 
 
 def find_best_solutions(source_dir):
@@ -34,7 +34,7 @@ def find_best_solutions(source_dir):
         instance_files = defaultdict(list)
 
         for file in files:
-            if file.endswith(".sol"):
+            if file.endswith(".json"):
                 instance_name = get_instance_name(file)
                 instance_path = os.path.join(
                     os.path.relpath(root, source_dir), instance_name
@@ -78,7 +78,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Extract best solutions from multiple runs."
     )
-    parser.add_argument("source_dir", help="Source directory containing .sol files")
+    parser.add_argument("source_dir", help="Source directory containing .json files")
     parser.add_argument(
         "--output-dir",
         default=None,

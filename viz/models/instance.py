@@ -156,7 +156,7 @@ class Instance:
             Path(__file__).parent.parent
             / "solutions"
             / self.set
-            / f"{self.name.removesuffix('.dat')}.sol"
+            / f"{self.name.removesuffix('.dat')}.json"
         )
 
     @staticmethod
@@ -166,7 +166,7 @@ class Instance:
             Path(__file__).parent.parent
             / "solutions"
             / instance["set"]
-            / f"{instance['name'].removesuffix('.dat')}.sol"
+            / f"{instance['name'].removesuffix('.dat')}.json"
         )
 
     @staticmethod

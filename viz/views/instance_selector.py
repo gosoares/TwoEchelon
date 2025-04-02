@@ -220,7 +220,7 @@ class InstanceSelector(html.Div):
             return html.Div()
 
         return html.Div(
-            f"{'Optimal' if bks_data['optimal'] else 'BKS'}: {bks_data['bks']}",
+            f"{'Optimal' if bks_data['optimal'] else 'BKS'}: { round(float(bks_data['bks']), 2)}",
             className="bks-info",
         )
 

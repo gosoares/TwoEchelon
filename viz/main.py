@@ -33,7 +33,7 @@ ONLY_IMPROVED_CHECKBOX = "only-improved-checkbox"
 app.layout = html.Div(
     [
         SELECTED_INSTANCE_STORE := dcc.Store(
-            id="selected_instance0", storage_type="session"
+            id="selected_instance1", storage_type="session"
         ),
         SOLUTION_DATA_STORE := dcc.Store(id="solution_data", storage_type="session"),
         SOLUTIONS_TO_SHOW_STORE := dcc.Store(id="solutions_to_show", data=[]),

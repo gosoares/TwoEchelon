@@ -2,7 +2,8 @@ from typing import List, Tuple
 
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, dcc, html, no_update
-from models.session_types import BKS
+from data.instance_repository import InstanceRepository
+from models.bks import BKS
 from models.solution_data import SolutionHistoryItem
 
 
@@ -57,12 +58,13 @@ class SolutionHistoryGraph(html.Div):
                 for x in solutions
                 if x.iteration == selected_solution_dict["iteration"]
             )
+            bks = InstanceRepository.bks(instance_dict["set"], instance_dict["name"])
 
             return (
                 SolutionHistoryFig(
                     solutions,
                     selected_solution,
-                    BKS.from_dict(instance_dict.get("bks", None)),
+                    bks,
                 ),
                 False,
             )

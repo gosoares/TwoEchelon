@@ -1,24 +1,16 @@
-from pathlib import Path
-
 import numpy as np
-import pandas as pd
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, callback_context, dcc, html, no_update
 from data.instance_repository import InstanceRepository
+from models.bks import BKS
 from models.instance import Instance, VehicleSpecs
-from models.session_types import BKS, SelectedInstance
+from models.session_types import SelectedInstance
 from views.instance_details_modal import InstanceDetailsModal
 
 
 class InstanceSelector(html.Div):
     def __init__(self, app: Dash, instance_store: str):
         """Initialize the instance selector view."""
-
-        # Read BKS data
-        bks_file = Path(__file__).parent.parent / "solutions" / "bks.csv"
-        df = pd.read_csv(bks_file)
-        df.set_index(["set", "name"], inplace=True)
-        bks = df.to_dict(orient="index")
 
         set_names = InstanceRepository.set_names()
         modal = InstanceDetailsModal()
@@ -135,26 +127,16 @@ class InstanceSelector(html.Div):
             selected_instance_name: dict, selected_set_name: str
         ):
 
-            # Add BKS info to instance data
-            bks_data = bks.get((selected_set_name, selected_instance_name), None)
-            bks_obj = (
-                BKS(
-                    value=bks_data["bks"],
-                    optimal=bool(bks_data["optimal"]),
-                )
-                if bks_data
-                else None
-            )
-
             selected_instance = SelectedInstance(
-                set=selected_set_name, name=selected_instance_name, bks=bks_obj
+                set=selected_set_name, name=selected_instance_name
             )
-
             instance = InstanceRepository.get(selected_set_name, selected_instance_name)
+            bks = InstanceRepository.bks(selected_set_name, selected_instance_name)
+
             return (
                 selected_instance.to_dict(),
                 self._render_instance_details(instance),
-                self._render_bks_display(bks_data),
+                self._render_bks_display(bks),
             )
 
         # Modal Visibility Callback
@@ -224,12 +206,12 @@ class InstanceSelector(html.Div):
 
             return demand_data, fig
 
-    def _render_bks_display(self, bks_data: dict | None) -> html.Div:
-        if not bks_data:
+    def _render_bks_display(self, bks: BKS | None) -> html.Div:
+        if not bks:
             return html.Div()
 
         return html.Div(
-            f"{'Optimal' if bks_data['optimal'] else 'BKS'}: { round(float(bks_data['bks']), 2)}",
+            f"{'Optimal' if bks.optimal else 'BKS'}: { round(float(bks.value), 2)}",
             className="bks-info",
         )
 

@@ -61,7 +61,7 @@ class LogPrinter:
             gap_str = "n/a"
         else:
             bks_str = f"{instance.bks:.2f}"
-            gap = (round(final_cost, 2) - instance.bks) / instance.bks * 100
+            gap = (final_cost - instance.bks) / instance.bks * 100
             gap_str = " " if abs(gap) < 1e-2 else f"{gap:.2f}%"
 
         result_line = "{:<27} | {:>10} | {:>10.2f} | {:>10.2f} | {:>9} | {:>9d} | {:>9d} | {:>9d}".format(
@@ -186,8 +186,8 @@ class ExecutionPrinter:
             avg_gap_str = "n/a"
         else:
             bks_str = f"{instance.bks:.2f}"
-            best_gap = (round(best_cost, 2) - instance.bks) / instance.bks * 100
-            avg_gap = (round(avg_cost, 2) - instance.bks) / instance.bks * 100
+            best_gap = (best_cost - instance.bks) / instance.bks * 100
+            avg_gap = (avg_cost - instance.bks) / instance.bks * 100
             best_gap_str = " " if abs(best_gap) < 1e-2 else f"{best_gap:.2f}%"
             avg_gap_str = " " if abs(avg_gap) < 1e-2 else f"{avg_gap:.2f}%"
 

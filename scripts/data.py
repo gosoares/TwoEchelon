@@ -25,7 +25,7 @@ def read_data() -> list[Instance]:
 
     # Read CSV data into a dictionary for quick lookup
     bks_data = {}
-    with (script_dir / "bks.csv").open("r") as f:
+    with (project_root / "instances" / "bks.csv").open("r") as f:
         reader = csv.DictReader(f)
         for row in reader:
             bks_data[(row["set"], row["name"])] = {

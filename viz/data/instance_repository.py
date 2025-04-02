@@ -1,7 +1,9 @@
 import re
 from pathlib import Path
 
+import pandas as pd
 from data.cache import cache
+from models.bks import BKS
 from models.instance import Customer, Depot, Instance
 from models.session_types import SelectedInstance
 
@@ -114,12 +116,32 @@ class InstanceRepository:
         all_instances = InstanceRepository.all_names()
         return set_name in all_instances and instance_name in all_instances[set_name]
 
+    @staticmethod
+    @cache.memoize()
+    def get_all_bks() -> dict[tuple[str, str], BKS]:
+        """Load all BKS data for all instances in the repository."""
+        bks_file = InstanceRepository._instance_folder / "bks.csv"
+        df = pd.read_csv(bks_file)
+        df.set_index(["set", "name"], inplace=True)
+        return {
+            (set, name): BKS(row["bks"], row["optimal"])
+            for (set, name), row in df.iterrows()
+        }
+
+    @staticmethod
+    @cache.memoize()
+    def bks(set_name: str, instance_name: str) -> BKS:
+        """Get BKS data for a specific instance."""
+        bks_data = InstanceRepository.get_all_bks()
+        return bks_data.get((set_name, instance_name))
+
     @classmethod
     def preload(cls):
         """Preload all instances into cache to improve subsequent access times."""
         for set_name in cls.set_names():
             for instance_name in cls.instance_names(set_name):
                 cls.get(set_name, instance_name)
+        cls.get_all_bks()
 
     @staticmethod
     def _natural_sort_key(s: str) -> list[str | int]:

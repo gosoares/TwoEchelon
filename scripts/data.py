@@ -18,37 +18,37 @@ class Instance:
     instance_path: Path
 
 
-def extract_numbers(name: str) -> tuple[int, ...]:
-    """Extract all numeric values from an instance name as a tuple."""
-    numbers = [int(num) for num in re.findall(r"\d+", name)]
-    return tuple(numbers) if numbers else (0,)
-
-
 def read_data() -> list[Instance]:
-    """Read the instances from the instances folder and their BKS values from ref_data.csv if available."""
+    """Read the instances from the instances folder and their BKS values from bks.csv if available."""
     instances_folder = project_root / "instances"
     instances = []
 
     # Read CSV data into a dictionary for quick lookup
     bks_data = {}
-    with (script_dir / "ref_data.csv").open("r") as f:
+    with (script_dir / "bks.csv").open("r") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            bks_data[(row["set"], row["Name"])] = {
-                "bks": float(row["BKS"]),
+            bks_data[(row["set"], row["name"])] = {
+                "bks": float(row["bks"]),
                 "optimal": row["optimal"].lower() == "true",
             }
 
     # Get sorted set directories
     set_dirs = sorted(
-        [d for d in instances_folder.iterdir() if d.is_dir()], key=lambda x: x.name
+        [
+            d
+            for d in instances_folder.iterdir()
+            # Excluding set6b because algorithm does not currently support handling cost
+            if d.is_dir() and d.stem.lower() != "set6b"
+        ],
+        key=lambda x: x.name,
     )
 
     # Scan all instance files
     for set_dir in set_dirs:
         # Sort instance files by all their numeric values
         instance_files = sorted(
-            set_dir.glob("*.dat"), key=lambda x: extract_numbers(x.stem)
+            set_dir.glob("*.dat"), key=lambda x: natural_sort_key(x.stem)
         )
 
         for instance_file in instance_files:
@@ -69,6 +69,14 @@ def read_data() -> list[Instance]:
             )
             instances.append(instance)
     return instances
+
+
+def natural_sort_key(s):
+    """Split string into list of strings and numbers for natural sorting"""
+    return [
+        int(text) if text.isdigit() else text.lower()
+        for text in re.split("([0-9]+)", str(s))
+    ]
 
 
 @dataclass(frozen=True)

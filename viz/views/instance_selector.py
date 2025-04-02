@@ -4,29 +4,28 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, callback_context, dcc, html, no_update
+from data.instance_repository import InstanceRepository
 from models.instance import Instance, VehicleSpecs
-
-from .instance_details_modal import InstanceDetailsModal
+from models.session_types import BKS, SelectedInstance
+from views.instance_details_modal import InstanceDetailsModal
 
 
 class InstanceSelector(html.Div):
     def __init__(self, app: Dash, instance_store: str):
         """Initialize the instance selector view."""
-        self._sets_instances = Instance.get_all_instances()
-        self._instance_store = instance_store
 
         # Read BKS data
         bks_file = Path(__file__).parent.parent / "solutions" / "bks.csv"
         df = pd.read_csv(bks_file)
         df.set_index(["set", "name"], inplace=True)
-        self._bks = df.to_dict(orient="index")
+        bks = df.to_dict(orient="index")
 
-        set_names = list(self._sets_instances.keys())
-        self._modal = InstanceDetailsModal()
+        set_names = InstanceRepository.set_names()
+        modal = InstanceDetailsModal()
 
         super().__init__(
             [
-                self._modal,
+                modal,
                 dcc.Loading(
                     [
                         # Breadcrumb navigation
@@ -106,13 +105,13 @@ class InstanceSelector(html.Div):
             Input("set-dropdown", "value"),
             State(instance_store, "data"),
         )
-        def update_instances(selected_set: str, selected_instance: dict):
+        def update_instances(selected_set: str, selected_instance: dict | None):
             """Update the instance selector options and value based on the selected set."""
             if not callback_context.triggered and selected_instance:
                 # on page load, if there's a persisted instance, get the set from it
                 selected_set = selected_instance["set"]
 
-            options = self._sets_instances[selected_set]
+            options = InstanceRepository.instance_names(selected_set)
             selected_instance_name = (
                 selected_instance["name"] if selected_instance else None
             )
@@ -125,27 +124,35 @@ class InstanceSelector(html.Div):
 
         # When an instance is selected, update the instance details and store the selected instance.
         @app.callback(
-            Output(self._instance_store, "data"),
+            Output(instance_store, "data"),
             Output("instance-details", "children"),
             Output("bks-display", "children"),
             Input("instance-dropdown", "value"),
             State("set-dropdown", "value"),
             prevent_initial_call=True,
         )
-        def handle_instance_selection(selected_instance: str, selected_set: str):
-            instance = Instance.read(selected_set, selected_instance)
-            instance_dict = instance.to_dict()
+        def handle_instance_selection(
+            selected_instance_name: dict, selected_set_name: str
+        ):
 
             # Add BKS info to instance data
-            bks_data = self._bks.get((selected_set, selected_instance), None)
-            if bks_data:
-                instance_dict["bks"] = {
-                    "value": float(bks_data["bks"]),
-                    "is_optimal": bks_data["optimal"],
-                }
+            bks_data = bks.get((selected_set_name, selected_instance_name), None)
+            bks_obj = (
+                BKS(
+                    value=bks_data["bks"],
+                    optimal=bool(bks_data["optimal"]),
+                )
+                if bks_data
+                else None
+            )
 
+            selected_instance = SelectedInstance(
+                set=selected_set_name, name=selected_instance_name, bks=bks_obj
+            )
+
+            instance = InstanceRepository.get(selected_set_name, selected_instance_name)
             return (
-                instance_dict,
+                selected_instance.to_dict(),
                 self._render_instance_details(instance),
                 self._render_bks_display(bks_data),
             )
@@ -168,13 +175,15 @@ class InstanceSelector(html.Div):
         @app.callback(
             Output("demand-table", "data"),
             Output("distance-matrix", "figure"),
-            Input(self._instance_store, "data"),
+            Input(instance_store, "data"),
         )
         def update_modal_content(instance_data: dict | None):
             if not instance_data:
                 return no_update, no_update
 
-            instance = Instance.from_dict(instance_data)
+            instance = InstanceRepository.get(
+                instance_data["set"], instance_data["name"]
+            )
 
             # Create demand data
             demand_data = [

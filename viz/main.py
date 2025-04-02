@@ -4,7 +4,10 @@ import os
 from pathlib import Path
 
 from dash import Dash, Input, Output, State, callback, dcc, html, no_update
+from data.cache import cache
+from data.instance_repository import InstanceRepository
 from models.instance import Instance
+from models.session_types import SelectedInstance
 from models.solution_data import SolutionData
 from views.instance_graph import InstanceGraph
 from views.instance_selector import InstanceSelector
@@ -14,27 +17,28 @@ from views.solution_history_graph import SolutionHistoryGraph
 
 app = Dash(
     __name__,
+    title="Two-Echelon Vehicle Routing Problem",
     assets_folder=str((Path(__file__).parent / "assets").resolve()),
     external_scripts=[
         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js"
     ],
 )
 server = app.server  # Explicit server reference for Gunicorn
-app.title = "Two-Echelon Vehicle Routing Problem"
+cache.init_app(server)
 
-SOLUTION_DATA_STORE = "solution_data"
-SOLUTIONS_TO_SHOW_STORE = "solutions_to_show"
-SELECTED_SOLUTION_STORE = "selected_solution"
-SELECTED_INSTANCE_STORE = "selected_instance"
 ONLY_IMPROVED_CHECKBOX = "only-improved-checkbox"
 
 # Create layout
 app.layout = html.Div(
     [
-        dcc.Store(id=SELECTED_INSTANCE_STORE, storage_type="session"),
-        dcc.Store(id=SELECTED_SOLUTION_STORE, storage_type="session"),
-        dcc.Store(id=SOLUTION_DATA_STORE, storage_type="session"),
-        dcc.Store(id=SOLUTIONS_TO_SHOW_STORE, data=[]),
+        SELECTED_INSTANCE_STORE := dcc.Store(
+            id="selected_instance0", storage_type="session"
+        ),
+        SOLUTION_DATA_STORE := dcc.Store(id="solution_data", storage_type="session"),
+        SOLUTIONS_TO_SHOW_STORE := dcc.Store(id="solutions_to_show", data=[]),
+        SELECTED_SOLUTION_STORE := dcc.Store(
+            id="selected_solution", storage_type="session"
+        ),
         dcc.Upload(
             id="solution-upload",
             disable_click=True,
@@ -102,16 +106,18 @@ app.layout = html.Div(
     Input(SELECTED_INSTANCE_STORE, "data"),
     State(SOLUTION_DATA_STORE, "data"),
 )
-def update_solution_data(instance: dict, solution_data: dict):
+def update_solution_data(selected_instance: dict, solution_data: dict):
     if (
         solution_data
-        and solution_data["set"] == instance["set"]
-        and solution_data["name"] == instance["name"]
+        and solution_data["set"] == selected_instance["set"]
+        and solution_data["name"] == selected_instance["name"]
     ):
         # Solution already loaded, no need to reload (normally by the upload)
         return no_update
 
-    sol_file = Instance.get_default_solution_file_from(instance)
+    sol_file = Instance.get_default_solution_file_from(
+        selected_instance["set"], selected_instance["name"]
+    )
     return SolutionData.from_file(sol_file).to_dict() if sol_file.exists() else None
 
 
@@ -131,11 +137,16 @@ def update_output(drag_contents: str, button_contents: str):
 
     decoded = base64.b64decode(contents.split(",")[1])
     solution_data = SolutionData.from_dict(json.loads(decoded))
-    instance = Instance.read(solution_data.set, solution_data.name)
+    if not InstanceRepository.exists(solution_data.set, solution_data.name):
+        # If the instance does not exist, we cannot load the solution
+        # TODO show error message?
+        return no_update, no_update, no_update
+
+    selected_instance = SelectedInstance(set=solution_data.set, name=solution_data.name)
 
     return (
         solution_data.set,
-        instance.to_dict(),
+        selected_instance.to_dict(),
         solution_data.to_dict(),
     )
 
@@ -171,5 +182,4 @@ def update_solutions_to_show(solution_data_dict: dict, only_improved: list):
 if __name__ == "__main__":
     # Debug mode is True by default in development, False in production
     debug = os.environ.get("DEBUG", "true").lower() == "true"
-    app.run(debug=debug, port=8052, host="0.0.0.0")
     app.run(debug=debug, port=8052, host="0.0.0.0")

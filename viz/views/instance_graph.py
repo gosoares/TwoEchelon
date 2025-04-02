@@ -2,6 +2,7 @@ from itertools import chain
 from operator import attrgetter
 
 from dash import Dash, Input, Output, State, dcc, html
+from data.instance_repository import InstanceRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution
 from plotly import graph_objects as go
@@ -150,7 +151,8 @@ class InstanceGraph(html.Div):
             if not instance_dict:
                 return None, True, True
 
-            instance = Instance.from_dict(instance_dict)
+            instance = InstanceRepository.get_dict(instance_dict)
+
             solution = (
                 Solution.from_dict(solution_dict["solution"])
                 if solution_dict and ("show" in (toggle_value or []))

@@ -1,4 +1,3 @@
-import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Self
@@ -101,66 +100,6 @@ class Instance:
 
         return matrix
 
-    @staticmethod
-    def read(set_name: str, instance_name: str) -> Self:
-        """Read the instance from a .dat file."""
-        file_path = Instance.get_instance_folder() / set_name / f"{instance_name}.dat"
-
-        path = Path(file_path)
-
-        if not path.exists():
-            raise FileNotFoundError(f"Instance file not found: {file_path}")
-
-        with open(path) as f:
-            lines = [
-                line.strip() for line in f if line.strip() and not line.startswith("!")
-            ]
-
-        if len(lines) != 4:
-            raise ValueError(
-                f"Invalid .dat file format. Expected 4 data lines, got {len(lines)}"
-            )
-
-        # Parse vehicles
-        trucks = Instance._parse_truck_line(lines[0])
-        city_freighters = Instance._parse_city_freighter_line(lines[1])
-
-        # Parse locations
-        locations = []
-        for coord_pair in lines[2].strip().split():
-            coords = coord_pair.strip().split(",")
-            if len(coords) == 2:
-                locations.append(Depot(float(coords[0]), float(coords[1])))
-            elif len(coords) == 3:
-                locations.append(
-                    Depot(float(coords[0]), float(coords[1]), float(coords[2]))
-                )
-            else:
-                raise ValueError(
-                    f"Invalid coordinate format: {coord_pair}. Expected 'x,y' or 'x,y,handling_cost'"
-                )
-        depot = locations[0]
-        satellites = {i: s for i, s in enumerate(locations[1:], 1)}
-
-        # Parse customers
-        customer_data = [c.strip().split(",") for c in lines[3].strip().split()]
-        customer_data = [
-            Customer(float(x), float(y), int(d)) for x, y, d in customer_data
-        ]
-        customers = {
-            i: data for i, data in enumerate(customer_data, 1 + len(satellites))
-        }
-
-        return Instance(
-            set=set_name,
-            name=instance_name,
-            depot=depot,
-            satellites=satellites,
-            customers=customers,
-            trucks=trucks,
-            city_freighters=city_freighters,
-        )
-
     def get_default_solution_file(self) -> Path:
         """Return the default solution file path."""
         return (
@@ -171,45 +110,14 @@ class Instance:
         )
 
     @staticmethod
-    def get_default_solution_file_from(instance: dict) -> Path:
+    def get_default_solution_file_from(set_name: str, instance_name: str) -> Path:
         """Return the default solution folder path."""
         return (
             Path(__file__).parent.parent
             / "solutions"
-            / instance["set"]
-            / f"{instance['name'].removesuffix('.dat')}.json"
+            / set_name
+            / f"{instance_name}.json"
         )
-
-    @staticmethod
-    def get_instance_folder() -> Path:
-        """Return the folder path of the instance."""
-        return Path(__file__).parent.parent.parent / "instances"
-
-    @staticmethod
-    def natural_sort_key(s: str) -> list[str | int]:
-        """Split string into list of strings and numbers for natural sorting"""
-        return [
-            int(text) if text.isdigit() else text.lower()
-            for text in re.split("([0-9]+)", str(s))
-        ]
-
-    @staticmethod
-    def get_all_instances() -> dict[str, list[str]]:
-        instances_folder = Instance.get_instance_folder()
-        sets = {}
-
-        for set_dir in instances_folder.iterdir():
-            if set_dir.is_dir() and set_dir.name.lower().startswith("set"):
-                instance_files = [
-                    f.stem
-                    for f in set_dir.iterdir()
-                    if f.is_file() and f.suffix == ".dat"
-                ]
-                # Sort instance files based on numeric components
-                instance_files.sort(key=Instance.natural_sort_key)
-                sets[set_dir.name] = instance_files
-
-        return dict(sorted(sets.items()))  # Return sorted by set name
 
     @staticmethod
     def _parse_truck_line(line: str) -> VehicleSpecs:

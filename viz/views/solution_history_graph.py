@@ -2,6 +2,7 @@ from typing import List, Tuple
 
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, dcc, html, no_update
+from models.session_types import BKS
 from models.solution_data import SolutionHistoryItem
 
 
@@ -59,7 +60,9 @@ class SolutionHistoryGraph(html.Div):
 
             return (
                 SolutionHistoryFig(
-                    solutions, selected_solution, instance_dict.get("bks", None)
+                    solutions,
+                    selected_solution,
+                    BKS.from_dict(instance_dict.get("bks", None)),
                 ),
                 False,
             )
@@ -89,7 +92,7 @@ class SolutionHistoryFig(go.Figure):
         self,
         solutions: list[SolutionHistoryItem],
         selected_solution: SolutionHistoryItem,
-        bks: dict | None,
+        bks: BKS | None,
     ):
         super().__init__()
         # Extract data points including final solution
@@ -100,7 +103,7 @@ class SolutionHistoryFig(go.Figure):
         padding = time_range * 0.05  # 5% padding
         min_cost, max_cost = min(costs), max(costs)
         if bks:
-            min_cost = min(min_cost, bks["value"])
+            min_cost = min(min_cost, bks.value)
 
         cost_padding = (max_cost - min_cost) * 0.05  # 5% padding
 
@@ -175,8 +178,8 @@ class SolutionHistoryFig(go.Figure):
 
         # Add BKS/Optimal line if available
         if bks:
-            bks_value = round(float(bks["value"]), 2)
-            label = "Optimal" if bks["is_optimal"] else "BKS"
+            bks_value = round(float(bks.value), 2)
+            label = "Optimal" if bks.optimal else "BKS"
             self.add_hline(
                 y=bks_value,
                 line={"color": "#9333ea", "width": 1, "dash": "dot"},

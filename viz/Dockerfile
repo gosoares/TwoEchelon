@@ -2,7 +2,9 @@ FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+
 ENV DEBUG=false
+ENV REDIS_HOST=redis
 
 WORKDIR /app
 
@@ -29,4 +31,4 @@ USER appuser
 
 EXPOSE 8052
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8052", "main:server"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8052", "--workers", "2", "main:server"]

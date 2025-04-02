@@ -1,10 +1,10 @@
 """Solution details view components."""
 
 from dash import Dash, Input, Output, State, html
+from data.instance_repository import InstanceRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution, SolutionData
-
-from .instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
+from views.instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
 
 
 class SolutionDetails(html.Div):
@@ -30,7 +30,7 @@ class SolutionDetails(html.Div):
             State(solution_data_store, "data"),
         )
         def update_solution_details(
-            selected_solution: str, instance: str, solution_data_dict: str
+            selected_solution: str, instance: dict, solution_data_dict: str
         ):
             """Update the solution details based on the selected solution."""
             if not selected_solution or not instance or not solution_data_dict:
@@ -38,7 +38,7 @@ class SolutionDetails(html.Div):
 
             return (
                 SolutionDetailsView(
-                    Instance.from_dict(instance),
+                    InstanceRepository.get_dict(instance),
                     Solution.from_dict(selected_solution["solution"]),
                     SolutionData.from_dict(solution_data_dict),
                 ),

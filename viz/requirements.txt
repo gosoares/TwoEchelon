@@ -1,3 +1,5 @@
-dash>=3.0.0
+dash==3.0.0
+Flask-Caching>=2.0.0
 pandas>=2.0.0
 plotly>=6.0.0
+redis>=5.0.0

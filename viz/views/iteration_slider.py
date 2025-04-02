@@ -72,7 +72,7 @@ class IterationSlider(html.Div):
         def update_slider(solutions_dict: dict):
             """Update the slider and visibility based on the selected instance."""
             if not solutions_dict:
-                return no_update, no_update, no_update, True, True
+                return None, None, None, True, True
 
             solutions = [SolutionHistoryItem.from_dict(s) for s in solutions_dict]
 
@@ -137,6 +137,9 @@ class IterationSlider(html.Div):
         )
         def update_figure(selected_iteration: int, marks: dict, solutions_dict: dict):
             """Update the selected solution and iteration display."""
+
+            if not marks:
+                return None, None
 
             if (
                 selected_iteration == -1

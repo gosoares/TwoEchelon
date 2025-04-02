@@ -10,7 +10,6 @@ class InstanceDetailsModal(html.Div):
                     [
                         html.Div(
                             [
-                                html.H2("Instance Details"),
                                 html.Button(
                                     "×",
                                     id="modal-close-btn",
@@ -22,6 +21,15 @@ class InstanceDetailsModal(html.Div):
                         dcc.Tabs(
                             [
                                 dcc.Tab(
+                                    html.Div(
+                                        id="instance-details",
+                                        className="instance-details-container info-panels",
+                                    ),
+                                    label="Instance Details",
+                                    className="custom-tab",
+                                    selected_className="custom-tab--selected",
+                                ),
+                                dcc.Tab(
                                     [
                                         dash_table.DataTable(
                                             id="demand-table",
@@ -32,7 +40,7 @@ class InstanceDetailsModal(html.Div):
                                             sort_action="native",
                                             sort_mode="single",
                                             style_table={
-                                                "maxHeight": "400px",
+                                                "height": "100%",
                                                 "overflowY": "auto",
                                             },
                                             style_cell={

@@ -18,7 +18,6 @@ class InstanceSelector(html.Div):
 
         super().__init__(
             [
-                modal,
                 dcc.Loading(
                     [
                         # Breadcrumb navigation
@@ -88,15 +87,12 @@ class InstanceSelector(html.Div):
                             ],
                             className="breadcrumb-nav",
                         ),
-                        # Instance details panels
-                        html.Div(
-                            id="instance-details",
-                            className="instance-details-container info-panels",
-                        ),
                     ],
                     type="circle",
                     overlay_style={"visibility": "visible"},
                 ),
+                # Modal
+                InstanceDetailsModal(),
             ]
         )
 
@@ -130,7 +126,6 @@ class InstanceSelector(html.Div):
         # When an instance is selected, update the instance details and store the selected instance.
         @app.callback(
             Output(instance_store, "data"),
-            Output("instance-details", "children"),
             Output("bks-display", "children"),
             Input("instance-dropdown", "value"),
             State("set-dropdown", "value"),
@@ -139,18 +134,13 @@ class InstanceSelector(html.Div):
         def handle_instance_selection(
             selected_instance_name: dict, selected_set_name: str
         ):
-
             selected_instance = SelectedInstance(
                 set=selected_set_name, name=selected_instance_name
             )
             instance = InstanceRepository.get(selected_set_name, selected_instance_name)
             bks = InstanceRepository.bks(selected_set_name, selected_instance_name)
 
-            return (
-                selected_instance.to_dict(),
-                self._render_instance_details(instance),
-                self._render_bks_display(bks),
-            )
+            return selected_instance.to_dict(), self._render_bks_display(bks)
 
         # When the selected instance changes, update the solution selector options.
         @app.callback(
@@ -180,69 +170,88 @@ class InstanceSelector(html.Div):
         # Modal Visibility Callback
         @app.callback(
             Output("modal-container", "style"),
-            Input("show-details-button", "n_clicks"),
-            Input("modal-close-btn", "n_clicks"),
-            prevent_initial_call=True,
-        )
-        def toggle_modal(show_clicks, close_clicks):
-            if not callback_context.triggered:
-                return no_update
-
-            button_id = callback_context.triggered[0]["prop_id"].split(".")[0]
-            return {"display": "flex" if button_id == "show-details-button" else "none"}
-
-        # Modal Content Callback
-        @app.callback(
+            Output("instance-details", "children"),
             Output("demand-table", "data"),
             Output("distance-matrix", "figure"),
+            Input("show-details-button", "n_clicks"),
+            Input("modal-close-btn", "n_clicks"),
             Input(instance_store, "data"),
+            State("modal-container", "style"),
+            prevent_initial_call=True,
         )
-        def update_modal_content(instance_data: dict | None):
-            if not instance_data:
-                return no_update, no_update
+        def update_modal(
+            show_clicks, close_clicks, instance_data: dict | None, current_style
+        ):
+            triggered_id = callback_context.triggered[0]["prop_id"].split(".")[0]
 
-            instance = InstanceRepository.get(
-                instance_data["set"], instance_data["name"]
-            )
+            # Handle modal visibility
+            if triggered_id in ["show-details-button", "modal-close-btn"]:
+                display = "flex" if triggered_id == "show-details-button" else "none"
+                current_style = current_style or {}
+                current_style.update(
+                    {
+                        "display": display,
+                        "position": "fixed",
+                        "top": "0",
+                        "left": "0",
+                        "width": "100vw",
+                        "height": "100vh",
+                        "backgroundColor": "rgba(0, 0, 0, 0.5)",
+                        "zIndex": "1000",
+                    }
+                )
+                if not instance_data:
+                    return current_style, no_update, no_update
 
-            # Create demand data
-            demand_data = [
-                {"customer": f"Customer {id}", "demand": c.demand}
-                for id, c in instance.customers.items()
-            ]
+            # Update modal content
+            if instance_data:
+                instance = InstanceRepository.get(
+                    instance_data["set"], instance_data["name"]
+                )
 
-            # Process vertices and create distance matrix
-            vertices = (
-                ["D"]
-                + [f"S{i}" for i in sorted(instance.satellites.keys())]
-                + [f"C{i}" for i in sorted(instance.customers.keys())]
-            )
-            distance_matrix = instance.get_distance_matrix()
+                # Network details section
+                network_details = self._render_instance_details(instance)
 
-            # Create heatmap
-            fig = go.Figure(
-                data=go.Heatmap(
-                    z=distance_matrix,
-                    x=vertices,
-                    y=vertices,
-                    hoverongaps=False,
-                    colorscale="Viridis",
-                    hovertemplate="From: %{y}<br>To: %{x}<br>Distance: %{z:.2f}<extra></extra>",
-                ),
-                layout=go.Layout(
-                    height=600,
-                    xaxis=dict(side="top"),
-                    yaxis=dict(autorange="reversed"),
-                    margin=dict(l=50, r=50, t=50, b=50),
-                ),
-            )
+                # Create demand data
+                demand_data = [
+                    {"customer": f"Customer {id}", "demand": c.demand}
+                    for id, c in instance.customers.items()
+                ]
 
-            # Handle inf values in colorscale
-            max_finite = np.max(distance_matrix[np.isfinite(distance_matrix)])
-            fig.data[0].zmax = max_finite
-            fig.data[0].zmid = max_finite / 2
+                # Process vertices and create distance matrix
+                vertices = (
+                    ["D"]
+                    + [f"S{i}" for i in sorted(instance.satellites.keys())]
+                    + [f"C{i}" for i in sorted(instance.customers.keys())]
+                )
+                distance_matrix = instance.get_distance_matrix()
 
-            return demand_data, fig
+                # Create heatmap
+                fig = go.Figure(
+                    data=go.Heatmap(
+                        z=distance_matrix,
+                        x=vertices,
+                        y=vertices,
+                        hoverongaps=False,
+                        colorscale="Viridis",
+                        hovertemplate="From: %{y}<br>To: %{x}<br>Distance: %{z:.2f}<extra></extra>",
+                    ),
+                    layout=go.Layout(
+                        height=800,  # Increased height for fullscreen
+                        xaxis=dict(side="top"),
+                        yaxis=dict(autorange="reversed"),
+                        margin=dict(l=50, r=50, t=50, b=50),
+                    ),
+                )
+
+                # Handle inf values in colorscale
+                max_finite = np.max(distance_matrix[np.isfinite(distance_matrix)])
+                fig.data[0].zmax = max_finite
+                fig.data[0].zmid = max_finite / 2
+
+                return current_style or no_update, network_details, demand_data, fig
+
+            return no_update, no_update, no_update, no_update
 
     def _render_bks_display(self, bks: BKS | None) -> html.Div:
         if not bks:

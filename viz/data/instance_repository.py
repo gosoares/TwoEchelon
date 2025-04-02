@@ -117,8 +117,8 @@ class InstanceRepository:
     @classmethod
     def preload(cls):
         """Preload all instances into cache to improve subsequent access times."""
-        for set_name, instances in cls.all_names().items():
-            for instance_name in instances:
+        for set_name in cls.set_names():
+            for instance_name in cls.instance_names(set_name):
                 cls.get(set_name, instance_name)
 
     @staticmethod

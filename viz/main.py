@@ -25,6 +25,7 @@ app = Dash(
 )
 server = app.server  # Explicit server reference for Gunicorn
 cache.init_app(server)
+InstanceRepository.preload()
 
 ONLY_IMPROVED_CHECKBOX = "only-improved-checkbox"
 

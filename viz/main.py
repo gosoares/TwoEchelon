@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from dash import Dash, html, page_container, dcc, clientside_callback, Input, Output
-from data.cache import cache
+from data.cache import init_cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 
@@ -17,7 +17,10 @@ app = Dash(
     suppress_callback_exceptions=True,
 )
 server = app.server  # Explicit server reference for Gunicorn
-cache.init_app(server)
+
+debug = os.environ.get("DEBUG", "true").lower() == "true"
+init_cache(app, debug)
+
 instance_ids = InstanceRepository.preload()
 SolutionDataRepository.preload(instance_ids)
 
@@ -44,6 +47,4 @@ clientside_callback(
 
 
 if __name__ == "__main__":
-    # Debug mode is True by default in development, False in production
-    debug = os.environ.get("DEBUG", "true").lower() == "true"
     app.run(debug=debug, port=8052, host="0.0.0.0")

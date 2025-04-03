@@ -71,7 +71,7 @@ class InstanceGraph(html.Div):
                                     id="instance-graph",
                                     config={
                                         "displayModeBar": True,
-                                        "scrollZoom": True,
+                                        "scrollZoom": False,
                                         "modeBarButtonsToAdd": [
                                             "drawopenpath",
                                             "eraseshape",
@@ -218,7 +218,7 @@ class InstanceGraphFig(go.Figure):
                 legendgrouptitle_text="Locations",
                 legendrank=2,  # After depot (1), before customers (3)
                 hovertemplate=(
-                    "Satellite %{customdata}<br>" "x: %{x}<br>" "y: %{y}<extra></extra>"
+                    "Satellite %{customdata}<br>x: %{x}<br>y: %{y}<extra></extra>"
                 ),
                 customdata=satellite_ids,
             )

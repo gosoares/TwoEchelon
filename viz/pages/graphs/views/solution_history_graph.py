@@ -25,7 +25,7 @@ class SolutionHistoryGraph(html.Div):
                 id="sol-history-graph",
                 config={
                     "displayModeBar": True,
-                    "scrollZoom": True,
+                    "scrollZoom": False,
                     "modeBarButtonsToAdd": [
                         "drawopenpath",
                         "eraseshape",

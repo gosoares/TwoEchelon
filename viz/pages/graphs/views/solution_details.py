@@ -1,57 +1,27 @@
 """Solution details view components."""
 
-from dash import Dash, Input, Output, State, html
+from dash import Input, Output, State, callback, html
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution, SolutionData
-from views.instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
+
+from ..store_ids import (
+    SELECTED_INSTANCE_STORE,
+    SELECTED_SOLUTION_INDEX_STORE,
+    SOLUTION_DATA_NAME_VALUE,
+)
+from .instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
 
 
 class SolutionDetails(html.Div):
     """Container for solution details."""
 
-    def __init__(
-        self,
-        app: Dash,
-        instance_store: str,
-        solution_data_name_value: str,
-        selected_solution_index_store: str,
-    ):
+    def __init__(self):
         super().__init__(
             id="solutions-details",
             hidden=True,
         )
-
-        @app.callback(
-            Output("solutions-details", "children"),
-            Output("solutions-details", "hidden"),
-            Input(selected_solution_index_store, "data"),
-            State(instance_store, "data"),
-            State(solution_data_name_value, "value"),
-            prevent_initial_call=True,
-        )
-        def update_solution_details(
-            selected_solution_index: int, instance_id: dict, solution_data_name: str
-        ):
-            """Update the solution details based on the selected solution."""
-            if (
-                selected_solution_index_store is None
-                or instance_id is None
-                or solution_data_name is None
-            ):
-                return None, True
-
-            instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
-            solution_data = SolutionDataRepository.get(
-                instance.set, instance.name, solution_data_name
-            )
-            solution = solution_data.solutions[selected_solution_index].solution
-
-            return (
-                SolutionDetailsView(instance, solution, solution_data),
-                False,
-            )
 
 
 class SolutionDetailsView(html.Details):
@@ -317,3 +287,34 @@ class SolutionDetailsView(html.Details):
                 )
             )
         return route_elements
+
+
+@callback(
+    Output("solutions-details", "children"),
+    Output("solutions-details", "hidden"),
+    Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
+    State(SELECTED_INSTANCE_STORE, "data"),
+    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    prevent_initial_call=True,
+)
+def update_solution_details(
+    selected_solution_index: int, instance_id: dict, solution_data_name: str
+):
+    """Update the solution details based on the selected solution."""
+    if (
+        selected_solution_index is None
+        or instance_id is None
+        or solution_data_name is None
+    ):
+        return None, True
+
+    instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
+    solution_data = SolutionDataRepository.get(
+        instance.set, instance.name, solution_data_name
+    )
+    solution = solution_data.solutions[selected_solution_index].solution
+
+    return (
+        SolutionDetailsView(instance, solution, solution_data),
+        False,
+    )

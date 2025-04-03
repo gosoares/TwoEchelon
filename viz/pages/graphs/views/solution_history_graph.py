@@ -1,22 +1,22 @@
 from typing import List, Tuple
 
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, State, dcc, html, no_update
+from dash import Input, Output, State, callback, dcc, html, no_update
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.bks import BKS
 from models.solution_data import SolutionHistoryItem
 
+from ..store_ids import (
+    ONLY_IMPROVED_VALUE,
+    SELECTED_INSTANCE_STORE,
+    SELECTED_SOLUTION_INDEX_STORE,
+    SOLUTION_DATA_NAME_VALUE,
+)
+
 
 class SolutionHistoryGraph(html.Div):
-    def __init__(
-        self,
-        app: Dash,
-        solution_data_name_value: str,
-        only_improved_value: str,
-        selected_solution_index_store: str,
-        instance_store: str,
-    ):
+    def __init__(self):
         """Initialize the history graph component."""
         super().__init__(
             id="sol-history-graph-container",
@@ -40,79 +40,6 @@ class SolutionHistoryGraph(html.Div):
                 className="graph-content",
             ),
         )
-
-        ##### Callbacks #####
-
-        # Update graph when selected solution changes
-        @app.callback(
-            Output("sol-history-graph", "figure"),
-            Output("sol-history-graph-container", "hidden"),
-            Input(selected_solution_index_store, "data"),
-            State(solution_data_name_value, "value"),
-            State(only_improved_value, "value"),
-            State(instance_store, "data"),
-            prevent_initial_call=True,
-        )
-        def update_figure(
-            sol_index: int,
-            solution_data_name: str,
-            only_improved: list[str],
-            instance_id: dict,
-        ):
-            if sol_index is None or solution_data_name is None:
-                return None, True
-
-            solution_data = SolutionDataRepository.get(
-                instance_id["set"], instance_id["name"], solution_data_name
-            )
-            solutions = (
-                solution_data.only_improved
-                if "improved" in only_improved
-                else solution_data.solutions
-            )
-            selected_solution = solutions[sol_index]
-            bks = InstanceRepository.bks(instance_id["set"], instance_id["name"])
-
-            return (
-                SolutionHistoryFig(
-                    solutions,
-                    selected_solution,
-                    bks,
-                ),
-                False,
-            )
-
-        # Add callback for graph clicks
-        @app.callback(
-            Output("sol-it-slider", "value", allow_duplicate=True),
-            Input("sol-history-graph", "clickData"),
-            State(solution_data_name_value, "value"),
-            State(instance_store, "data"),
-            State(only_improved_value, "value"),
-            prevent_initial_call=True,
-        )
-        def handle_graph_click(
-            click_data: dict,
-            solution_data_name: dict,
-            instance_id: dict,
-            only_improved: list[str],
-        ):
-            if not click_data or not solution_data_name:
-                return no_update, no_update
-
-            clicked_point = click_data["points"][0]
-            point_index = clicked_point["pointIndex"]
-            solution_data = SolutionDataRepository.get(
-                instance_id["set"], instance_id["name"], solution_data_name
-            )
-            solutions = (
-                solution_data.only_improved
-                if "improved" in only_improved
-                else solution_data.solutions
-            )
-            iteration = solutions[point_index].iteration
-
-            return iteration
 
 
 class SolutionHistoryFig(go.Figure):
@@ -267,3 +194,76 @@ class SolutionHistoryFig(go.Figure):
             "symbol": "diamond",
         },
     }
+
+
+# Update graph when selected solution changes
+@callback(
+    Output("sol-history-graph", "figure"),
+    Output("sol-history-graph-container", "hidden"),
+    Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
+    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(ONLY_IMPROVED_VALUE, "value"),
+    State(SELECTED_INSTANCE_STORE, "data"),
+    prevent_initial_call=True,
+)
+def update_figure(
+    sol_index: int,
+    solution_data_name: str,
+    only_improved: list[str],
+    instance_id: dict,
+):
+    if sol_index is None or solution_data_name is None:
+        return None, True
+
+    solution_data = SolutionDataRepository.get(
+        instance_id["set"], instance_id["name"], solution_data_name
+    )
+    solutions = (
+        solution_data.only_improved
+        if "improved" in only_improved
+        else solution_data.solutions
+    )
+    selected_solution = solutions[sol_index]
+    bks = InstanceRepository.bks(instance_id["set"], instance_id["name"])
+
+    return (
+        SolutionHistoryFig(
+            solutions,
+            selected_solution,
+            bks,
+        ),
+        False,
+    )
+
+
+# Add callback for graph clicks
+@callback(
+    Output("sol-it-slider", "value", allow_duplicate=True),
+    Input("sol-history-graph", "clickData"),
+    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(ONLY_IMPROVED_VALUE, "data"),
+    State(SELECTED_INSTANCE_STORE, "value"),
+    prevent_initial_call=True,
+)
+def handle_graph_click(
+    click_data: dict,
+    solution_data_name: dict,
+    instance_id: dict,
+    only_improved: list[str],
+):
+    if not click_data or not solution_data_name:
+        return no_update, no_update
+
+    clicked_point = click_data["points"][0]
+    point_index = clicked_point["pointIndex"]
+    solution_data = SolutionDataRepository.get(
+        instance_id["set"], instance_id["name"], solution_data_name
+    )
+    solutions = (
+        solution_data.only_improved
+        if "improved" in only_improved
+        else solution_data.solutions
+    )
+    iteration = solutions[point_index].iteration
+
+    return iteration

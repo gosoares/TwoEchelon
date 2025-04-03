@@ -1,12 +1,18 @@
 from itertools import chain
 from operator import attrgetter
 
-from dash import Dash, Input, Output, State, dcc, html
+from dash import Input, Output, State, callback, dcc, html
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution
 from plotly import graph_objects as go
+
+from ..store_ids import (
+    SELECTED_INSTANCE_STORE,
+    SELECTED_SOLUTION_INDEX_STORE,
+    SOLUTION_DATA_NAME_VALUE,
+)
 
 FE_ROUTES_COLORS = [
     "#1f77b4",
@@ -52,13 +58,7 @@ SE_ROUTES_COLORS = [
 class InstanceGraph(html.Div):
     """Visualizes the instance graph for the 2EVRP problem."""
 
-    def __init__(
-        self,
-        app: Dash,
-        instance_store: str,
-        solution_data_value: str,
-        solution_index_store: str,
-    ):
+    def __init__(self):
         super().__init__(
             [
                 html.Div(id="window-width-store", style={"display": "none"}),
@@ -114,72 +114,6 @@ class InstanceGraph(html.Div):
             ],
             className="graph-section",
         )
-
-        # Track window width
-        app.clientside_callback(
-            """
-            function() {
-                function updateWidth() {
-                    return window.innerWidth;
-                }
-                window.onresize = function() {
-                    if (!window.preventUpdate) {
-                        window.preventUpdate = true;
-                        setTimeout(function() {
-                            window.preventUpdate = false;
-                            updateWidth();
-                        }, 100);
-                    }
-                };
-                return updateWidth();
-            }
-            """,
-            Output("window-width-store", "children"),
-            Input("instance-graph-div", "id"),
-        )
-
-        @app.callback(
-            Output("instance-graph", "figure"),
-            Output("instance-graph-div", "hidden"),
-            Output("solution-toggle-container", "hidden"),
-            Input(solution_index_store, "data"),
-            Input("window-width-store", "children"),
-            Input("solution-toggle", "value"),
-            State(instance_store, "data"),
-            State(solution_data_value, "value"),
-            prevent_initial_call=True,
-        )
-        def update_selected_info(
-            solution_index: int | None,
-            window_width: str | None,
-            toggle_value: list | None,
-            instance_dict: dict,
-            solution_data_name: str | None,
-        ):
-            """Update the instance graph based on the selected solution."""
-            if not instance_dict:
-                return None, True, True
-
-            instance = InstanceRepository.get_dict(instance_dict)
-
-            solution = None
-            if (
-                solution_data_name
-                and "show"
-                and toggle_value
-                and "show" in toggle_value
-            ):
-                solution_data = SolutionDataRepository.get(
-                    instance.set, instance.name, solution_data_name
-                )
-                solution = solution_data.solutions[solution_index].solution
-
-            instance_graph = InstanceGraphFig(
-                instance,
-                solution,
-                showlegend=window_width is None or int(window_width) > 768,
-            )
-            return instance_graph, False, (solution_data_name is None)
 
 
 class InstanceGraphFig(go.Figure):
@@ -380,3 +314,70 @@ class InstanceGraphFig(go.Figure):
         "selected": {"width": 4, "dash": None},
         "unselected": {"width": 1, "dash": "dot"},
     }
+
+
+# Track window width
+# clientside_callback(
+#     """
+#     function() {
+#         function updateWidth() {
+#             return window.innerWidth;
+#         }
+#         window.onresize = function() {
+#             if (!window.preventUpdate) {
+#                 window.preventUpdate = true;
+#                 setTimeout(function() {
+#                     window.preventUpdate = false;
+#                     updateWidth();
+#                 }, 100);
+#             }
+#         };
+#         return updateWidth();
+#     }
+#     """,
+#     Output("window-width-store", "children"),
+#     Input("instance-graph-div", "id"),
+#     suppress_callback_exceptions=True,
+# )
+
+
+@callback(
+    Output("instance-graph", "figure"),
+    Output("instance-graph-div", "hidden"),
+    Output("solution-toggle-container", "hidden"),
+    Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
+    Input("window-width-store", "children"),
+    Input("solution-toggle", "value"),
+    State(SELECTED_INSTANCE_STORE, "data"),
+    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    prevent_initial_call=True,
+)
+def update_selected_info(
+    solution_index: int | None,
+    window_width: str | None,
+    toggle_value: list | None,
+    instance_id: dict,
+    solution_data_name: str | None,
+):
+    """Update the instance graph based on the selected solution."""
+    if not instance_id or solution_index is None:
+        return None, True, True
+
+    if not InstanceRepository.exists(instance_id["set"], instance_id["name"]):
+        return None, True, True
+
+    instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
+
+    solution = None
+    if solution_data_name and "show" and toggle_value and "show" in toggle_value:
+        solution_data = SolutionDataRepository.get(
+            instance.set, instance.name, solution_data_name
+        )
+        solution = solution_data.solutions[solution_index].solution
+
+    instance_graph = InstanceGraphFig(
+        instance,
+        solution,
+        showlegend=window_width is None or int(window_width) > 768,
+    )
+    return instance_graph, False, (solution_data_name is None)

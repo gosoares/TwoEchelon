@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from dash import Dash, html, page_container
+from dash import Dash, html, page_container, dcc, clientside_callback, Input, Output
 from data.cache import cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
@@ -22,8 +22,25 @@ instance_ids = InstanceRepository.preload()
 SolutionDataRepository.preload(instance_ids)
 
 
-# Create layout
-app.layout = html.Div(page_container, className="app-wrapper")
+# Create layout with window dimensions store
+app.layout = html.Div(
+    [
+        dcc.Store(id="window-dimensions", data={"width": None, "height": None}),
+        page_container,
+    ],
+    className="app-wrapper",
+)
+
+# Client-side callback to update window dimensions
+clientside_callback(
+    """
+    function(trigger) {
+        return window.dash_clientside.clientside.updateWindowDimensions();
+    }
+    """,
+    Output("window-dimensions", "data"),
+    Input("window-dimensions", "id"),
+)
 
 
 if __name__ == "__main__":

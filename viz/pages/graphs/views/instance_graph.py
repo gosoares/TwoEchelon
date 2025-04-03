@@ -61,7 +61,6 @@ class InstanceGraph(html.Div):
     def __init__(self):
         super().__init__(
             [
-                html.Div(id="window-width-store", style={"display": "none"}),
                 dcc.Loading(
                     type="circle",
                     children=[
@@ -123,7 +122,7 @@ class InstanceGraphFig(go.Figure):
         self,
         instance: Instance,
         solution: Solution | None = None,
-        showlegend: bool = True,
+        window_dimensions: dict | None = None,
     ):
         super().__init__()
         self._instance = instance
@@ -143,6 +142,17 @@ class InstanceGraphFig(go.Figure):
         x_range = max_x - min_x
         y_range = max_y - min_y
         dtick = int(max(x_range, y_range) / 15)
+
+        # Adjust margins and legend visibility based on screen width
+        margin = {"t": 50, "b": 20, "l": 20, "r": 20}
+        showlegend = True
+
+        if window_dimensions and window_dimensions.get("width"):
+            if window_dimensions["width"] < 768:
+                showlegend = False
+                margin["r"] = 5  # Minimal right margin on mobile
+            else:
+                margin["r"] = 100  # Space for legend on desktop
 
         self.update_layout(
             title={
@@ -171,8 +181,14 @@ class InstanceGraphFig(go.Figure):
             paper_bgcolor="#f8fafc",
             autosize=True,
             showlegend=showlegend,
-            legend={"groupclick": "toggleitem"},
-            margin={"t": 50, "b": 20, "l": 20, "r": 20},
+            legend={
+                "groupclick": "toggleitem",
+                "yanchor": "top",
+                "y": 1,
+                "xanchor": "left",
+                "x": 1,
+            },
+            margin=margin,
         )
 
     @staticmethod
@@ -333,46 +349,21 @@ class InstanceGraphFig(go.Figure):
     }
 
 
-# Track window width
-# clientside_callback(
-#     """
-#     function() {
-#         function updateWidth() {
-#             return window.innerWidth;
-#         }
-#         window.onresize = function() {
-#             if (!window.preventUpdate) {
-#                 window.preventUpdate = true;
-#                 setTimeout(function() {
-#                     window.preventUpdate = false;
-#                     updateWidth();
-#                 }, 100);
-#             }
-#         };
-#         return updateWidth();
-#     }
-#     """,
-#     Output("window-width-store", "children"),
-#     Input("instance-graph-div", "id"),
-#     suppress_callback_exceptions=True,
-# )
-
-
 @callback(
     Output("instance-graph", "figure"),
     Output("instance-graph-div", "hidden"),
     Output("solution-toggle-container", "hidden"),
     Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
-    Input("window-width-store", "children"),
     Input("solution-toggle", "value"),
+    Input("window-dimensions", "data"),
     State(SELECTED_INSTANCE_STORE, "data"),
     State(SOLUTION_DATA_NAME_VALUE, "value"),
     prevent_initial_call=True,
 )
 def update_selected_info(
     solution_index: int | None,
-    window_width: str | None,
     toggle_value: list | None,
+    window_dimensions: dict,
     instance_id: dict,
     solution_data_name: str | None,
 ):
@@ -395,6 +386,6 @@ def update_selected_info(
     instance_graph = InstanceGraphFig(
         instance,
         solution,
-        showlegend=window_width is None or int(window_width) > 768,
+        window_dimensions=window_dimensions,
     )
     return instance_graph, False, (solution_data_name is None)

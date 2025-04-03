@@ -241,8 +241,8 @@ def update_figure(
     Output("sol-it-slider", "value", allow_duplicate=True),
     Input("sol-history-graph", "clickData"),
     State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(SELECTED_INSTANCE_STORE, "data"),
     State(ONLY_IMPROVED_VALUE, "data"),
-    State(SELECTED_INSTANCE_STORE, "value"),
     prevent_initial_call=True,
 )
 def handle_graph_click(
@@ -261,9 +261,9 @@ def handle_graph_click(
     )
     solutions = (
         solution_data.only_improved
-        if "improved" in only_improved
+        if "improved" in (only_improved or [])
         else solution_data.solutions
     )
-    iteration = solutions[point_index].iteration
 
-    return iteration
+    iteration = solutions[point_index].iteration
+    return iteration if iteration != -1 else solutions[-1].iteration

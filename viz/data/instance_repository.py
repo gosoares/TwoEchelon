@@ -43,61 +43,7 @@ class InstanceRepository:
         file_path = (
             InstanceRepository._instance_folder / set_name / f"{instance_name}.dat"
         )
-
-        path = Path(file_path)
-
-        if not path.exists():
-            raise FileNotFoundError(f"Instance file not found: {file_path}")
-
-        with open(path) as f:
-            lines = [
-                line.strip() for line in f if line.strip() and not line.startswith("!")
-            ]
-
-        if len(lines) != 4:
-            raise ValueError(
-                f"Invalid .dat file format. Expected 4 data lines, got {len(lines)}"
-            )
-
-        # Parse vehicles
-        trucks = Instance._parse_truck_line(lines[0])
-        city_freighters = Instance._parse_city_freighter_line(lines[1])
-
-        # Parse locations
-        locations = []
-        for coord_pair in lines[2].strip().split():
-            coords = coord_pair.strip().split(",")
-            if len(coords) == 2:
-                locations.append(Depot(float(coords[0]), float(coords[1])))
-            elif len(coords) == 3:
-                locations.append(
-                    Depot(float(coords[0]), float(coords[1]), float(coords[2]))
-                )
-            else:
-                raise ValueError(
-                    f"Invalid coordinate format: {coord_pair}. Expected 'x,y' or 'x,y,handling_cost'"
-                )
-        depot = locations[0]
-        satellites = {i: s for i, s in enumerate(locations[1:], 1)}
-
-        # Parse customers
-        customer_data = [c.strip().split(",") for c in lines[3].strip().split()]
-        customer_data = [
-            Customer(float(x), float(y), int(d)) for x, y, d in customer_data
-        ]
-        customers = {
-            i: data for i, data in enumerate(customer_data, 1 + len(satellites))
-        }
-
-        return Instance(
-            set=set_name,
-            name=instance_name,
-            depot=depot,
-            satellites=satellites,
-            customers=customers,
-            trucks=trucks,
-            city_freighters=city_freighters,
-        )
+        return Instance.from_file(set_name, instance_name, file_path)
 
     @staticmethod
     def get_selected(instance: SelectedInstance) -> Instance:

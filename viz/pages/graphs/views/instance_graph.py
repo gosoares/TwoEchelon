@@ -129,8 +129,11 @@ class InstanceGraphFig(go.Figure):
         self._instance = instance
 
         if solution:
-            self._add_first_echelon_routes(solution.fe_routes)
-            self._add_second_echelon_routes(solution.se_routes)
+            # Sort routes before adding them to ensure consistent coloring
+            fe_routes = sorted(solution.fe_routes, key=self._get_route_sort_key)
+            se_routes = sorted(solution.se_routes, key=self._get_route_sort_key)
+            self._add_first_echelon_routes(fe_routes)
+            self._add_second_echelon_routes(se_routes)
 
         self._add_depot()
         self._add_customers()
@@ -171,6 +174,20 @@ class InstanceGraphFig(go.Figure):
             legend={"groupclick": "toggleitem"},
             margin={"t": 50, "b": 20, "l": 20, "r": 20},
         )
+
+    @staticmethod
+    def _get_route_sort_key(route: Route) -> tuple:
+        """Get a sort key for consistent route ordering."""
+        vertices = route.vertices
+        if len(route.vertices) > 2:
+            # In instances with customer at a satellite location, it is equivalent to have it in the first or last position
+            # So we remove the first and last vertices for sorting  to ensure consistent coloring
+            vertices = vertices[1:-1]
+
+        if vertices[0] < vertices[-1]:
+            return route.source, tuple(vertices)
+        else:
+            return route.source, tuple(reversed(vertices))
 
     def _add_customers(self):
         """Add customer markers to the visualization."""

@@ -1,10 +1,8 @@
 """Solution data models for the 2EVRP problem."""
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Self
-
-if TYPE_CHECKING:
-    from models.instance import Instance
+from typing import Self
+from models.instance import Instance
 
 
 @dataclass
@@ -34,11 +32,11 @@ class Route:
             "demands": self.demands,
         }
 
-    def get_load(self, instance: "Instance") -> float:
+    def get_load(self, instance: Instance) -> float:
         """Calculate total load of the route."""
         return sum(instance[v].demand for v in self.vertices)
 
-    def get_cost(self, instance: "Instance") -> float:
+    def get_cost(self, instance: Instance) -> float:
         """Calculate total cost of the route."""
         cost = 0
         prev = self.source

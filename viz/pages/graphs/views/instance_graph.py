@@ -354,7 +354,6 @@ class InstanceGraphFig(go.Figure):
     Output("instance-graph-div", "hidden"),
     Output("solution-toggle-container", "hidden"),
     Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
-    Input("solution-toggle", "value"),
     Input("window-dimensions", "data"),
     State(SELECTED_INSTANCE_STORE, "data"),
     State(SOLUTION_DATA_NAME_VALUE, "value"),
@@ -362,7 +361,6 @@ class InstanceGraphFig(go.Figure):
 )
 def update_selected_info(
     solution_index: int | None,
-    toggle_value: list | None,
     window_dimensions: dict,
     instance_id: dict,
     solution_data_name: str | None,
@@ -377,7 +375,7 @@ def update_selected_info(
     instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
 
     solution = None
-    if solution_data_name and "show" and toggle_value and "show" in toggle_value:
+    if solution_data_name is not None:
         solution_data = SolutionDataRepository.get(
             instance.set, instance.name, solution_data_name
         )

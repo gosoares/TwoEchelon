@@ -222,17 +222,17 @@ def update_figure(
         # hide the graph if only one solution
         return None, True
 
-    solutions = (
+    selected_solution = solution_data.solutions[sol_index]
+    bks = InstanceRepository.bks(instance_id["set"], instance_id["name"])
+
+    to_show = (
         solution_data.only_improved
         if "improved" in only_improved
         else solution_data.solutions
     )
-    selected_solution = solutions[sol_index]
-    bks = InstanceRepository.bks(instance_id["set"], instance_id["name"])
-
     return (
         SolutionHistoryFig(
-            solutions,
+            to_show,
             selected_solution,
             bks,
         ),

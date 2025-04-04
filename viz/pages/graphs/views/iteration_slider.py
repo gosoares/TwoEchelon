@@ -157,7 +157,6 @@ def update_slider(
     State("sol-it-slider", "marks"),
     State(SOLUTION_DATA_NAME_VALUE, "value"),
     State(SELECTED_INSTANCE_STORE, "data"),
-    State(ONLY_IMPROVED_VALUE, "value"),
     prevent_initial_call=True,
 )
 def update_figure(
@@ -165,7 +164,6 @@ def update_figure(
     marks: dict,
     solution_data_name: dict,
     instance_id: dict,
-    only_improved: list[str] | None,
 ):
     """Update the selected solution and iteration display."""
 
@@ -175,18 +173,15 @@ def update_figure(
     solution_data = SolutionDataRepository.get(
         instance_id["set"], instance_id["name"], solution_data_name
     )
-    solutions = (
-        solution_data.only_improved
-        if "improved" in (only_improved or [])
-        else solution_data.solutions
-    )
 
     if selected_iteration == -1 or marks[str(selected_iteration)]["label"] == "SP":
-        selected_sol_index = len(solutions) - 1
+        selected_sol_index = len(solution_data.solutions) - 1
         selected_iteration = "SP"
     else:
         selected_sol_index = next(
-            i for i, x in enumerate(solutions) if x.iteration == selected_iteration
+            i
+            for i, x in enumerate(solution_data.solutions)
+            if x.iteration == selected_iteration
         )
 
     return selected_sol_index, f"Iteration: {selected_iteration}"

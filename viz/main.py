@@ -5,6 +5,7 @@ from dash import Dash, html, page_container, dcc, clientside_callback, Input, Ou
 from data.cache import init_cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
+from data.summary_table_data import get_summary_table_data
 
 app = Dash(
     __name__,
@@ -21,8 +22,10 @@ server = app.server  # Explicit server reference for Gunicorn
 debug = os.environ.get("DEBUG", "true").lower() == "true"
 init_cache(app, debug)
 
+# Preload data for caching
 instance_ids = InstanceRepository.preload()
 SolutionDataRepository.preload(instance_ids)
+get_summary_table_data()
 
 
 # Create layout with window dimensions store

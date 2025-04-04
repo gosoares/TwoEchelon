@@ -218,6 +218,10 @@ def update_figure(
     solution_data = SolutionDataRepository.get(
         instance_id["set"], instance_id["name"], solution_data_name
     )
+    if len(solution_data.solutions) <= 1:
+        # hide the graph if only one solution
+        return None, True
+
     solutions = (
         solution_data.only_improved
         if "improved" in only_improved

@@ -59,7 +59,7 @@ class SolutionDetailsView(html.Details):
                 html.Summary("Solution Details", className="solution-summary"),
                 html.Div(sections, className="solution-content"),
             ],
-            open=False,
+            open=True,
             className="solution-details",
         )
 

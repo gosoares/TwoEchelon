@@ -145,7 +145,7 @@ def update_slider(
         slider_marks,
         selected_iteration,
         False,
-        False,
+        len(solutions) <= 1,  # hide if only one solution
     )
 
 

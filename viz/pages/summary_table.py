@@ -85,7 +85,7 @@ def get_data() -> tuple[list[dict], list[dict]]:
             resizable=False,
             sortable=False,
             filter=False,
-            maxWidth=30,
+            maxWidth=35,
         ),
         dict(
             headerName="Instance Info",

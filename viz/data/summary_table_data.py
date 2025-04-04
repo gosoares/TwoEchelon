@@ -23,45 +23,59 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
                 dict(field="Instance.name", headerName="Name"),
                 dict(
                     field="Instance.nb_satellites",
-                    headerName="Satellites",
+                    headerName="",
+                    headerComponentParams=dict(template=header_icon("fa fa-warehouse")),
                     columnGroupShow="open",
                     headerTooltip="Number of Satellites",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
                 dict(
                     field="Instance.nb_customers",
-                    headerName="Customers",
+                    headerName="",
+                    headerComponentParams=dict(template=header_icon("fa fa-user")),
                     columnGroupShow="open",
                     headerTooltip="Number of Customers",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
                 dict(
                     field="Instance.nb_fe_vehicles",
-                    headerName="FE Vehicles",
+                    valueFormatter={
+                        "function": "params.value + ' (' + params.data.Instance.fe_capacity + ')'"
+                    },
+                    headerName="",
+                    headerComponentParams=dict(
+                        template=header_icon("fa fa-truck-moving")
+                    ),
                     columnGroupShow="open",
-                    headerTooltip="Number of Trucks",
-                ),
-                dict(
-                    field="Instance.fe_capacity",
-                    headerName="FE Capacity",
-                    columnGroupShow="open",
-                    headerTooltip="Truck Capacity",
+                    headerTooltip="Number of Trucks (Capacity)",
+                    width=120,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
                 dict(
                     field="Instance.nb_se_vehicles",
-                    headerName="SE Vehicles",
+                    valueFormatter={
+                        "function": "params.value + ' (' + params.data.Instance.se_capacity + ')'"
+                    },
+                    headerName="",
+                    headerComponentParams=dict(template=header_icon("fa fa-car-side")),
                     columnGroupShow="open",
-                    headerTooltip="Number of City Freighters",
-                ),
-                dict(
-                    field="Instance.se_capacity",
-                    headerName="SE Capacity",
-                    columnGroupShow="open",
-                    headerTooltip="City Freighter Capacity",
+                    headerTooltip="Number of City Freighters (Capacity)",
+                    width=120,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
                 dict(
                     field="Instance.avg_demand",
                     headerName="Avg Demand",
                     columnGroupShow="open",
-                    headerTooltip="Average Demand of Customers",
+                    headerTooltip="Average Customers Demand",
+                    cellDataType="cost",
+                    width=110,
                 ),
             ],
         ),
@@ -72,8 +86,9 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
                 dict(
                     headerName="BKS",
                     headerTooltip="Best Known Solution Value",
-                    valueGetter={
-                        "function": "params.data.BKS.value == null ? '' : (d3.format('.2f')(params.data.BKS.value) + (params.data.BKS.optimal ? ' ' : '*'))"
+                    field="BKS.value",
+                    valueFormatter={
+                        "function": "params.value == null ? '' : (d3.format('.2f')(params.value) + (params.data.BKS.optimal ? ' ' : '*'))"
                     },
                     type="rightAligned",
                 ),
@@ -82,18 +97,29 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
                     headerName="Optimal",
                     columnGroupShow="open",
                     headerTooltip="Whether the BKS value is proven optimal",
+                    width=90,
                 ),
                 dict(
                     field="BKS.fe_routes",
-                    headerName="FE Routes",
+                    headerName="",
+                    headerComponentParams=dict(
+                        template=header_icon("fa fa-truck-moving")
+                    ),
                     columnGroupShow="open",
                     headerTooltip="Number of First Echelon Routes in the Best Known Solution",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
                 dict(
                     field="BKS.se_routes",
-                    headerName="SE Routes",
+                    headerName="",
+                    headerComponentParams=dict(template=header_icon("fa fa-car-side")),
                     columnGroupShow="open",
                     headerTooltip="Number of Second Echelon Routes in the Best Known Solution",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
             ],
         ),
@@ -114,23 +140,35 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
                 ),
                 dict(
                     field="Heuristic.time_total",
-                    headerName="Total Time",
+                    headerName="Total",
+                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
                     headerTooltip="Total Execution Time",
                 ),
                 dict(
                     field="Heuristic.time_best",
-                    headerName="Time Best",
+                    headerName="Best",
+                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
                     headerTooltip="Time to Find the Best Solution",
                 ),
                 dict(
                     field="Heuristic.fe_routes",
-                    headerName="FE Routes",
+                    headerName="",
+                    headerComponentParams=dict(
+                        template=header_icon("fa fa-truck-moving")
+                    ),
                     headerTooltip="Number of First Echelon Routes in the Solution",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
                 dict(
                     field="Heuristic.se_routes",
-                    headerName="SE Routes",
+                    headerName="",
+                    headerComponentParams=dict(template=header_icon("fa fa-car-side")),
                     headerTooltip="Number of Second Echelon Routes in the Solution",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
                 ),
             ],
         ),
@@ -219,3 +257,22 @@ def get_heuristic_information(
         time_total=solution_data.execution_time,
         time_best=best_solution_it.time,
     )
+
+
+def header_icon(icon_class: str) -> str:
+    return f"""
+    <div class="ag-cell-label-container" role="presentation">
+        <span ref="eMenu" class="ag-header-icon ag-header-cell-menu-button"></span>
+        <span ref="eFilterButton" class="ag-header-icon ag-header-cell-filter-button"></span>
+        <div ref="eLabel" class="ag-header-cell-label" role="presentation">
+            <span ref="eSortOrder" class="ag-header-icon ag-sort-order ag-hidden"></span>
+            <span ref="eSortAsc" class="ag-header-icon ag-sort-ascending-icon ag-hidden"></span>
+            <span ref="eSortDesc" class="ag-header-icon ag-sort-descending-icon ag-hidden"></span>
+            <span ref="eSortMixed" class="ag-header-icon ag-sort-mixed-icon ag-hidden"></span>
+            <span ref="eSortNone" class="ag-header-icon ag-sort-none-icon ag-hidden"></span>   
+            <i class="{icon_class}"></i>     
+            <span ref="eText" class="ag-header-cell-text" role="columnheader"></span>       
+            <span ref="eFilter" class="ag-header-icon ag-filter-icon"></span>
+        </div>
+    </div>
+    """

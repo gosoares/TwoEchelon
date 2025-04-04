@@ -1,4 +1,4 @@
-from dash import Input, Output, callback, dcc, html, register_page
+from dash import Input, Output, callback, dcc, html, register_page, clientside_callback
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 import dash_ag_grid as dag
@@ -36,10 +36,12 @@ def layout():
 
     return html.Div(
         [
+            dcc.Location(id="url-summary-table", refresh=True),
             dag.AgGrid(
                 id="summary-table",
                 rowData=data,
                 columnDefs=columnDefs,
+                getRowId="params.data.id",
                 defaultColDef={
                     "filter": True,
                     "resizable": True,
@@ -60,6 +62,12 @@ def layout():
                     "suppressHorizontalScroll": True,
                 },
                 style={"width": "100%", "height": "100%"},
+                className="ag-theme-quartz",
+                dangerously_allow_code=True,
+                rowClassRules={
+                    "highlight-gap-positive": "params.data.Heuristic && params.data.Heuristic.gap != null && params.data.Heuristic.gap > 0",
+                    "highlight-gap-negative": "params.data.Heuristic && params.data.Heuristic.gap != null && params.data.Heuristic.gap < 0",
+                },
             ),
         ],
         id="summary-table-container",
@@ -70,6 +78,15 @@ def layout():
 def get_data() -> tuple[list[dict], list[dict]]:
     # Define columns
     columnDefs = [
+        dict(
+            headerName="",
+            field="id",
+            cellRenderer="InstanceGraphLink",
+            resizable=False,
+            sortable=False,
+            filter=False,
+            maxWidth=30,
+        ),
         dict(
             headerName="Instance Info",
             children=[
@@ -124,10 +141,12 @@ def get_data() -> tuple[list[dict], list[dict]]:
             headerTooltip="Best Known Solution",
             children=[
                 dict(
-                    field="BKS.value",
                     headerName="BKS",
                     headerTooltip="Best Known Solution Value",
-                    cellDataType="cost",
+                    valueGetter={
+                        "function": "params.data.BKS.value == null ? '' : (d3.format('.2f')(params.data.BKS.value) + (params.data.BKS.optimal ? ' ' : '*'))"
+                    },
+                    type="rightAligned",
                 ),
                 dict(
                     field="BKS.optimal",
@@ -195,6 +214,7 @@ def get_data() -> tuple[list[dict], list[dict]]:
             bks_info = get_bks_information(set_name, instance_name)
             data.append(
                 {
+                    "id": f"{set_name}/{instance_name}",
                     "Instance": get_instance_information(set_name, instance_name),
                     "BKS": bks_info,
                     "Heuristic": get_heuristic_information(

@@ -1,0 +1,42 @@
+.chart-link {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: #1e40af;
+    font-size: 20px;
+    padding: 5px;
+    cursor: pointer;
+}
+
+.chart-link:hover {
+    color: #60a5fa;
+    transition: color 0.2s;
+}
+
+.table-link {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #1e40af;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+.table-link:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #2563eb;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .table-link {
+        font-size: 13px;
+        padding: 6px 10px;
+    }
+}

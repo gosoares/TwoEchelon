@@ -50,6 +50,21 @@ def layout(
                             },
                         ),
                         html.Div(
+                            dcc.Link(
+                                [
+                                    html.I(className="fa-solid fa-table me-2"),
+                                    "Summary Table",
+                                ],
+                                href="/summary",
+                                className="table-link",
+                            ),
+                            style={
+                                "position": "absolute",
+                                "top": "20px",
+                                "right": "20px",
+                            },
+                        ),
+                        html.Div(
                             id="error-message-display",
                             style={"color": "red"},
                             children=error_message,
@@ -62,6 +77,7 @@ def layout(
                         SolutionDetails(),
                     ],
                     className="main-container",
+                    style={"position": "relative"},
                 ),
             ),
         ]

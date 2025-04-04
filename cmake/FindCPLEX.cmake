@@ -8,7 +8,9 @@
 set(CPLEX_SEARCH_PATHS
     "/opt/ibm/ILOG"
     "$ENV{HOME}/.ibm/ILOG"
-    "/Applications"  # macOS default
+    "/Applications"
+    "/Applications/CPLEX_Studio*"
+    "$ENV{HOME}/Applications/CPLEX_Studio*"
 )
 
 # Check environment variable first
@@ -28,8 +30,10 @@ if(NOT CPLEX_DIR)
     # Extract and sort versions (newest first)
     set(VERSIONED_CANDIDATES "")
     foreach(CANDIDATE ${CPLEX_CANDIDATES})
-        string(REGEX MATCH "CPLEX_Studio(Community)?[0-9]+" VERSION_STR ${CANDIDATE})
-        string(REGEX REPLACE "CPLEX_Studio(Community)?" "" VERSION_NUM ${VERSION_STR})
+        # Match patterns like CPLEX_Studio_Community2211 or CPLEX_Studio2211
+        string(REGEX MATCH "CPLEX_Studio_?(Community)?([0-9]+)" VERSION_STR ${CANDIDATE})
+        set(VERSION_NUM ${CMAKE_MATCH_2})
+        message(STATUS "Found CPLEX candidate: ${CANDIDATE} | Version: ${VERSION_NUM}")
         
         if(VERSION_NUM AND VERSION_NUM GREATER 0)
             list(APPEND VERSIONED_CANDIDATES "${VERSION_NUM}|${CANDIDATE}")

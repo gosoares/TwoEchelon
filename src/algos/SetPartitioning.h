@@ -2,6 +2,8 @@
 
 #include <ilcplex/ilocplex.h>
 
+#include <range/v3/view/cartesian_product.hpp>
+#include <range/v3/view/enumerate.hpp>
 #include <ranges>
 
 #include "data/Data.h"
@@ -44,9 +46,9 @@ struct SetPartitioning {
         , x(env, nbFeVertices)
         , y(IloAdd(model, IloBoolVarArray(env, sePool.routes.size())))  // y[r] = 1 if route r is selected
         , W(env, nbFeVertices)
-        , seRoutes(sePool.routes | std::views::values | std::ranges::to<std::vector>()) {
+        , seRoutes(sePool.routes | std::ranges::views::values | std::ranges::to<std::vector>()) {
         std::vector<std::vector<int>> vertexRoutes(data.customers.back() + 1, std::vector<int>());
-        for (const auto& [r, route] : std::views::enumerate(seRoutes)) {
+        for (const auto& [r, route] : ranges::views::enumerate(seRoutes)) {
             vertexRoutes[route.source].push_back(r);
             for (const auto& vertex : route.vertices) {
                 vertexRoutes[vertex].push_back(r);
@@ -78,11 +80,11 @@ struct SetPartitioning {
 
         // ############ Objective Function ##############
         IloExpr obj(env);
-        for (const auto& [i, j, v] : std::views::cartesian_product(feVertices, feVertices, feVehicles)) {
+        for (const auto& [i, j, v] : ranges::views::cartesian_product(feVertices, feVertices, feVehicles)) {
             // first echelon costs
             obj += data.fe.distance(i, j) * x[i][j][v];
         }
-        for (const auto& [r, route] : std::views::enumerate(seRoutes)) {
+        for (const auto& [r, route] : ranges::views::enumerate(seRoutes)) {
             // second echelon costs
             obj += route.routeCost * y[r];
         }
@@ -92,7 +94,7 @@ struct SetPartitioning {
         // ############ Constraints ##############
 
         // First echelon flow conservation
-        for (const auto& [i, v] : std::views::cartesian_product(data.satellites, feVehicles)) {
+        for (const auto& [i, v] : ranges::views::cartesian_product(data.satellites, feVehicles)) {
             IloExpr outFlow(env);
             IloExpr inFlow(env);
             for (int j : feVertices) {
@@ -105,7 +107,7 @@ struct SetPartitioning {
         }
 
         // A vehicle serves a vertex at most once
-        for (const auto& [i, v] : std::views::cartesian_product(feVertices, feVehicles)) {
+        for (const auto& [i, v] : ranges::views::cartesian_product(feVertices, feVehicles)) {
             IloExpr outEdges(env);
             for (int j : feVertices) {
                 outEdges += x[i][j][v];
@@ -115,7 +117,7 @@ struct SetPartitioning {
         }
 
         // Load flow conservation with demand delivered at satellites
-        for (const auto& [i, v] : std::views::cartesian_product(data.satellites, feVehicles)) {
+        for (const auto& [i, v] : ranges::views::cartesian_product(data.satellites, feVehicles)) {
             IloExpr outFlow(env);
             IloExpr inFlow(env);
             for (int j : feVertices) {
@@ -128,7 +130,7 @@ struct SetPartitioning {
         }
 
         // Vehicle capacity constraint
-        for (const auto& [i, j, v] : std::views::cartesian_product(feVertices, feVertices, feVehicles)) {
+        for (const auto& [i, j, v] : ranges::views::cartesian_product(feVertices, feVertices, feVehicles)) {
             model.add(I[i][j][v] <= data.fe.vehicleCapacity * x[i][j][v]);
         }
 

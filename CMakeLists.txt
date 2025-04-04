@@ -11,9 +11,29 @@ link_directories(${CPLEX_LIB_DIR} ${CPLEX_CONCERT_LIB_DIR})
 
 add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
 
+# Configure all dependencies before making them available
 include(FetchContent)
+
+# Set options for fmt library
+set(FMT_DOC OFF CACHE BOOL "Don't build fmt docs")
+set(FMT_TEST OFF CACHE BOOL "Don't build fmt tests")
+set(FMT_INSTALL OFF CACHE BOOL "Don't install fmt")
+
+# Set options for spdlog library
+set(SPDLOG_FMT_EXTERNAL ON CACHE BOOL "Use external fmt library")
+set(SPDLOG_BUILD_EXAMPLES OFF CACHE BOOL "Don't build spdlog examples")
+set(SPDLOG_INSTALL OFF CACHE BOOL "Don't install spdlog")
+
+# Add range-v3 for C++23 ranges support
 FetchContent_Declare(
-    argparse
+    range-v3
+    GIT_REPOSITORY https://github.com/ericniebler/range-v3.git
+    GIT_TAG 0.12.0
+)
+
+# Declare all dependencies
+FetchContent_Declare(
+    argparse 
     GIT_REPOSITORY https://github.com/p-ranav/argparse.git
 )
 FetchContent_Declare(
@@ -26,7 +46,6 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/fmtlib/fmt.git
     GIT_TAG 11.1.4
 )
-
 FetchContent_Declare(
     spdlog
     GIT_REPOSITORY https://github.com/gabime/spdlog.git
@@ -34,11 +53,8 @@ FetchContent_Declare(
 )
 
 # Make dependencies available
-FetchContent_MakeAvailable(argparse nlohmann_json fmt)
-
-set(SPDLOG_FMT_EXTERNAL ON CACHE BOOL "Use external fmt library instead of bundled")
-FetchContent_MakeAvailable(spdlog)
-get_target_property(JSON_INC_DIR nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES) # Include directories for json library
+FetchContent_MakeAvailable(fmt nlohmann_json argparse spdlog range-v3)
+get_target_property(JSON_INC_DIR nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES)
 
 set(DATA
     src/data/Data.h src/data/Data.cpp src/data/EchelonData.h
@@ -129,6 +145,7 @@ target_link_libraries(2ECVRP PRIVATE
     spdlog::spdlog
     fmt::fmt
     nlohmann_json::nlohmann_json
+    range-v3
 )
 
 target_include_directories(2ECVRP PRIVATE

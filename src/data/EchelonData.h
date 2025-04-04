@@ -2,6 +2,7 @@
 #define ECHELON_DATA_H
 #pragma once
 
+#include <algorithm>
 #include <ranges>
 #include <vector>
 

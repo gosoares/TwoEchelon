@@ -75,7 +75,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
         return false;
     }
 
-    bool symmetric() const { return false; }
+    bool symmetric() const override { return false; }
 
     bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2) const override {
         return explore<FeVertex>(data, sol, r1, r2);

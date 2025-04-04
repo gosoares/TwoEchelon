@@ -143,12 +143,18 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
                     headerName="Total",
                     headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
                     headerTooltip="Total Execution Time",
+                    valueFormatter={
+                        "function": "params.value == null ? '' : (params.value < 1000 ? params.value + ' ms' : params.value < 60000 ? d3.format('.2~g')(params.value / 1000) + ' s ' : d3.format('.2~g')(params.value / 60000) + ' m ')"
+                    },
                 ),
                 dict(
                     field="Heuristic.time_best",
                     headerName="Best",
                     headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
                     headerTooltip="Time to Find the Best Solution",
+                    valueFormatter={
+                        "function": "params.value == null ? '' : (params.value < 1000 ? params.value + ' ms' : params.value < 60000 ? d3.format('.2~g')(params.value / 1000) + ' s ' : d3.format('.2~g')(params.value / 60000) + ' m ')"
+                    },
                 ),
                 dict(
                     field="Heuristic.fe_routes",

@@ -1,0 +1,327 @@
+# Project Context File: 2ECVRP Solver
+
+**Instructions for Use:**
+
+1.  **Primacy:** Always refer to this file as the ground truth for project architecture, algorithms, data structures, decisions, and status.
+2.  **Maintenance:** This file MUST be kept up-to-date. When significant changes occur (e.g., architectural decisions, algorithm modifications, new features added, major refactoring), update the relevant sections of this document accordingly. Use your judgment to determine significance. Unlike the previous Memory Bank, timestamps are not required for updates.
+3.  **Status Indicator:** Begin EVERY response with the prefix `[CONTEXT FILE: ACTIVE]` to indicate that you have loaded and are using the information contained within this file.
+
+---
+
+
+# Project Documentation: 2ECVRP Solver
+
+## 1. Project Overview
+
+*   **Problem:** A heuristic solver for the Two-Echelon Capacitated Vehicle Routing Problem (2ECVRP), implemented in C++23.
+*   **Approach:** The primary solution method is Iterated Local Search (ILS), followed by an optional Set Partitioning (SP) phase using CPLEX for potential refinement based on routes found during ILS.
+*   **Goals:** Achieve high performance, utilize modern C++ practices, maintain a modular and extensible codebase, and ensure correctness through comprehensive testing.
+
+## 2. System Architecture
+
+### 2.1. High-Level Components
+
+```mermaid
+graph TD
+    subgraph Core Solver
+        direction LR
+        DataStructs["Data Structures (src/data)"]
+        Algos["Algorithms (src/algos)"]
+        LocalSearch["Local Search (src/local_search)"]
+        Utils["Utilities (src/util)"]
+    end
+
+    subgraph Tools
+        direction LR
+        Build["Build System (CMake)"]
+        Tests["Testing (GoogleTest)"]
+        Viz["Visualization (viz/)"]
+    end
+
+    Main[main.cpp] --> Algos
+    Main --> DataStructs
+    Main --> LocalSearch
+    Main --> Utils
+
+    Algos --> DataStructs
+    Algos --> LocalSearch
+    LocalSearch --> DataStructs
+
+    Build --> CoreSolver
+    Tests --> CoreSolver
+    CoreSolver --> VizJson
+
+    style DataStructs fill:#f9f,stroke:#333,stroke-width:2px
+    style Algos fill:#ccf,stroke:#333,stroke-width:2px
+    style LocalSearch fill:#cfc,stroke:#333,stroke-width:2px
+    style Utils fill:#ffc,stroke:#333,stroke-width:2px
+    style Viz fill:#eee,stroke:#333,stroke-width:2px
+```
+
+### 2.2. Key Design Patterns
+
+*   **Modular Structure:** Code is organized into distinct directories (`src/data`, `src/algos`, `src/local_search`, `src/util`) with clear responsibilities.
+*   **Interface-Based Design:** Abstract base classes and interfaces (e.g., `IRepairAlgo`, `IPerturbationAlgo`, `DestroyAlgo`, `IMove`, `InterNeighborhood`, `IntraNeighborhood`) allow for flexible component swapping and extension.
+*   **Templates:** Generic programming (`Route<V>`, `EchelonSolution<V>`, `VertexTraits`) is used to handle similarities between the two echelons while accommodating differences (like `FeVertex` for split deliveries).
+*   **Separation of Concerns:** Data representation, algorithmic logic, local search operations, and utility functions are kept distinct.
+
+## 3. Core Data Structures (`src/data/`)
+
+*   **`Data`:** Loads and holds the raw instance data (coordinates, demands, vehicle info) parsed from input files.
+*   **`EchelonData`:** Contains static problem data specific to a single echelon (e.g., distance matrix subset, demands subset, vehicle capacity).
+*   **`Vertex` / `FeVertex`:**
+    *   `int`: Used for second-echelon vertices (customers, satellites acting as sources). Represents the vertex ID directly.
+    *   `FeVertex`: Struct containing `id` and `demand`. Used for first-echelon routes (depot to satellites) to support potential split deliveries where a satellite might receive partial demand on a route.
+    *   **Vertex Indexing Pattern:** A crucial convention used throughout the codebase:
+        *   Depot: Vertex `0`
+        *   Satellites: Vertices `1` to `nb_satellites`
+        *   Customers: Vertices `nb_satellites + 1` to `nb_satellites + nb_customers`
+        *   This consistent indexing applies to distance matrices and demand arrays within both `EchelonData` instances, even if some indices aren't directly used in one echelon (e.g., customer indices in the first echelon distance matrix).
+*   **`Route<V>`:** Template class representing a single vehicle route.
+    *   Inherits from `std::vector<V>` (where `V` is `int` or `FeVertex`).
+    *   Stores `source` vertex ID, `cumulativeLoad`, and `costViol`.
+    *   Provides methods for accessing vertex IDs (`id()`), calculating block loads, etc.
+    *   Type Aliases: `FeRoute` (`Route<FeVertex>`), `SeRoute` (`Route<int>`).
+*   **`EchelonSolution<V>`:** Template class representing the set of routes for a single echelon. Inherits from `std::vector<Route<V>>`.
+*   **`Solution`:** Represents the complete two-echelon solution.
+    *   Contains `fe` (`EchelonSolution<FeVertex>`) and `se` (`EchelonSolution<int>`).
+    *   Tracks aggregated `satelliteDemands` (calculated from `se` routes).
+    *   Tracks the overall solution `costViol` (sum of route `costViol`s).
+*   **`CostViol`:** Struct holding `cost` (double) and `violation` (int). Comparison operators prioritize minimizing `violation` first, then `cost`, defining the objective function hierarchy.
+*   **`RoutePool` / `RoutePools`:**
+    *   Stores unique *feasible* routes encountered during the ILS phase, indexed by route hash.
+    *   Each entry (`PoolRoute`) stores route details and the cost of the *best* feasible solution it was part of.
+    *   Used as input for the Set Partitioning phase.
+*   **`SolutionHistory`:** Records solutions found during the search process, including iteration number and timestamp.
+
+### 3.1 Data Structure Relationships
+
+```mermaid
+classDiagram
+    Solution *-- EchelonSolution_FeVertex: fe
+    Solution *-- EchelonSolution_int: se
+    Solution *-- CostViol: costViol
+    EchelonSolution_V *-- Route_V: routes
+    Route_V *-- CostViol: costViol
+    Route_V --|> vector_V: inherits
+    EchelonSolution_V --|> vector_Route_V: inherits
+    RoutePools *-- RoutePool_FeVertex: fe
+    RoutePools *-- RoutePool_int: se
+    RoutePool *-- PoolRoute: routes
+    Route_V *-- V_T: vertices
+    
+    class Solution["Solution"] {
+    }
+    class EchelonSolution_FeVertex["EchelonSolution<FeVertex>"] {
+    }
+    class EchelonSolution_int["EchelonSolution<int>"] {
+    }
+    class EchelonSolution_V["EchelonSolution<V>"] {
+    }
+    class Route_V["Route<V>"] {
+        +int source
+        +vector~int~ cumulativeLoad
+    }
+    class vector_V["vector<V>"] {
+    }
+    class vector_Route_V["vector<Route<V>>"] {
+    }
+    class CostViol["CostViol"] {
+        +double cost
+        +int violation
+    }
+    class RoutePools["RoutePools"] {
+    }
+    class RoutePool_FeVertex["RoutePool<FeVertex>"] {
+    }
+    class RoutePool_int["RoutePool<int>"] {
+    }
+    class RoutePool["RoutePool"] {
+    }
+    class PoolRoute["PoolRoute"] {
+        +int source
+        +vector~int~ vertices
+        +int load
+        +double routeCost
+    }
+    class V_T["V"] {
+        <<template>>
+    }
+    class FeVertex["FeVertex"] {
+        +int id
+        +int demand
+    }
+    class int_t["int"] {
+        <<primitive>>
+    }
+    %% Notes
+    note for FeVertex "Used in FeRoute"
+    note for int_t "Used in SeRoute"
+```
+
+## 4. Algorithms & Execution Flow (`src/algos/`, `src/local_search/`, `src/main.cpp`)
+
+### 4.1. Main Execution Flow (`main.cpp`)
+
+The program execution follows these main steps:
+
+1.  **Initialization:** Parse command-line arguments (`ExecutionParameters` via `argparse`), load instance data (`Data::fromFile`), initialize RNG and Logger (`spdlog`).
+2.  **Component Setup:** Instantiate all necessary algorithm components (Repair, Destroy, Perturbation, Neighborhoods, RVND managers).
+3.  **Phase 1: Iterated Local Search (ILS):** Run the `IteratedLocalSearchAlgo` to find a good heuristic solution. Feasible routes encountered are stored in `RoutePools`.
+4.  **Phase 2: Set Partitioning (SP):** If time permits and CPLEX is available, run `SetPartitioning` using the routes collected in `RoutePools` to attempt finding an optimal combination of those routes.
+5.  **Output:** Record the best solution found (either from ILS or SP) in `SolutionHistory`, serialize the results (`JsonSerializer`) including parameters, history, and pool/SP info into a JSON file.
+
+```mermaid
+sequenceDiagram
+    participant Main
+    participant ArgsParser
+    participant DataLoader
+    participant ILS_Algo
+    participant RoutePools
+    participant SP_Algo
+    participant JsonSerializer
+    participant OutputFile
+
+    Main->>ArgsParser: Parse CLI args
+    ArgsParser-->>Main: ExecutionParameters
+    Main->>DataLoader: Load instance(params.instancePath)
+    DataLoader-->>Main: Data object
+    Main->>ILS_Algo: Initialize(components, params, routePools)
+    Main->>ILS_Algo: run(data)
+    ILS_Algo-->>RoutePools: push(feasible routes)
+    ILS_Algo-->>Main: Best ILS Solution, History
+    Main->>SP_Algo: Initialize(data, routePools)
+    Main->>SP_Algo: run(remainingTime)
+    SP_Algo-->>Main: SP Result (optional better solution)
+    Main->>JsonSerializer: Create result JSON(history, params, pools, spResult)
+    JsonSerializer-->>Main: JSON data
+    Main->>OutputFile: Write JSON data
+```
+
+### 4.2. Iterated Local Search (ILS) (`IteratedLocalSearchAlgo`)
+
+*   **Framework:** A metaheuristic that iteratively improves a solution.
+*   **Workflow:**
+    1.  Generate an initial feasible solution (using Repair/Construction).
+    2.  Improve the solution using Local Search (InterRVND + IntraRVND).
+    3.  If a local optimum is reached, apply Perturbation (Destroy + Repair) to escape.
+    4.  Decide whether to accept the new solution (Acceptance Criterion - typically if better).
+    5.  Repeat steps 2-4 until stopping criteria are met (max iterations, max iterations without improvement, time limit).
+*   **Components:** Relies on `IRepairAlgo`, `InterRVND`, and `IPerturbationAlgo`.
+
+### 4.3. Initial Solution / Repair (`CheapestInsertionRepair`, `IRepairAlgo`)
+
+*   **Purpose:** Used both to generate the initial solution for ILS and to repair partial solutions during perturbation.
+*   **Method:** Likely implements a cheapest insertion heuristic, potentially using a `RestrictedCandidateList` to manage candidates.
+
+### 4.4. Local Search (LS) (`src/local_search/`)
+
+*   **Approach:** Employs a two-level Random Variable Neighborhood Descent (RVND) strategy.
+*   **`InterRVND`:** Manages the search across *inter-route* neighborhoods (operating between different routes). It iterates through a shuffled list of inter-route neighborhood operators, applying the first improving move found. Critically, it also invokes `IntraRVND` after applying an inter-route move to optimize the affected routes internally.
+    *   **Inter-Route Neighborhoods Used:**
+        *   `InterReinsertionNeigh<1>` / `<2>`: Move 1 or 2 consecutive customers from one route to another.
+        *   `InterSwapNeigh<1, 1>` / `<1, 2>`: Swap 1 customer from one route with 1 or 2 from another.
+        *   `InterTwoOptNeigh`: Performs a 2-opt move between two routes.
+*   **`IntraRVND`:** Manages the search across *intra-route* neighborhoods (operating within a single route). It iterates through a shuffled list of intra-route neighborhood operators, applying the first improving move found.
+    *   **Intra-Route Neighborhoods Used:**
+        *   `IntraReinsertionNeigh<1>` / `<2>`: Move 1 or 2 consecutive customers within the same route.
+        *   `IntraSwapNeigh<1, 1>` / `<1, 2>` / `<2, 2>`: Swap customers within the same route.
+        *   `IntraTwoOptNeigh`: Performs a 2-opt move within a route.
+        *   `NewRouteReinsertionNeigh<1>`: Moves a customer to a potentially new route (if beneficial).
+*   **Moves (`IMove`, `*Move.h`):** Represent the data and logic required to evaluate and apply a specific neighborhood move (e.g., storing indices, calculating cost delta).
+*   **Statistics (`MoveStatistics`):** Likely used to track the frequency and effectiveness of different move types during the search.
+
+### 4.5. Perturbation (`DestroyAndRepairAlgo`, `IPerturbationAlgo`)
+
+*   **Purpose:** To escape local optima found by the Local Search by significantly modifying the current solution.
+*   **Method:** Implements a Destroy and Repair strategy:
+    1.  **Destroy:** Remove a portion of the solution using one or more destroy operators (`MultiDestroyAlgo`).
+    2.  **Repair:** Reconstruct the solution using a repair heuristic (`CheapestInsertionRepair`).
+
+### 4.6. Destroy Operators (`src/algos/destroy/`)
+
+*   **Interface:** `DestroyAlgo` (assumed).
+*   **`MultiDestroyAlgo`:** Selects and applies one of the configured destroy operators probabilistically or sequentially.
+*   **Operators Used:**
+    *   `RandomRouteRemoval`: Removes entire routes randomly.
+    *   `RelatedVertexRemoval`: Removes vertices that are "related" (e.g., close to each other) based on some criteria.
+    *   `BiasedVertexRemoval`: Removes vertices based on a bias, potentially favoring vertices that contribute highly to the cost or violation.
+
+### 4.7. Set Partitioning (SP) (`SetPartitioning`)
+
+*   **Purpose:** An exact method used as a post-processing step to find the optimal combination of *feasible routes* discovered during the ILS phase and stored in `RoutePools`.
+*   **Method:** Formulates the problem as a Set Partitioning integer program (select a subset of routes such that each customer/satellite is visited exactly once, minimizing total cost).
+*   **Dependency:** Requires an external solver, typically CPLEX (indicated by `cmake/FindCPLEX.cmake`).
+*   **Input:** `RoutePools` generated by ILS.
+*   **Output:** An optimal solution *considering only the routes in the pool*. May or may not be better than the best ILS solution if the optimal routes weren't found by ILS.
+
+## 5. Build Process
+
+*   **System:** CMake (`CMakeLists.txt`).
+*   **Configuration:** Uses CMake Presets (`CMakePresets.json`) for managing different build configurations (e.g., debug, release, testing). Common presets might include `debug`, `release`, `test`.
+*   **Dependencies:**
+    *   C++23 compliant compiler (GCC, Clang, MSVC).
+    *   CMake (version specified in `CMakeLists.txt`).
+    *   GoogleTest (fetched via CMake FetchContent, usually).
+    *   CPLEX (Optional, required for the Set Partitioning phase). The `cmake/FindCPLEX.cmake` module helps locate the CPLEX installation.
+*   **Building:** Use standard CMake workflow with presets, e.g.:
+    ```bash
+    # Configure (e.g., using release preset)
+    cmake --preset release
+    # Build
+    cmake --build --preset release
+    ```
+*   **Output Directories:**
+    *   Build files: `out/build/{presetName}`
+    *   Executable: `out/build/{presetName}/`
+    *   Runtime output (JSON results): `out/` (or as specified by `-o` parameter).
+*   **Adding New Files:**
+    1.  Add the new `.h` and `.cpp` files to the appropriate target in the relevant `CMakeLists.txt` (`src/CMakeLists.txt` or `tests/CMakeLists.txt`).
+    2.  Re-run CMake configuration (`cmake --preset <your_preset>`) to update the build system.
+
+## 6. Testing Strategy (`tests/`)
+
+*   **Framework:** GoogleTest.
+*   **Structure:** The `tests/` directory mirrors the `src/` directory structure.
+*   **Naming:** Test files and CMake targets typically end with `Test` (e.g., `RouteTest.cpp`, target `RouteTest`).
+*   **Execution:** Run tests using CTest via CMake workflow presets:
+    ```bash
+    # Configure and build tests (using a test-enabled preset)
+    cmake --preset test
+    cmake --build --preset test
+    # Run tests
+    ctest --preset test
+    # Alternatively, use the workflow preset if defined
+    cmake --workflow --preset test
+    ```
+*   **Test Data:** When using sample data for tests, ensure vertex indices and demands strictly follow the project's **Vertex Indexing Pattern**.
+
+## 7. Visualization Tool (`viz/`)
+
+*   **Purpose:** A separate web-based tool to visualize solution files (JSON format) generated by the C++ solver. Allows inspection of first and second echelon routes, summary results, and solution history.
+*   **Technology Stack:**
+    *   Python
+    *   Dash (web framework)
+    *   Plotly (charting library)
+    *   Dash AG Grid (interactive tables)
+    *   Pandas (data manipulation)
+    *   Redis (caching, optional but recommended via Docker Compose)
+    *   Docker / Docker Compose (for containerization and easy setup)
+*   **Independence:** The visualization tool is independent of the C++ codebase; it only consumes the JSON output.
+*   **Running:** The recommended way to run the tool is using Docker Compose:
+    ```bash
+    cd viz/
+    docker-compose up -d
+    ```
+    Access the tool via `http://localhost:8052` (or the configured port).
+*   **Data:** Reads instance data (`.dat` files, potentially copied into the container or mounted) and solution data (`.json` files, typically mounted into `/app/solutions/Heuristic` in the container).
+*   **Features / Views:** The tool provides several views accessible via different URL paths:
+    *   **Home (`/`):** Landing page (content defined in `pages/home.py`).
+    *   **Summary Table (`/summary`):** Displays a summary of results across multiple instances/runs in an interactive table (using `dash-ag-grid`). Logic defined in `pages/summary_table.py`.
+    *   **Solution Graphs (`/{instance_set_name}/{instance_name}/{solution_name}`):** Provides detailed visualization for a selected instance and solution file. This is a dynamic path based on the selected data. Layout defined in `pages/graphs/graphs.py`. Includes components for:
+        *   Selecting the instance/solution file (`views/instance_selector.py`).
+        *   Viewing instance details (`views/instance_details_modal.py`).
+        *   Displaying the first and second echelon routes graphically (`views/instance_graph.py`).
+        *   Showing solution cost/violation history (`views/solution_history_graph.py`).
+        *   Selecting a specific iteration/solution from history (`views/iteration_slider.py`).
+        *   Displaying details of the selected solution (`views/solution_details.py`).

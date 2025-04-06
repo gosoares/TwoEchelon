@@ -52,12 +52,12 @@ class CloseSatellite : public DestroyAlgo {
         }
 
         // 2. Check probability
-        if (rng.draw(closeSatelliteProbability)) {
-            SPDLOG_LOGGER_DEBUG(Logger::algo(), "CloseSatellite: Not in Grace period, but probability check failed.");
-            return {};  // Probability check failed
+        if (!rng.draw(closeSatelliteProbability)) {
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "CloseSatellite: Not in Grace period, but probability draw failed.");
+            return {};  // Probability draw failed
         }
         SPDLOG_LOGGER_DEBUG(
-            Logger::algo(), "CloseSatellite: Not in Grace period, probability check passed. Attempting closure."
+            Logger::algo(), "CloseSatellite: Not in Grace period, probability draw succeeded. Attempting closure."
         );
 
         // 3. Get available satellites from context

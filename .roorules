@@ -103,9 +103,10 @@ graph TD
     *   `availableSatellites`: `std::vector<int>` storing IDs of currently available satellites (synchronized with `closedSatellites`).
     *   `iterationsWithoutImprovement`: `int` counter for iterations since the last global improvement.
     *   `iterationsSinceGraceTrigger`: `int` counter for iterations since the grace period condition was last met *and* successfully acted upon.
-    *   `inGracePeriod()`: `bool` whether or not in the grace period. false indicates a grace action *could* be attempted in the current iteration. Checked by diversification operators like `CloseSatellite`. Reset when a grace action is performed.
-    *   `openAllSatellites()`: Resets the state by moving all IDs from `closedSatellites` back into `availableSatellites` and clearing `closedSatellites`. Called at the start of each ILS outer iteration.
+    *   `inGracePeriod()`: `bool` whether or not in the grace period. false indicates a grace action *could* be attempted in the current iteration. Checked by diversification operators like `CloseSatellite` and `OpenSatellites`. Reset when a grace action is performed.
+    *   `openAllSatellites()`: Resets the state by moving all IDs from `closedSatellites` back into `availableSatellites` and clearing `closedSatellites`. Called at the start of each ILS outer iteration and by the `OpenSatellites` operator.
     *   `closeSatellite(int satelliteId)`, `openSatellite(int satelliteId)`: Methods to manage the synchronized state of `closedSatellites` and `availableSatellites`.
+    *   `hasClosedSatellites()`: `bool` checks if the `closedSatellites` set is non-empty.
     *   `isSourceAvailable<V>(int sourceId)`: Templated method to check if a specific source is usable (always true for depot, checks `closedSatellites` for SE satellites).
     *   `getAvailableSources<V>()`: Templated method returning a `std::vector<int>` of currently available source IDs for the given echelon (`{0}` for FE, `availableSatellites` for SE).
 
@@ -234,8 +235,8 @@ sequenceDiagram
 *   **Grace Period Logic:**
     *   ILS manages two counters in `SearchContext`: `iterationsWithoutImprovement` (since last global improvement) and `iterationsSinceGraceTrigger`.
     *   When `iterationsSinceGraceTrigger` reaches `gracePeriodThreshold`, `context.inGracePeriod()` becomes `false`, signaling that a diversification operator *could* run.
-    *   The `IPerturbationAlgo` (specifically, the `CloseSatellite` operator within it) checks `context.inGracePeriod()` and its own probability.
-    *   If `CloseSatellite` successfully executes, it resets `context.iterationsSinceGraceTrigger` counter, which returns to the grace period.
+    *   The `IPerturbationAlgo` (specifically, diversification operators like `CloseSatellite` and `OpenSatellites` within it) checks `context.inGracePeriod()` and their respective probabilities.
+    *   If `CloseSatellite` or `OpenSatellites` successfully executes, it resets `context.iterationsSinceGraceTrigger` counter, returning to the grace period.
     *   Finding a globally improving solution resets both counters.
 
 ### 4.3. Initial Solution / Repair (`CheapestInsertionRepair`, `IRepairAlgo`)
@@ -276,7 +277,8 @@ sequenceDiagram
     *   `RelatedVertexRemoval`: Removes vertices that are "related" (e.g., close to each other).
     *   `BiasedVertexRemoval`: Removes vertices based on a bias (e.g., removal cost).
     *   `RandomRouteRemoval`: Removes entire routes randomly.
-    *   `CloseSatellite`: Checks `context.inGracePeriod()`. If false and probability allows, attempts to close a random open satellite.
+    *   `CloseSatellite`: Checks `context.inGracePeriod()`. If false and probability check (`rng.draw(probability)`) succeeds, attempts to close a random open satellite.
+    *   `OpenSatellites`: Checks `context.inGracePeriod()`. If false, if `context.hasClosedSatellites()` is true, and probability check (`rng.draw(probability)`) succeeds, attempts to open *all* currently closed satellites by calling `context.openAllSatellites()`.
 
 ### 4.7. Set Partitioning (SP) (`SetPartitioning`)
 

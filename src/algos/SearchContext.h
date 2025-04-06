@@ -66,6 +66,12 @@ struct SearchContext {
     void openSatellite(int satelliteId);
 
     /**
+     * @brief Checks if there are any satellites currently marked as closed.
+     * @return true if the closedSatellites set is not empty, false otherwise.
+     */
+    bool hasClosedSatellites() const;
+
+    /**
      * @brief Gets a vector of available source IDs based on the echelon context.
      *
      * @tparam V Vertex type (FeVertex or int) to determine the echelon.

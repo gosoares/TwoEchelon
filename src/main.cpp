@@ -11,6 +11,7 @@
 #include "algos/destroy/BiasedVertexRemoval.h"
 #include "algos/destroy/CloseSatellite.h"
 #include "algos/destroy/MultiDestroyAlgo.h"
+#include "algos/destroy/OpenSatellites.h"
 #include "algos/destroy/RandomRouteRemoval.h"
 #include "algos/destroy/RelatedVertexRemoval.h"
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
@@ -43,8 +44,13 @@ void run(const Data& data, const ExecutionParameters& params) {
     RandomRouteRemoval randomRouteRemoval(rng, params.randomRouteRatio);
     BiasedVertexRemoval biasedVertexRemoval(rng, params.biasedVertexRatio);
     CloseSatellite closeSatellite(rng, params.closeSatelliteProbability);
+    OpenSatellites openSatellites(
+        rng, params.closeSatelliteProbability / static_cast<double>(data.nbSatellites)
+    );  // Added
 
-    MultiDestroyAlgo destroy({relatedVertexRemoval, randomRouteRemoval, biasedVertexRemoval, closeSatellite});
+    MultiDestroyAlgo destroy(
+        {relatedVertexRemoval, randomRouteRemoval, biasedVertexRemoval, closeSatellite, openSatellites}
+    );
 
     DestroyAndRepairAlgo perturbation(destroy, repair);
 

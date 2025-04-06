@@ -43,3 +43,5 @@ void SearchContext::openAllSatellites() {
     }
     closedSatellites.clear();
 }
+
+bool SearchContext::hasClosedSatellites() const { return !closedSatellites.empty(); }

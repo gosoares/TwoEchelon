@@ -1,22 +1,22 @@
 #include "IRepairAlgo.h"
 
-Solution IRepairAlgo::construct(const Data& data) {
+Solution IRepairAlgo::construct(const Data& data, const SearchContext& context) {
     auto solution = Solution(data.nbSatellites);
-    this->completeRepair(solution, data);
+    this->completeRepair(solution, data, context);
     solution.syncStats();
     return solution;
 }
 
-void IRepairAlgo::completeRepair(Solution& solution, const Data& data) {
+void IRepairAlgo::completeRepair(Solution& solution, const Data& data, const SearchContext& context) {
     // repair second echelon routes
-    repair(solution.se, data.se, data.se.demands);
+    repair(solution.se, data.se, context, data.se.demands);
     solution.syncSatelliteDemands();
 
     // repair first echelon routes
-    reconstructFirstEchelon(solution, data);
+    reconstructFirstEchelon(solution, data, context);
 }
 
-void IRepairAlgo::reconstructFirstEchelon(Solution& solution, const Data& data) {
+void IRepairAlgo::reconstructFirstEchelon(Solution& solution, const Data& data, const SearchContext& context) {
     solution.syncSatelliteDemands();
     solution.fe.clear();
     // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
@@ -31,7 +31,8 @@ void IRepairAlgo::reconstructFirstEchelon(Solution& solution, const Data& data) 
     }
 
     // repair first echelon routes with remaining demand
-    repair(solution.fe, data.fe, demands);
+    // Pass the calculated remaining demands and a default context
+    repair(solution.fe, data.fe, context, demands);
 }
 
 std::vector<FeVertex> IRepairAlgo::getMissingVertices(
@@ -47,9 +48,9 @@ std::vector<FeVertex> IRepairAlgo::getMissingVertices(
     return unvisited;
 }
 
-std::vector<int>
-IRepairAlgo::getMissingVertices(const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>&)
-    const {
+std::vector<int> IRepairAlgo::getMissingVertices(
+    const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>&
+) const {
     // Create visited flags array initialized to false
     std::vector<bool> visited(data.destinations.back() + 1, false);
 

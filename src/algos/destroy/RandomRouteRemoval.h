@@ -1,10 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
+#include "algos/SearchContext.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "data/EchelonData.h"
 #include "data/Solution.h"
@@ -48,7 +51,7 @@ struct RandomRouteRemoval : public DestroyAlgo {
         // Calculate actual number of routes to remove (handle edge case)
         const int removeCount = std::min(nbRoutes, static_cast<int>(solution.size()));
 
-        // Sort indices in reverse order to safely remove routes
+        // Sort indices to be removed in reverse order to safely remove routes
         std::sort(indices.begin(), indices.begin() + removeCount, std::greater<>());
 
         // Collect vertices from routes to be removed
@@ -65,9 +68,11 @@ struct RandomRouteRemoval : public DestroyAlgo {
         return removedVertices;
     }
 
-    std::vector<FeVertex> destroy(const EchelonData& d, EchelonSolution<FeVertex>& s) override {
+    std::vector<FeVertex> destroy(const EchelonData& d, SearchContext&, EchelonSolution<FeVertex>& s) override {
         return destroy<FeVertex>(d, s);
     }
 
-    std::vector<int> destroy(const EchelonData& d, EchelonSolution<int>& s) override { return destroy<int>(d, s); }
+    std::vector<int> destroy(const EchelonData& d, SearchContext&, EchelonSolution<int>& s) override {
+        return destroy<int>(d, s);
+    }
 };

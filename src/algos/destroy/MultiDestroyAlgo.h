@@ -1,8 +1,10 @@
 #pragma once
 
 #include <functional>
+#include <iterator>
 #include <vector>
 
+#include "algos/SearchContext.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "data/EchelonData.h"
 #include "data/Solution.h"
@@ -43,13 +45,14 @@ struct MultiDestroyAlgo : public DestroyAlgo {
      * @brief Template implementation for both echelon types
      */
     template <typename V>
-    std::vector<V> destroy(const EchelonData& data, EchelonSolution<V>& solution) {
+    std::vector<V> destroy(const EchelonData& data, SearchContext& context, EchelonSolution<V>& solution) {
         std::vector<V> removedVertices;
-        removedVertices.reserve(data.nbDestinations);  // Reserve max possible size
+        // Estimate required capacity, though exact count is unknown
+        removedVertices.reserve(data.nbDestinations * 0.7);
 
         // Apply each algorithm in sequence
         for (DestroyAlgo& algo : algorithms) {
-            auto newlyRemoved = algo.destroy(data, solution);
+            auto newlyRemoved = algo.destroy(data, context, solution);
             removedVertices.insert(
                 removedVertices.end(),
                 std::make_move_iterator(newlyRemoved.begin()),
@@ -65,21 +68,25 @@ struct MultiDestroyAlgo : public DestroyAlgo {
      * @brief Applies multiple destroy algorithms in sequence to a first echelon solution
      *
      * @param data The echelon data
+     * @param context Current search context
      * @param solution The first echelon solution to be destroyed
      * @return std::vector<FeVertex> All vertices removed from the solution
      */
-    std::vector<FeVertex> destroy(const EchelonData& data, EchelonSolution<FeVertex>& solution) override {
-        return destroy<FeVertex>(data, solution);
+    std::vector<FeVertex> destroy(
+        const EchelonData& data, SearchContext& context, EchelonSolution<FeVertex>& solution
+    ) override {
+        return destroy<FeVertex>(data, context, solution);
     }
 
     /**
      * @brief Applies multiple destroy algorithms in sequence to a second echelon solution
      *
      * @param data The echelon data
+     * @param context Current search context
      * @param solution The second echelon solution to be destroyed
      * @return std::vector<int> All vertices removed from the solution
      */
-    std::vector<int> destroy(const EchelonData& data, EchelonSolution<int>& solution) override {
-        return destroy<int>(data, solution);
+    std::vector<int> destroy(const EchelonData& data, SearchContext& context, EchelonSolution<int>& solution) override {
+        return destroy<int>(data, context, solution);
     }
 };

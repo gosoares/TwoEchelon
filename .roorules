@@ -67,6 +67,11 @@ graph TD
 
 ## 3. Core Data Structures (`src/data/`)
 
+### 3.0 Coding Conventions
+
+*   **Naming:** Use `camelCase` for variables, function names, and data members. Use `PascalCase` for class and struct names. Use `UPPER_SNAKE_CASE` for constants and enum members.
+
+
 *   **`Data`:** Loads and holds the raw instance data (coordinates, demands, vehicle info) parsed from input files.
 *   **`EchelonData`:** Contains static problem data specific to a single echelon (e.g., distance matrix subset, demands subset, vehicle capacity).
 *   **`Vertex` / `FeVertex`:**
@@ -93,6 +98,16 @@ graph TD
     *   Each entry (`PoolRoute`) stores route details and the cost of the *best* feasible solution it was part of.
     *   Used as input for the Set Partitioning phase.
 *   **`SolutionHistory`:** Records solutions found during the search process, including iteration number and timestamp.
+*   **`SearchContext` (`src/algos/SearchContext.h`):** Holds dynamic state relevant to the search process, managed by `IteratedLocalSearchAlgo`. Uses default constructor. Initial population of `availableSatellites` happens in `ILS::run`.
+    *   `closedSatellites`: `std::unordered_set<int>` containing IDs of satellites temporarily unavailable.
+    *   `availableSatellites`: `std::vector<int>` storing IDs of currently available satellites (synchronized with `closedSatellites`).
+    *   `iterationsWithoutImprovement`: `int` counter for iterations since the last global improvement.
+    *   `iterationsSinceGraceTrigger`: `int` counter for iterations since the grace period condition was last met *and* successfully acted upon.
+    *   `inGracePeriod()`: `bool` whether or not in the grace period. false indicates a grace action *could* be attempted in the current iteration. Checked by diversification operators like `CloseSatellite`. Reset when a grace action is performed.
+    *   `openAllSatellites()`: Resets the state by moving all IDs from `closedSatellites` back into `availableSatellites` and clearing `closedSatellites`. Called at the start of each ILS outer iteration.
+    *   `closeSatellite(int satelliteId)`, `openSatellite(int satelliteId)`: Methods to manage the synchronized state of `closedSatellites` and `availableSatellites`.
+    *   `isSourceAvailable<V>(int sourceId)`: Templated method to check if a specific source is usable (always true for depot, checks `closedSatellites` for SE satellites).
+    *   `getAvailableSources<V>()`: Templated method returning a `std::vector<int>` of currently available source IDs for the given echelon (`{0}` for FE, `availableSatellites` for SE).
 
 ### 3.1 Data Structure Relationships
 
@@ -109,7 +124,7 @@ classDiagram
     RoutePools *-- RoutePool_int: se
     RoutePool *-- PoolRoute: routes
     Route_V *-- V_T: vertices
-    
+
     class Solution["Solution"] {
     }
     class EchelonSolution_FeVertex["EchelonSolution<FeVertex>"] {
@@ -159,6 +174,14 @@ classDiagram
     note for int_t "Used in SeRoute"
 ```
 
+### 3.2 Core Utilities (`src/util/`)
+
+*   **`RNG`:** Provides a centralized and seedable random number generator (using `std::mt19937`) for various stochastic aspects of the algorithms, such as shuffling in RVND, probabilistic choices in destroy/repair operators, and weighted selections. Ensures reproducibility when a seed is provided.
+*   **`JsonSerializer`:** Handles the serialization of execution results (parameters, solution history, route pools, etc.) into the standard JSON output format consumed by the visualization tool.
+*   **`Logger`:** Configures and provides access to the logging framework (`spdlog`) used throughout the application for debugging and informational output.
+*   **`Validators`:** Contains functions for validating input data and solution integrity.
+*   **`ExecutionParameters`:** Struct holding parameters parsed from command-line arguments.
+
 ## 4. Algorithms & Execution Flow (`src/algos/`, `src/local_search/`, `src/main.cpp`)
 
 ### 4.1. Main Execution Flow (`main.cpp`)
@@ -204,15 +227,21 @@ sequenceDiagram
 *   **Workflow:**
     1.  Generate an initial feasible solution (using Repair/Construction).
     2.  Improve the solution using Local Search (InterRVND + IntraRVND).
-    3.  If a local optimum is reached, apply Perturbation (Destroy + Repair) to escape.
+    3.  If a local optimum is reached, apply Perturbation (Destroy + Repair) and/or specific diversification strategies (like Close/Open Satellite) to escape.
     4.  Decide whether to accept the new solution (Acceptance Criterion - typically if better).
     5.  Repeat steps 2-4 until stopping criteria are met (max iterations, max iterations without improvement, time limit).
-*   **Components:** Relies on `IRepairAlgo`, `InterRVND`, and `IPerturbationAlgo`.
+*   **Components:** Relies on `IRepairAlgo`, `InterRVND`, `IPerturbationAlgo` (typically `DestroyAndRepairAlgo`). Manages a `SearchContext` object containing all dynamic search state.
+*   **Grace Period Logic:**
+    *   ILS manages two counters in `SearchContext`: `iterationsWithoutImprovement` (since last global improvement) and `iterationsSinceGraceTrigger`.
+    *   When `iterationsSinceGraceTrigger` reaches `gracePeriodThreshold`, `context.inGracePeriod()` becomes `false`, signaling that a diversification operator *could* run.
+    *   The `IPerturbationAlgo` (specifically, the `CloseSatellite` operator within it) checks `context.inGracePeriod()` and its own probability.
+    *   If `CloseSatellite` successfully executes, it resets `context.iterationsSinceGraceTrigger` counter, which returns to the grace period.
+    *   Finding a globally improving solution resets both counters.
 
 ### 4.3. Initial Solution / Repair (`CheapestInsertionRepair`, `IRepairAlgo`)
 
 *   **Purpose:** Used both to generate the initial solution for ILS and to repair partial solutions during perturbation.
-*   **Method:** Likely implements a cheapest insertion heuristic, potentially using a `RestrictedCandidateList` to manage candidates.
+*   **Method:** Implements a cheapest insertion heuristic. Uses `SearchContext` to check `isSourceAvailable` before inserting into existing routes or creating new ones.
 
 ### 4.4. Local Search (LS) (`src/local_search/`)
 
@@ -233,19 +262,21 @@ sequenceDiagram
 
 ### 4.5. Perturbation (`DestroyAndRepairAlgo`, `IPerturbationAlgo`)
 
-*   **Purpose:** To escape local optima found by the Local Search by significantly modifying the current solution.
+*   **Purpose:** To escape local optima found by the Local Search by significantly modifying the current solution using standard destroy/repair operators.
 *   **Method:** Implements a Destroy and Repair strategy:
     1.  **Destroy:** Remove a portion of the solution using one or more destroy operators (`MultiDestroyAlgo`).
     2.  **Repair:** Reconstruct the solution using a repair heuristic (`CheapestInsertionRepair`).
+*   **Context:** Receives and passes the `SearchContext` to both the destroy and repair steps.
 
 ### 4.6. Destroy Operators (`src/algos/destroy/`)
 
-*   **Interface:** `DestroyAlgo` (assumed).
-*   **`MultiDestroyAlgo`:** Selects and applies one of the configured destroy operators probabilistically or sequentially.
-*   **Operators Used:**
+*   **Interface:** `DestroyAlgo`.
+*   **`MultiDestroyAlgo`:** Applies a configured sequence of `DestroyAlgo` operators. Passes the `SearchContext` down to each operator it calls.
+*   **Operators Used (typically within `MultiDestroyAlgo`):**
+    *   `RelatedVertexRemoval`: Removes vertices that are "related" (e.g., close to each other).
+    *   `BiasedVertexRemoval`: Removes vertices based on a bias (e.g., removal cost).
     *   `RandomRouteRemoval`: Removes entire routes randomly.
-    *   `RelatedVertexRemoval`: Removes vertices that are "related" (e.g., close to each other) based on some criteria.
-    *   `BiasedVertexRemoval`: Removes vertices based on a bias, potentially favoring vertices that contribute highly to the cost or violation.
+    *   `CloseSatellite`: Checks `context.inGracePeriod()`. If false and probability allows, attempts to close a random open satellite.
 
 ### 4.7. Set Partitioning (SP) (`SetPartitioning`)
 
@@ -276,7 +307,7 @@ sequenceDiagram
     *   Executable: `out/build/{presetName}/`
     *   Runtime output (JSON results): `out/` (or as specified by `-o` parameter).
 *   **Adding New Files:**
-    1.  Add the new `.h` and `.cpp` files to the appropriate target in the relevant `CMakeLists.txt` (`src/CMakeLists.txt` or `tests/CMakeLists.txt`).
+    1.  Add the new `.h` and `.cpp` files to the appropriate target in the relevant `CMakeLists.txt` (`CMakeLists.txt` or `tests/CMakeLists.txt`).
     2.  **IMPORTANT:** Ensure *all* new source files (`.cpp`) and potentially significant header files (`.h`) are added to the correct `set(...)` variable list (e.g., `ALGORITHMS`, `UTILS`, `DATA`) within the main `CMakeLists.txt` or relevant subdirectory `CMakeLists.txt`. Header-only files included by existing sources might not strictly require listing, but listing them improves clarity.
     3.  Re-run CMake configuration (`cmake --preset <your_preset>`) to update the build system.
 ## 6. Testing Strategy (`tests/`)

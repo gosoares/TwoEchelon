@@ -39,3 +39,8 @@ int RNG::getWeightedIndex(const std::vector<double>& weights) {
     std::discrete_distribution<int> dist(weights.begin(), weights.end());
     return dist(this->generator);
 }
+
+bool RNG::draw(double probability) {
+    // Caller is responsible for ensuring probability is in [0.0, 1.0]
+    return this->getRandomDouble() < probability;
+}

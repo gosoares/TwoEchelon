@@ -1,5 +1,6 @@
 #pragma once
 
+#include "algos/SearchContext.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"
 #include "data/Solution.h"
@@ -19,15 +20,17 @@ class IPerturbationAlgo {
      * @brief Perturbs an echelon solution (first echelon)
      *
      * @param solution The first echelon solution to be perturbed
+     * @param context The current search context (e.g., closed satellites)
      * @param data The echelon data
      */
-    virtual void perturb(EchelonSolution<FeVertex>& solution, const EchelonData& data) = 0;
+    virtual void perturb(EchelonSolution<FeVertex>& solution, SearchContext& context, const EchelonData& data) = 0;
 
     /**
      * @brief Perturbs an echelon solution (second echelon)
      *
      * @param solution The second echelon solution to be perturbed
+     * @param context The current search context (e.g., closed satellites)
      * @param data The echelon data
      */
-    virtual void perturb(EchelonSolution<int>& solution, const EchelonData& data) = 0;
+    virtual void perturb(EchelonSolution<int>& solution, SearchContext& context, const EchelonData& data) = 0;
 };

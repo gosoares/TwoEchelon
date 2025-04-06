@@ -3,6 +3,11 @@ project(2ECVRP VERSION 0.1.0 LANGUAGES C CXX)
 
 enable_testing()
 
+# C++23 configuration
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 # CPLEX configuration
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 find_package(CPLEX REQUIRED)
@@ -68,6 +73,7 @@ set(DATA
 set(ALGORITHMS
     src/algos/IRepairAlgo.h src/algos/IRepairAlgo.cpp
     src/algos/RestrictedCandidateList.h
+    src/algos/SearchContext.h src/algos/SearchContext.cpp
     src/algos/CheapestInsertionRepair.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
     src/algos/SetPartitioning.h
@@ -77,6 +83,7 @@ set(ALGORITHMS
     src/algos/destroy/RelatedVertexRemoval.h
     src/algos/destroy/BiasedVertexRemoval.h
     src/algos/destroy/MultiDestroyAlgo.h
+    src/algos/destroy/CloseSatellite.h
 
     src/algos/perturbation/IPerturbationAlgo.h
     src/algos/perturbation/DestroyAndRepairAlgo.h

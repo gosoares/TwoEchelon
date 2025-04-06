@@ -1,5 +1,9 @@
 #include "IteratedLocalSearchAlgo.h"
 
+#include <memory>
+#include <ranges>  // Added for std::ranges::copy
+#include <vector>
+
 #include "util/Logger.h"
 
 Solution IteratedLocalSearchAlgo::run(const Data& data) {
@@ -12,47 +16,65 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Iteration {}/{}", it + 1, this->maxIterations);
 
         // Generate initial solution using construction heuristic
-        Solution currentSolution = this->constructionAlgo.construct(data);
+        Solution currentSolution = this->repairAlgo.construct(data, context);
         Solution bestSolution = currentSolution;
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Initial solution: {}", currentSolution.costViol);
 
-        // Local search iterations
-        int noImprovementCount = 0;
-        while (noImprovementCount < this->maxNoImprovementIterations && data.elapsedTime() < this->timeLimit) {
+        // Reset context state at the start of each outer iteration
+        this->context.openAllSatellites();
+        this->context.iterationsWithoutImprovement = 0;
+        this->context.iterationsSinceGraceTrigger = 0;
+
+        while (this->context.iterationsWithoutImprovement < this->maxNoImprovementIterations &&
+               data.elapsedTime() < this->timeLimit) {
             // Perform local search on the second echelon routes
             this->localSearchAlgo.improve(currentSolution.se, data.se);
 
             // Reconstruct first echelon routes and improve them
-            this->constructionAlgo.reconstructFirstEchelon(currentSolution, data);
+            this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
             this->localSearchAlgo.improve(currentSolution.fe, data.fe);
             currentSolution.syncStats();
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);
 
-            // Check if the current solution is better than the best found so far
+            // --- Check for Improvement ---
             if (currentSolution.costViol < bestSolution.costViol) {
                 SPDLOG_LOGGER_DEBUG(Logger::algo(), "Found better solution: {}", currentSolution.costViol);
                 bestSolution = currentSolution;
-                noImprovementCount = 0;         // Reset counter on improvement
+                context.iterationsWithoutImprovement = 0;  // Reset stagnation counter
+
+                // Reset grace period state on improvement
+                context.iterationsSinceGraceTrigger = 0;
                 routePools.push(bestSolution);  // Store the best solution in the route pools
             } else {
-                ++noImprovementCount;  // Increment counter on no improvement
+                // --- No Improvement Found ---
+                context.iterationsWithoutImprovement++;  // Increment stagnation counter
+                context.iterationsSinceGraceTrigger++;   // Increment grace trigger counter
+
                 SPDLOG_LOGGER_DEBUG(
-                    Logger::algo(), "No improv: {}/{}", noImprovementCount, this->maxNoImprovementIterations
+                    Logger::algo(),
+                    "No improv: {}/{}, Grace counter: {}",
+                    context.iterationsWithoutImprovement,
+                    this->maxNoImprovementIterations,
+                    context.iterationsSinceGraceTrigger
                 );
             }
 
-            SPDLOG_LOGGER_DEBUG(Logger::algo(), "Perturbing solution");
-            this->perturbationAlgo.perturb(currentSolution.se, data.se);
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
+            this->perturbationAlgo.perturb(currentSolution.se, context, data.se);
+
+            // Sync stats after perturbation/repair
             for (auto& route : currentSolution.se) route.syncStats(data.se);
         }
 
-        // Update the best global solution if the current one is better
+        // Record the best solution found *during this outer iteration*
         this->solutionHistory.emplace_back(
             bestSolution, std::make_unique<MoveStatistics>(MoveStatistics::instance()), it + 1, data.elapsedTime()
         );
-        MoveStatistics::reset();
+        MoveStatistics::reset();  // Reset stats for next outer iteration
+
+        // Update the overall best global solution if the best from this iteration is better
         if (bestSolution.costViol < bestGlobalSolution.costViol) {
-            SPDLOG_LOGGER_INFO(Logger::algo(), "{}", this->solutionHistory.back());
+            SPDLOG_LOGGER_INFO(Logger::algo(), "{}", this->solutionHistory.back());  // Log details of new best
             bestGlobalSolution = bestSolution;
         }
     }

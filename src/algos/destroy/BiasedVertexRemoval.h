@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "algos/SearchContext.h"  // Include SearchContext
 #include "algos/destroy/DestroyAlgo.h"
 #include "data/EchelonData.h"
 #include "data/Solution.h"
@@ -110,14 +111,16 @@ struct BiasedVertexRemoval : public DestroyAlgo {
     /**
      * @brief Destroy method for first echelon solutions
      */
-    std::vector<FeVertex> destroy(const EchelonData& data, EchelonSolution<FeVertex>& solution) override {
+    std::vector<FeVertex> destroy(
+        const EchelonData& data, SearchContext&, EchelonSolution<FeVertex>& solution
+    ) override {
         return destroy<FeVertex>(data, solution);
     }
 
     /**
      * @brief Destroy method for second echelon solutions
      */
-    std::vector<int> destroy(const EchelonData& data, EchelonSolution<int>& solution) override {
+    std::vector<int> destroy(const EchelonData& data, SearchContext&, EchelonSolution<int>& solution) override {
         return destroy<int>(data, solution);
     }
 };

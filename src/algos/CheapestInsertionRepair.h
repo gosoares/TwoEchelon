@@ -2,9 +2,10 @@
 #define CHEAPEST_INSERTION_REPAIR_H
 #pragma once
 
-#include <algorithm>  // for std::max and std::min
+#include <algorithm>
 
 #include "algos/IRepairAlgo.h"
+#include "algos/SearchContext.h"
 #include "data/CostViol.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"
@@ -28,16 +29,30 @@ struct CheapestInsertionRepair : public IRepairAlgo {
      * @tparam V Type of vertex (int for second echelon, FeVertex for first echelon)
      * @param routes Routes to be repaired
      * @param data Data specific to the echelon
-     * @param demands Demand for each vertex
+     * @param context The current search context (e.g., closed satellites).
+     * @param demands Vector indicating the remaining demand for each destination vertex.
      */
     template <typename V>
-    void repair(EchelonSolution<V>& sol, const EchelonData& data, const std::vector<int>& demands);
+    void repair(
+        EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, const std::vector<int>& demand
+    );
 
-    void repair(EchelonSolution<FeVertex>& sol, const EchelonData& data, const std::vector<int>& demands) override {
-        return repair<FeVertex>(sol, data, demands);
+    // Override methods to match the new IRepairAlgo interface
+    void repair(
+        EchelonSolution<FeVertex>& sol,
+        const EchelonData& data,
+        const SearchContext& context,
+        const std::vector<int>& demands
+    ) override {
+        return repair<FeVertex>(sol, data, context, demands);
     }
-    void repair(EchelonSolution<int>& sol, const EchelonData& data, const std::vector<int>& demands) override {
-        return repair<int>(sol, data, demands);
+    void repair(
+        EchelonSolution<int>& sol,
+        const EchelonData& data,
+        const SearchContext& context,
+        const std::vector<int>& demands
+    ) override {
+        return repair<int>(sol, data, context, demands);
     }
 
     /**
@@ -46,7 +61,9 @@ struct CheapestInsertionRepair : public IRepairAlgo {
      * @tparam V Type of vertex (int for second echelon, FeVertex for first echelon)
      */
     template <typename V>
-    void cheapestInsertion(EchelonSolution<V>& sol, const EchelonData& data, V vertex) const;
+    void cheapestInsertion(
+        EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, V vertex
+    ) const;
 
    private:
     RNG& rng;
@@ -66,18 +83,21 @@ struct CheapestInsertionRepair : public IRepairAlgo {
 
 template <typename V>
 void CheapestInsertionRepair::repair(
-    EchelonSolution<V>& sol, const EchelonData& data, const std::vector<int>& demands
+    EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, const std::vector<int>& demands
 ) {
+    // Get vertices to insert based on remaining demands
     std::vector<V> unvisited = getMissingVertices(sol, data, demands);
     rng.shuffle(unvisited.begin(), unvisited.end());
 
     for (const auto vertex : unvisited) {
-        cheapestInsertion(sol, data, vertex);
+        cheapestInsertion(sol, data, context, vertex);
     }
 }
 
 template <typename V>
-void CheapestInsertionRepair::cheapestInsertion(EchelonSolution<V>& sol, const EchelonData& data, V vertex) const {
+void CheapestInsertionRepair::cheapestInsertion(
+    EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, V vertex
+) const {
     auto cheapestCostViol = CostViol::infinite();
     Route<V>* insertionRoute = nullptr;  // route to insert the vertex, if nullptr, new route
     int insertionPos = -1;
@@ -102,7 +122,9 @@ void CheapestInsertionRepair::cheapestInsertion(EchelonSolution<V>& sol, const E
 
     // if theres available vehicles, check the cost of inserting the vertex in a new route
     if (sol.size() < data.nbVehicles) {
-        for (auto source : data.sources) {
+        // Iterate over sources available in the current context for this echelon
+        for (int source : context.getAvailableSources<V>()) {
+            // No need to check isSourceAvailable here, as getAvailableSources handles it.
             // check if the source has available vehicles
             if (sol.nbFromSource(source) >= data.maxVehiclesPerSource) continue;
 

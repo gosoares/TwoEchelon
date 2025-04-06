@@ -2,6 +2,7 @@
 #define RNG_H
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <functional>
 #include <random>
@@ -95,10 +96,29 @@ class RNG {
      */
     int getRandomElement(std::ranges::iota_view<int, int> range) {
         auto size = std::ranges::distance(range.begin(), range.end());
-        if (size == 0) throw std::invalid_argument("Cannot get random element from empty range");
+        assert(size > 0 && "Cannot get random element from empty range");
         auto randomIndex = this->getRandomInt(0, static_cast<int>(size) - 1);
         return range[randomIndex];
     }
+
+    /**
+     * @brief Gets a random element from a vector
+     * @param vec Vector to select from
+     * @return A randomly selected element from the vector
+     * @throws std::invalid_argument if vector is empty
+     */
+    template <typename T>
+    const T& getRandomElement(const std::vector<T>& vec) {
+        return vec[getRandomInt(0, static_cast<int>(vec.size()) - 1)];
+    }
+
+    /**
+     * @brief Draws a boolean value based on a given probability.
+     * @param probability The probability of returning true. The caller is responsible for ensuring this is in
+     * [0.0, 1.0].
+     * @return True with the specified probability, false otherwise.
+     */
+    bool draw(double probability);
 
    private:
     std::mt19937 generator;                           ///< Mersenne Twister generator

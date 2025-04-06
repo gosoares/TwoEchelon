@@ -1,9 +1,15 @@
 #include <fmt/ostream.h>
 
+#include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
 #include "algos/CheapestInsertionRepair.h"
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/SetPartitioning.h"
 #include "algos/destroy/BiasedVertexRemoval.h"
+#include "algos/destroy/CloseSatellite.h"
 #include "algos/destroy/MultiDestroyAlgo.h"
 #include "algos/destroy/RandomRouteRemoval.h"
 #include "algos/destroy/RelatedVertexRemoval.h"
@@ -22,6 +28,7 @@
 #include "util/ExecutionParameters.h"
 #include "util/JsonSerializer.h"
 #include "util/Logger.h"
+#include "util/RNG.h"
 #include "util/Validators.h"
 
 void run(const Data& data, const ExecutionParameters& params) {
@@ -31,13 +38,17 @@ void run(const Data& data, const ExecutionParameters& params) {
     RNG rng(params.seed);
     CheapestInsertionRepair repair(rng);
 
-    RelatedVertexRemoval relatedVertexRemoval(rng, 0.2);
-    RandomRouteRemoval randomRouteRemoval(rng, 0.35);
-    BiasedVertexRemoval biasedVertexRemoval(rng, 0.25);
-    MultiDestroyAlgo destroy({relatedVertexRemoval, randomRouteRemoval, biasedVertexRemoval});
+    // Instantiate Destroy Operators
+    RelatedVertexRemoval relatedVertexRemoval(rng, params.relatedVertexRatio);
+    RandomRouteRemoval randomRouteRemoval(rng, params.randomRouteRatio);
+    BiasedVertexRemoval biasedVertexRemoval(rng, params.biasedVertexRatio);
+    CloseSatellite closeSatellite(rng, params.closeSatelliteProbability);
+
+    MultiDestroyAlgo destroy({relatedVertexRemoval, randomRouteRemoval, biasedVertexRemoval, closeSatellite});
 
     DestroyAndRepairAlgo perturbation(destroy, repair);
 
+    // Instantiate Local Search Neighborhoods
     std::vector<std::unique_ptr<IntraNeighborhood>> intraNeighs;
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 1>>());
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 2>>());
@@ -57,16 +68,9 @@ void run(const Data& data, const ExecutionParameters& params) {
     IntraRVND intraRVND(rng, intraNeighs);
     InterRVND interRVND(rng, interNeighs, intraRVND);
 
+    // Instantiate ILS
     RoutePools routePools;
-    IteratedLocalSearchAlgo ils(
-        repair,
-        interRVND,
-        perturbation,
-        routePools,
-        params.maxIterations,
-        params.maxNoImprovementIterations,
-        params.timeLimit * 1000
-    );
+    IteratedLocalSearchAlgo ils(rng, repair, interRVND, perturbation, routePools, data.satellites, params);
 
     // Run ILS
     auto ilsSolution = ils.run(data);
@@ -74,7 +78,7 @@ void run(const Data& data, const ExecutionParameters& params) {
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);
 
     // Run set partitioning
-    const int spTimeLimit = std::max(0, params.timeLimit * 1000 - static_cast<int>(ilsTime)) / 1000;
+    const int spTimeLimit = std::max(0, params.timeLimit - static_cast<int>(ilsTime)) / 1000;
     SPDLOG_LOGGER_INFO(Logger::algo(), "SpTimeLimit: {} s", spTimeLimit);
     SetPartitioning setPartitioning(data, routePools.fe, routePools.se);
     auto spResult = setPartitioning.run(spTimeLimit);

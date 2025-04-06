@@ -1,10 +1,14 @@
 #pragma once
 
+#include <vector>
+
 #include "algos/IRepairAlgo.h"
+#include "algos/SearchContext.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "algos/perturbation/IPerturbationAlgo.h"
-#include "data/Data.h"
+#include "data/EchelonData.h"
 #include "data/Solution.h"
+#include "data/Vertex.h"
 
 /**
  * @brief Implementation of a perturbation algorithm that combines destroy and repair operations
@@ -31,8 +35,8 @@ struct DestroyAndRepairAlgo : public IPerturbationAlgo {
      * @brief Template implementation for both echelon types
      */
     template <typename V>
-    void perturb(EchelonSolution<V>& solution, const EchelonData& data) {
-        auto removedVertices = this->destroyAlgo.destroy(data, solution);
+    void perturb(EchelonSolution<V>& solution, SearchContext& context, const EchelonData& data) {
+        auto removedVertices = this->destroyAlgo.destroy(data, context, solution);
 
         // Calculate demands for removed vertices
         std::vector<int> demands(data.demands);
@@ -40,18 +44,19 @@ struct DestroyAndRepairAlgo : public IPerturbationAlgo {
             demands[VertexTraits<V>::id(vertex)] = data.getDeliveredDemand(vertex);
         }
 
-        // Repair solution with updated demands
-        this->repairAlgo.repair(solution, data, demands);
+        // Repair solution with updated demands and context
+        this->repairAlgo.repair(solution, data, context, demands);
     }
 
     /**
      * @brief Perturbs a first echelon solution by destroying and repairing it
      *
      * @param solution The first echelon solution to be perturbed
+     * @param context The current search context
      * @param data The echelon data
      */
-    void perturb(EchelonSolution<FeVertex>& solution, const EchelonData& data) override {
-        perturb<FeVertex>(solution, data);
+    void perturb(EchelonSolution<FeVertex>& solution, SearchContext& context, const EchelonData& data) override {
+        perturb<FeVertex>(solution, context, data);
     }
 
     /**
@@ -59,6 +64,9 @@ struct DestroyAndRepairAlgo : public IPerturbationAlgo {
      *
      * @param solution The second echelon solution to be perturbed
      * @param data The echelon data
+     * @param context The current search context
      */
-    void perturb(EchelonSolution<int>& solution, const EchelonData& data) override { perturb<int>(solution, data); }
+    void perturb(EchelonSolution<int>& solution, SearchContext& context, const EchelonData& data) override {
+        perturb<int>(solution, context, data);
+    }
 };

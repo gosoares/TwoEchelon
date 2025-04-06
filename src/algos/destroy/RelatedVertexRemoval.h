@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "algos/SearchContext.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "data/EchelonData.h"
 #include "data/Solution.h"
@@ -85,9 +86,11 @@ struct RelatedVertexRemoval : public DestroyAlgo {
         return removedVertices;
     }
 
-    std::vector<FeVertex> destroy(const EchelonData& d, EchelonSolution<FeVertex>& s) override {
+    std::vector<FeVertex> destroy(const EchelonData& d, SearchContext&, EchelonSolution<FeVertex>& s) override {
         return destroy<FeVertex>(d, s);
     }
 
-    std::vector<int> destroy(const EchelonData& d, EchelonSolution<int>& s) override { return destroy<int>(d, s); }
+    std::vector<int> destroy(const EchelonData& d, SearchContext&, EchelonSolution<int>& s) override {
+        return destroy<int>(d, s);
+    }
 };

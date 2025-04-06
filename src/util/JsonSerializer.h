@@ -48,7 +48,12 @@ struct JsonSerializer {
             {"seed", params.seed},
             {"max_iterations", params.maxIterations},
             {"max_no_improvement_iterations", params.maxNoImprovementIterations},
-            {"time_limit", params.timeLimit * 1000}  // Convert to milliseconds
+            {"time_limit", params.timeLimit},
+            {"related_vertex_ratio", params.relatedVertexRatio},
+            {"random_route_ratio", params.randomRouteRatio},
+            {"biased_vertex_ratio", params.biasedVertexRatio},
+            {"close_satellite_probability", params.closeSatelliteProbability},
+            {"grace_period_threshold", params.gracePeriodThreshold}
         };
 
         j["sp_result"] = {

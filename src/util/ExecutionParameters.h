@@ -13,8 +13,17 @@ struct ExecutionParameters {
     unsigned int seed;
     int maxIterations;
     int maxNoImprovementIterations;
-    int timeLimit;  // in seconds
+    int timeLimit;  // in milliseconds
     std::filesystem::path outputFile;
+
+    // Parameters for Destroy Operators
+    double relatedVertexRatio;
+    double randomRouteRatio;
+    double biasedVertexRatio;
+    double closeSatelliteProbability;
+
+    int gracePeriodThreshold;
+
     spdlog::level::level_enum logLevel;
 
     static ExecutionParameters fromArgs(int argc, const char* argv[]) {
@@ -41,6 +50,18 @@ struct ExecutionParameters {
             .nargs(1)
             .scan<'i', int>();
 
+        program.add_argument("--grace-threshold")
+            .help("iterations without improvement to exit grace period for close satellite")
+            .default_value(20)
+            .nargs(1)
+            .scan<'i', int>();
+
+        program.add_argument("--close-prob")
+            .help("probability to attempt close satellite when not in grace period")
+            .default_value(0.2)
+            .nargs(1)
+            .scan<'g', double>();
+
         program.add_argument("-l", "--log-level")
             .help("log level")
             .default_value("info")
@@ -57,6 +78,24 @@ struct ExecutionParameters {
             .default_value(600)
             .scan<'i', int>();
 
+        program.add_argument("--related-ratio")
+            .help("Ratio of related vertices to remove during perturbation")
+            .default_value(0.2)  // Same as member default
+            .nargs(1)
+            .scan<'g', double>();
+
+        program.add_argument("--random-route-ratio")
+            .help("Ratio of random routes to remove during perturbation")
+            .default_value(0.35)  // Same as member default
+            .nargs(1)
+            .scan<'g', double>();
+
+        program.add_argument("--biased-ratio")
+            .help("Ratio of biased vertices to remove during perturbation")
+            .default_value(0.25)  // Same as member default
+            .nargs(1)
+            .scan<'g', double>();
+
         try {
             program.parse_args(argc, argv);
         } catch (const std::runtime_error& err) {
@@ -70,20 +109,32 @@ struct ExecutionParameters {
             .seed = program.get<unsigned int>("seed"),
             .maxIterations = program.get<int>("max-iterations"),
             .maxNoImprovementIterations = program.get<int>("max-no-improvement"),
-            .timeLimit = program.get<int>("time-limit"),
+            .timeLimit = program.get<int>("time-limit") * 1000,  // Convert to milliseconds
             .outputFile = std::filesystem::path(program.get<std::string>("output")),
+            .relatedVertexRatio = program.get<double>("--related-ratio"),
+            .randomRouteRatio = program.get<double>("--random-route-ratio"),
+            .biasedVertexRatio = program.get<double>("--biased-ratio"),
+            .closeSatelliteProbability = program.get<double>("--close-prob"),
+            .gracePeriodThreshold = program.get<int>("--grace-threshold"),
             .logLevel = spdlog::level::from_str(program.get<std::string>("log-level"))
         };
     }
 
     friend std::ostream& operator<<(std::ostream& os, const ExecutionParameters& params) {
         return os << fmt::format(
-                   "instancePath={}, seed={}, maxIterations={}, maxNoImprovementIterations={}, timeLimit={}",
+                   "instancePath={}, seed={}, maxIterations={}, maxNoImprovementIterations={}, timeLimit={}, "
+                   "relatedVertexRatio={}, randomRouteRatio={}, biasedVertexRatio={}, "
+                   "closeSatelliteProbability={}, gracePeriodThreshold={}",
                    params.instancePath,
                    params.seed,
                    params.maxIterations,
                    params.maxNoImprovementIterations,
-                   params.timeLimit
+                   params.timeLimit,
+                   params.relatedVertexRatio,
+                   params.randomRouteRatio,
+                   params.biasedVertexRatio,
+                   params.closeSatelliteProbability,
+                   params.gracePeriodThreshold
                );
     }
 };

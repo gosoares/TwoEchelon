@@ -1,5 +1,6 @@
 #pragma once
 
+#include "algos/SearchContext.h"
 #include "data/EchelonData.h"
 #include "data/Solution.h"
 
@@ -12,9 +13,16 @@ struct DestroyAlgo {
     /**
      * Partially destroys a solution
      * @param data Problem instance data
+     * @param context Current search context
      * @param solution Solution to be partially destroyed
      * @return Vector of removed vertices
      */
-    virtual std::vector<int> destroy(const EchelonData& data, EchelonSolution<int>& solution) = 0;
-    virtual std::vector<FeVertex> destroy(const EchelonData& data, EchelonSolution<FeVertex>& solution) = 0;
+    virtual std::vector<int> destroy(
+        const EchelonData& data, SearchContext& context, EchelonSolution<int>& solution
+    ) = 0;
+    virtual std::vector<FeVertex> destroy(
+        const EchelonData& data, SearchContext& context, EchelonSolution<FeVertex>& solution
+    ) = 0;
+
+    virtual ~DestroyAlgo() = default;
 };

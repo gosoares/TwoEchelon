@@ -277,8 +277,8 @@ sequenceDiagram
     *   Runtime output (JSON results): `out/` (or as specified by `-o` parameter).
 *   **Adding New Files:**
     1.  Add the new `.h` and `.cpp` files to the appropriate target in the relevant `CMakeLists.txt` (`src/CMakeLists.txt` or `tests/CMakeLists.txt`).
-    2.  Re-run CMake configuration (`cmake --preset <your_preset>`) to update the build system.
-
+    2.  **IMPORTANT:** Ensure *all* new source files (`.cpp`) and potentially significant header files (`.h`) are added to the correct `set(...)` variable list (e.g., `ALGORITHMS`, `UTILS`, `DATA`) within the main `CMakeLists.txt` or relevant subdirectory `CMakeLists.txt`. Header-only files included by existing sources might not strictly require listing, but listing them improves clarity.
+    3.  Re-run CMake configuration (`cmake --preset <your_preset>`) to update the build system.
 ## 6. Testing Strategy (`tests/`)
 
 *   **Framework:** GoogleTest.
@@ -316,12 +316,14 @@ sequenceDiagram
     Access the tool via `http://localhost:8052` (or the configured port).
 *   **Data:** Reads instance data (`.dat` files, potentially copied into the container or mounted) and solution data (`.json` files, typically mounted into `/app/solutions/Heuristic` in the container).
 *   **Features / Views:** The tool provides several views accessible via different URL paths:
-    *   **Home (`/`):** Landing page (content defined in `pages/home.py`).
+    *   **Home (`/`):** Currently redirects to the first available Solution Graph view (e.g., `/Set2a/E-n22-k4-s6-17/Optimal`). The intended landing page content is defined in `pages/home.py`.
     *   **Summary Table (`/summary`):** Displays a summary of results across multiple instances/runs in an interactive table (using `dash-ag-grid`). Logic defined in `pages/summary_table.py`.
     *   **Solution Graphs (`/{instance_set_name}/{instance_name}/{solution_name}`):** Provides detailed visualization for a selected instance and solution file. This is a dynamic path based on the selected data. Layout defined in `pages/graphs/graphs.py`. Includes components for:
         *   Selecting the instance/solution file (`views/instance_selector.py`).
         *   Viewing instance details (`views/instance_details_modal.py`).
         *   Displaying the first and second echelon routes graphically (`views/instance_graph.py`).
+        *   *(Note: Currently implemented using static images; interactive graphs are a planned improvement).*
         *   Showing solution cost/violation history (`views/solution_history_graph.py`).
         *   Selecting a specific iteration/solution from history (`views/iteration_slider.py`).
         *   Displaying details of the selected solution (`views/solution_details.py`).
+    *   **Dynamic Loading:** Note that the application uses Dash callbacks extensively. Content, especially graphs and tables, may load dynamically after the initial page structure. Automation tools (like Playwright) might require explicit waits to capture the fully rendered state.

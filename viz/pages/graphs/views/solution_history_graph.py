@@ -62,7 +62,7 @@ class SolutionHistoryFig(go.Figure):
         if bks:
             min_cost = min(min_cost, bks.value)
 
-        cost_padding = (max_cost - min_cost) * 0.05  # 5% padding
+        cost_padding = max(max_cost - min_cost, 1) * 0.05  # 5% padding
 
         # Add cost history line
         self.add_trace(

@@ -42,13 +42,10 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
                 bestSolution = currentSolution;
                 context.iterationsWithoutImprovement = 0;  // Reset stagnation counter
 
-                // Reset grace period state on improvement
-                context.iterationsSinceGraceTrigger = 0;
                 routePools.push(bestSolution);  // Store the best solution in the route pools
             } else {
                 // --- No Improvement Found ---
                 context.iterationsWithoutImprovement++;  // Increment stagnation counter
-                context.iterationsSinceGraceTrigger++;   // Increment grace trigger counter
 
                 SPDLOG_LOGGER_DEBUG(
                     Logger::algo(),
@@ -58,6 +55,8 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
                     context.iterationsSinceGraceTrigger
                 );
             }
+
+            context.iterationsSinceGraceTrigger++;  // Increment grace trigger counter
 
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
             this->perturbationAlgo.perturb(currentSolution.se, context, data.se);

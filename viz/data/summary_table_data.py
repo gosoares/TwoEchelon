@@ -257,7 +257,7 @@ def get_heuristic_information(
 
     return dict(
         cost=cost,
-        gap=gap if gap and abs(gap) > 1e-3 else None,
+        gap=gap if gap and abs(gap) > 1e-4 else None,
         fe_routes=len(best_solution.fe_routes),
         se_routes=len(best_solution.se_routes),
         time_total=solution_data.execution_time,

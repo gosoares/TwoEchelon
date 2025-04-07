@@ -226,11 +226,21 @@ def update_solution_selector(
         return None, None
 
     instance = InstanceRepository.get_dict(selected_instance)
-    options = SolutionDataRepository.names(instance.set, instance.name)
-    if not options:
+    sol_names = SolutionDataRepository.names(instance.set, instance.name)
+    if not sol_names:
         return [], None
 
-    select_solution = selected_solution if selected_solution in options else options[0]
+    options = [
+        {
+            "label": f"{sol_name} ({SolutionDataRepository.best_sol_cost(instance.set, instance.name, sol_name):.2f})",
+            "value": sol_name,
+        }
+        for sol_name in sol_names
+    ]
+
+    select_solution = (
+        selected_solution if selected_solution in sol_names else sol_names[0]
+    )
     return options, select_solution
 
 

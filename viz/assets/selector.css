@@ -85,6 +85,23 @@
     width: max-content !important;
 }
 
+#selected-solution-data-value.selector-dropdown {
+    width: auto !important;
+    min-width: 200px !important;
+}
+
+/* Make sure the dropdown container itself is wide enough */
+#selected-solution-data-value>div {
+    width: auto !important;
+    min-width: 200px !important;
+}
+
+/* Ensure dropdown menu width matches content */
+#selected-solution-data-value .Select-menu-outer {
+    min-width: 200px !important;
+    width: max-content !important;
+}
+
 /* Dash Dropdown Styling */
 .selector-dropdown .Select-control {
     box-sizing: border-box;

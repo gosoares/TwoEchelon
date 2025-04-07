@@ -107,6 +107,13 @@ class SolutionDataRepository:
         return SolutionData.from_dict(data)
 
     @classmethod
+    @cache.memoize()
+    def best_sol_cost(cls, instance_set: str, instance: str, sol_name: str) -> float:
+        """Get the cost of the best solution for a given instance."""
+        sol_data = cls.get(instance_set, instance, sol_name)
+        return min(s.solution.cost for s in sol_data.solutions)
+
+    @classmethod
     def upload(cls, solution_data: SolutionData) -> None:
         """
         Upload solution data to the repository.
@@ -149,5 +156,5 @@ class SolutionDataRepository:
         for instance_set, instance in instance_ids:
             for sol_name in cls.names(instance_set, instance):
                 cls.get(instance_set, instance, sol_name)
-
+                cls.best_sol_cost(instance_set, instance, sol_name)
         cache.set("uploaded_solutions", [])

@@ -78,7 +78,7 @@ def execute_all(
     )
 
     execs = [
-        (instance, options, i)
+        (instance, options, i + 1)
         for options in exec_options
         for instance in instances
         for i in range(options.nb_executions)

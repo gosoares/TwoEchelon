@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.25)
 
 # --- Set OS-specific C++ Compiler ---
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     message(STATUS "Detected Linux, setting C++ compiler to g++-14")
     set(CMAKE_CXX_COMPILER "g++-14" CACHE STRING "C++ compiler path" FORCE)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin") # Darwin is the system name for macOS
+elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin") # Darwin is the system name for macOS
     message(STATUS "Detected macOS, setting C++ compiler to clang++")
     set(CMAKE_CXX_COMPILER "clang++" CACHE STRING "C++ compiler path" FORCE)
 else()
-    message(STATUS "Detected OS: ${CMAKE_SYSTEM_NAME}. Using default system C++ compiler: ${CMAKE_CXX_COMPILER}")
+    message(STATUS "Detected OS: ${CMAKE_HOST_SYSTEM_NAME}. Using default system C++ compiler: ${CMAKE_CXX_COMPILER}")
 endif()
 
 project(2ECVRP VERSION 0.1.0 LANGUAGES C CXX)

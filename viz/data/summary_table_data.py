@@ -124,54 +124,70 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
             ],
         ),
         dict(
-            headerName="Heuristic Result",
+            headerName="Heuristic Average Result",
+            headerTooltip="Average result of all executions of the heuristic",
             children=[
                 dict(
-                    field="Heuristic.cost",
+                    field="Heuristic.Avg.cost",
                     headerName="Cost",
-                    headerTooltip="Cost of the Solution",
+                    headerTooltip="Average Solution Cost",
                     cellDataType="cost",
                 ),
                 dict(
-                    field="Heuristic.gap",
+                    field="Heuristic.Avg.gap",
                     headerName="GAP",
-                    headerTooltip="Gap to BKS",
-                    cellDataType="percentage",
+                    headerTooltip="GAP from average cost to BKS",
+                    cellDataType="gap",
                 ),
                 dict(
-                    field="Heuristic.time_total",
+                    field="Heuristic.Avg.total_time",
+                    headerName="Total",
+                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
+                    headerTooltip="Averages of Total Execution Time",
+                    cellDataType="execution_time",
+                ),
+            ],
+        ),
+        dict(
+            headerName="Heuristic Best Result",
+            children=[
+                dict(
+                    field="Heuristic.Best.cost",
+                    headerName="Cost",
+                    headerTooltip="Cost of the Best Solution",
+                    cellDataType="cost",
+                ),
+                dict(
+                    field="Heuristic.Best.gap",
+                    headerName="GAP",
+                    headerTooltip="GAP from best cost to BKS",
+                    cellDataType="gap",
+                ),
+                dict(
+                    field="Heuristic.Best.total_time",
                     headerName="Total",
                     headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
                     headerTooltip="Total Execution Time",
-                    valueFormatter={
-                        "function": "params.value == null ? '' : (params.value < 1000 ? params.value + ' ms' : params.value < 60000 ? d3.format('.2~g')(params.value / 1000) + ' s ' : d3.format('.2~g')(params.value / 60000) + ' m ')"
-                    },
+                    cellDataType="execution_time",
                 ),
                 dict(
-                    field="Heuristic.time_best",
-                    headerName="Best",
-                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
-                    headerTooltip="Time to Find the Best Solution",
-                    valueFormatter={
-                        "function": "params.value == null ? '' : (params.value < 1000 ? params.value + ' ms' : params.value < 60000 ? d3.format('.2~g')(params.value / 1000) + ' s ' : d3.format('.2~g')(params.value / 60000) + ' m ')"
-                    },
-                ),
-                dict(
-                    field="Heuristic.fe_routes",
+                    field="Heuristic.Best.fe_routes",
                     headerName="",
                     headerComponentParams=dict(
                         template=header_icon("fa fa-truck-moving")
                     ),
-                    headerTooltip="Number of First Echelon Routes in the Solution",
+                    headerTooltip="Number of First Echelon Routes in the Best Solution",
+                    columnGroupShow="open",
                     width=75,
                     headerClass="center-aligned-header",
                     cellClass="center-aligned-cell",
                 ),
                 dict(
-                    field="Heuristic.se_routes",
+                    field="Heuristic.Best.se_routes",
                     headerName="",
                     headerComponentParams=dict(template=header_icon("fa fa-car-side")),
-                    headerTooltip="Number of Second Echelon Routes in the Solution",
+                    headerTooltip="Number of Second Echelon Routes in the Best Solution",
+                    columnGroupShow="open",
                     width=75,
                     headerClass="center-aligned-header",
                     cellClass="center-aligned-cell",
@@ -244,25 +260,48 @@ def get_bks_information(set_name: str, instance__name: str) -> dict:
 def get_heuristic_information(
     set_name: str, instance_name: str, bks_value: float | None
 ) -> dict:
-    if not "Heuristic" in SolutionDataRepository.names(set_name, instance_name):
+    executions_names = [
+        name
+        for name in SolutionDataRepository.names(set_name, instance_name)
+        if name.startswith("Heuristic")
+    ]
+    if not executions_names:
         return {}
 
-    solution_data = SolutionDataRepository.get(set_name, instance_name, "Heuristic")
-    best_solution_it = min(solution_data.solutions, key=lambda s: s.solution.cost)
-    best_solution = best_solution_it.solution
-    cost = best_solution.cost
+    data = {
+        "Best": {
+            "cost": float("inf"),
+        },
+        "Avg": {
+            "cost": 0.0,
+            "total_time": 0.0,
+        },
+    }
+
+    for name in executions_names:
+        solution_data = SolutionDataRepository.get(set_name, instance_name, name)
+        best_solution_it = min(solution_data.solutions, key=lambda s: s.solution.cost)
+        best_solution = best_solution_it.solution
+
+        data["Avg"]["cost"] += best_solution.cost
+        data["Avg"]["total_time"] += solution_data.execution_time
+
+        if best_solution.cost < data["Best"]["cost"]:
+            data["Best"]["cost"] = best_solution.cost
+            data["Best"]["total_time"] = best_solution_it.time
+            data["Best"]["fe_routes"] = len(best_solution.fe_routes)
+            data["Best"]["se_routes"] = len(best_solution.se_routes)
+
+    # Calculate averages
+    data["Avg"]["cost"] /= len(executions_names)
+    data["Avg"]["total_time"] /= len(executions_names)
 
     # Calculate gap if we have a valid BKS
-    gap = ((cost - bks_value) / cost) if bks_value and abs(bks_value) > 1e-9 else None
+    if bks_value and abs(bks_value) > 1e-9:
+        data["Avg"]["gap"] = (data["Avg"]["cost"] - bks_value) / data["Avg"]["cost"]
+        data["Best"]["gap"] = (data["Best"]["cost"] - bks_value) / data["Best"]["cost"]
 
-    return dict(
-        cost=cost,
-        gap=gap if gap and abs(gap) > 1e-4 else None,
-        fe_routes=len(best_solution.fe_routes),
-        se_routes=len(best_solution.se_routes),
-        time_total=solution_data.execution_time,
-        time_best=best_solution_it.time,
-    )
+    return data
 
 
 def header_icon(icon_class: str) -> str:

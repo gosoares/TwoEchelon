@@ -13,13 +13,6 @@ register_page(
 def layout():
     columnDefs, data = get_summary_table_data()
     dataTypeDefinitions = {
-        "percentage": {
-            "extendsDataType": "number",
-            "baseDataType": "number",
-            "valueFormatter": {
-                "function": "params.value == null ? '' :  d3.format('+.2%')(params.value)"
-            },
-        },
         "number": {
             "baseDataType": "number",
             "extendsDataType": "number",
@@ -31,6 +24,20 @@ def layout():
             "baseDataType": "number",
             "valueFormatter": {
                 "function": "params.value == null ? '' : d3.format('.2f')(params.value)"
+            },
+        },
+        "gap": {
+            "extendsDataType": "number",
+            "baseDataType": "number",
+            "valueFormatter": {
+                "function": "(params.value == null || Math.abs(params.value) < 1e-4)  ? '' :  d3.format('+.2%')(params.value)"
+            },
+        },
+        "execution_time": {
+            "extendsDataType": "number",
+            "baseDataType": "number",
+            "valueFormatter": {
+                "function": "params.value == null ? '' : (params.value < 1000 ? params.value + ' ms' : params.value < 60000 ? d3.format('.2~g')(params.value / 1000) + ' s ' : d3.format('.2~g')(params.value / 60000) + ' m ')"
             },
         },
     }
@@ -66,8 +73,8 @@ def layout():
                 className="ag-theme-quartz",
                 dangerously_allow_code=True,
                 rowClassRules={
-                    "highlight-gap-positive": "params.data.Heuristic && params.data.Heuristic.gap != null && params.data.Heuristic.gap > 0",
-                    "highlight-gap-negative": "params.data.Heuristic && params.data.Heuristic.gap != null && params.data.Heuristic.gap < 0",
+                    "highlight-gap-positive": "params.data.Heuristic && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap > 1e-4",
+                    "highlight-gap-negative": "params.data.Heuristic && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap < -1e-4",
                 },
             ),
         ],

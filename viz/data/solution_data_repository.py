@@ -1,8 +1,39 @@
 import json
 from pathlib import Path
+from typing import Self
 
 from data.cache import cache
 from models.solution_data import SolutionData
+from dataclasses import dataclass
+import re
+
+
+@dataclass
+class SolID:
+    sol_set: str
+    exec_id: str | None = None
+
+    def __str__(self) -> str:
+        """Get the string representation of SolID."""
+        if self.exec_id is None:
+            return self.sol_set
+        return f"{self.sol_set}_{self.exec_id}"
+
+    @classmethod
+    def from_str(cls, sol_id: str | None) -> Self | None:
+        """Create a SolID from a string."""
+        if sol_id is None:
+            return None
+        parts = sol_id.split("_")
+        if len(parts) == 1:
+            return cls(parts[0])
+        return cls(parts[0], parts[1])
+
+    def filename(self, instance_name: str) -> str:
+        """Get the filename for the solution data."""
+        if self.exec_id is None:
+            return f"{instance_name}.json"
+        return f"{instance_name}_{self.exec_id}.json"
 
 
 class SolutionDataRepository:
@@ -12,7 +43,7 @@ class SolutionDataRepository:
 
     @classmethod
     @cache.memoize()
-    def all_names(cls) -> list[str]:
+    def all_sol_sets(cls) -> list[str]:
         """Get all solution data set names, with priority order for specific sets."""
         priority_sets = ["Heuristic", "Optimal", "Marques"]
 
@@ -35,35 +66,20 @@ class SolutionDataRepository:
         if cached is not None:
             return cached
 
-        names = [
-            sol_name
-            for sol_name in cls.all_names()
-            if (
-                cls._sols_folder / sol_name / instance_set / f"{instance}.json"
-            ).exists()
-        ]
+        names = []
+        for sol_set in cls.all_sol_sets():
+            folder = cls._sols_folder / sol_set / instance_set
+
+            sol_names = [
+                str(SolID(sol_set, match.group(2)))
+                for file in folder.glob(f"{instance}*.json")
+                if (match := re.fullmatch(rf"{instance}(_(\d+))?.json", file.name))
+            ]
+            sol_names.sort()
+            names.extend(sol_names)
+
         cache.set(f"solution_data_names_{instance_set}_{instance}", names)
         return names
-
-    @classmethod
-    @cache.memoize()
-    def available_in(cls, solution_set: str) -> list[tuple[str, str]]:
-        """Get all instance names with available solutions."""
-
-        # uploaded solutions are stored exclusively in the cache
-        if solution_set == "Uploaded":
-            return cache.get("uploaded_solutions") or []
-
-        dir = cls._sols_folder / solution_set
-        if not dir.exists() or not dir.is_dir():
-            raise ValueError(f"Solution set folder does not exist: {dir}")
-
-        return [
-            (set_dir.stem, file.stem)
-            for set_dir in dir.iterdir()
-            if set_dir.is_dir()
-            for file in set_dir.glob("*.json")
-        ]
 
     @classmethod
     @cache.memoize()
@@ -79,7 +95,10 @@ class SolutionDataRepository:
                 )
             return SolutionData.from_dict(cached)
 
-        file_path = cls._sols_folder / sol_name / instance_set / f"{instance}.json"
+        sol_id = SolID.from_str(sol_name)
+        file_path = (
+            cls._sols_folder / sol_id.sol_set / instance_set / sol_id.filename(instance)
+        )
         if not file_path.exists():
             raise FileNotFoundError(f"Solution file not found: {file_path}")
 
@@ -103,13 +122,6 @@ class SolutionDataRepository:
                 f"solution_data_names_{solution_data.set}_{solution_data.name}", names
             )
 
-        # update available_in cache
-        available = cls.available_in("Uploaded")
-        if (solution_data.set, solution_data.name) not in available:
-            available.append((solution_data.set, solution_data.name))
-            cache.set("uploaded_solutions", available)
-            cache.delete_memoized(cls.available_in, cls, "Uploaded")
-
         # Save the solution data to the cache
         cache.delete_memoized(
             cls.get, cls, solution_data.set, solution_data.name, "Uploaded"
@@ -125,12 +137,6 @@ class SolutionDataRepository:
         # delete solution_data
         cache.delete(f"solution_data_{set_name}_{instance_name}")
         cache.delete_memoized(cls.get, cls, set_name, instance_name, "Uploaded")
-
-        # delete from available_in
-        available = cache.get("uploaded_solutions")
-        available.remove((set_name, instance_name))
-        cache.set("uploaded_solutions", available)
-        cache.delete_memoized(cls.available_in, cls, "Uploaded")
 
         # delete from names
         names = cache.get(f"solution_data_names_{set_name}_{instance_name}")

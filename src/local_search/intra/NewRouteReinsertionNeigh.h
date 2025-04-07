@@ -17,13 +17,16 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
     static_assert(B > 0, "Block size must be greater than zero");
 
     template <typename V>
-    inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r_index) const {
+    inline bool explore(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<V>& sol, size_t r_index
+    ) const {
         if (sol.size() >= data.nbVehicles) return false;  // No more vehicles available
 
         auto& route = sol[r_index];
 
-        auto availableSources =
-            data.sources | std::views::filter([&](int s) { return sol.nbFromSource(s) < data.maxVehiclesPerSource; });
+        auto availableSources = context.getAvailableSources<V>() | std::views::filter([&](int s) {
+                                    return sol.nbFromSource(s) < data.maxVehiclesPerSource;
+                                });
 
         CostViol bestCost = route.costViol;
         NewRouteReinsertionMove<B> bestMove(INVALID_INDEX, -1);
@@ -48,10 +51,14 @@ struct NewRouteReinsertionNeigh : public IntraNeighborhood {
         return false;
     }
 
-    bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) const override {
-        return explore<int>(data, sol, r_index);
+    bool explore(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<int>& sol, size_t r_index
+    ) const override {
+        return explore<int>(data, context, sol, r_index);
     }
-    bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) const override {
-        return explore<FeVertex>(data, sol, r_index);
+    bool explore(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<FeVertex>& sol, size_t r_index
+    ) const override {
+        return explore<FeVertex>(data, context, sol, r_index);
     };
 };

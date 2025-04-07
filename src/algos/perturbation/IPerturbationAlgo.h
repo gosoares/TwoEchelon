@@ -1,8 +1,8 @@
 #pragma once
 
-#include "algos/SearchContext.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 
 /**

@@ -3,10 +3,10 @@
 #include <vector>
 
 #include "algos/IRepairAlgo.h"
-#include "algos/SearchContext.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "algos/perturbation/IPerturbationAlgo.h"
 #include "data/EchelonData.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"
 

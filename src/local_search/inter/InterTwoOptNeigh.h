@@ -87,11 +87,15 @@ class InterTwoOptNeigh : public InterNeighborhood {
         return false;
     }
 
-    bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r1, size_t r2) const override {
+    bool explore(
+        const EchelonData& data, const SearchContext&, EchelonSolution<int>& sol, size_t r1, size_t r2
+    ) const override {
         return explore<int>(data, sol, r1, r2);
     }
 
-    bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2) const override {
+    bool explore(
+        const EchelonData& data, const SearchContext&, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2
+    ) const override {
         return explore<FeVertex>(data, sol, r1, r2);
     }
 };

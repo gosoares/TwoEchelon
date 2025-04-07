@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 .roo/
 /viz/solutions/Heuristic
+.DS_Store

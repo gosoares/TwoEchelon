@@ -5,11 +5,11 @@
 #include <algorithm>
 
 #include "algos/IRepairAlgo.h"
-#include "algos/SearchContext.h"
 #include "data/CostViol.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "util/RNG.h"
 

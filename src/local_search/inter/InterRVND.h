@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "InterNeighborhood.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "local_search/intra/IntraRVND.h"
 #include "util/RNG.h"
@@ -33,18 +34,19 @@ struct InterRVND {
      * For each successful inter-route move, applies intra-route optimization on
      * the modified routes. Uses random neighborhood and route pair ordering to
      * diversify the search space exploration.
-     * @param solution The echelon solution to be improved
      * @param data The echelon data containing distance information
+     * @param context The search context containing dynamic search information
+     * @param solution The echelon solution to be improved
      * @return true if any improvement was found, false otherwise
      */
     template <typename V>
-    bool improve(EchelonSolution<V>& solution, const EchelonData& data) {
+    bool improve(const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution) {
         bool foundAnyImprovement = false;
         bool improved = true;
 
         // starting with intra rvnd in each route
         for (size_t r = 0; r < solution.size(); ++r) {
-            this->intraRVND.improve(data, solution, r);
+            this->intraRVND.improve(data, context, solution, r);
         }
 
         // Continue until no improvement is found in any neighborhood
@@ -57,18 +59,18 @@ struct InterRVND {
                 // Shuffle route pairs to explore in a random order
 
                 for (const auto& [r1, r2] : shuffledRoutePairs(solution, neighborhood->symmetric())) {
-                    if (neighborhood->explore(data, solution, r1, r2)) {
+                    if (neighborhood->explore(data, context, solution, r1, r2)) {
                         // Delete route if empty after move, else apply intra-route improvement
                         if (solution[r2].empty()) {
                             solution.erase(solution.begin() + r2);
                         } else {
-                            this->intraRVND.improve(data, solution, r2);
+                            this->intraRVND.improve(data, context, solution, r2);
                         }
 
                         if (solution[r1].empty()) {
                             solution.erase(solution.begin() + r1);
                         } else {
-                            this->intraRVND.improve(data, solution, r1);
+                            this->intraRVND.improve(data, context, solution, r1);
                         }
 
                         improved = true;

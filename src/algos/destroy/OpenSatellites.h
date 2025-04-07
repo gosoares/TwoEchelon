@@ -3,9 +3,9 @@
 #include <cmath>
 #include <vector>
 
-#include "algos/SearchContext.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "data/Data.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "util/Logger.h"
 #include "util/RNG.h"

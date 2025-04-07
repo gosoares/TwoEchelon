@@ -2,6 +2,7 @@
 
 #include "data/EchelonData.h"
 #include "data/Route.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 
 static constexpr size_t INVALID_INDEX = std::numeric_limits<size_t>::max();  ///< Invalid index constant
@@ -22,8 +23,12 @@ struct InterNeighborhood {
      * @param data Problem instance data
      * @return true if an improving move was found and applied
      */
-    virtual bool explore(const EchelonData& data, EchelonSolution<FeVertex>&, size_t r1, size_t r2) const = 0;
-    virtual bool explore(const EchelonData& data, EchelonSolution<int>&, size_t r1, size_t r2) const = 0;
+    virtual bool explore(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<FeVertex>&, size_t r1, size_t r2
+    ) const = 0;
+    virtual bool explore(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<int>&, size_t r1, size_t r2
+    ) const = 0;
 
     virtual bool symmetric() const { return true; }  ///< Check if the neighborhood is symmetric
 };

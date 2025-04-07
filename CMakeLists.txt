@@ -74,12 +74,12 @@ set(DATA
     src/data/RoutePool.h
     src/data/Block.h
     src/data/SolutionHistory.h
+    src/data/SearchContext.h src/data/SearchContext.cpp
 )
 
 set(ALGORITHMS
     src/algos/IRepairAlgo.h src/algos/IRepairAlgo.cpp
     src/algos/RestrictedCandidateList.h
-    src/algos/SearchContext.h src/algos/SearchContext.cpp
     src/algos/CheapestInsertionRepair.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
     src/algos/SetPartitioning.h

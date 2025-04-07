@@ -5,6 +5,7 @@
 
 #include "IntraNeighborhood.h"
 #include "data/Route.h"
+#include "data/SearchContext.h"
 #include "util/RNG.h"
 
 /**
@@ -28,11 +29,13 @@ struct IntraRVND {
      * @return true if any improvement was found, false otherwise
      */
     template <typename V>
-    bool improve(const EchelonData& data, EchelonSolution<V>& sol, size_t r_index);
+    bool improve(const EchelonData& data, const SearchContext& context, EchelonSolution<V>& sol, size_t r_index);
 };
 
 template <typename V>
-inline bool IntraRVND::improve(const EchelonData& data, EchelonSolution<V>& sol, size_t r_index) {
+inline bool IntraRVND::improve(
+    const EchelonData& data, const SearchContext& context, EchelonSolution<V>& sol, size_t r_index
+) {
     bool foundAnyImprovement = false;
     bool improved = true;
 
@@ -41,7 +44,7 @@ inline bool IntraRVND::improve(const EchelonData& data, EchelonSolution<V>& sol,
         this->rng.shuffle(this->neighborhoods.begin(), this->neighborhoods.end());
 
         for (const auto& neighborhood : this->neighborhoods) {
-            if (neighborhood->explore(data, sol, r_index)) {
+            if (neighborhood->explore(data, context, sol, r_index)) {
                 improved = true;
                 foundAnyImprovement = true;
                 break;

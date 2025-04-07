@@ -28,11 +28,11 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
         while (this->context.iterationsWithoutImprovement < this->maxNoImprovementIterations &&
                data.elapsedTime() < this->timeLimit) {
             // Perform local search on the second echelon routes
-            this->localSearchAlgo.improve(currentSolution.se, data.se);
+            this->localSearchAlgo.improve(data.se, context, currentSolution.se);
 
             // Reconstruct first echelon routes and improve them
             this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
-            this->localSearchAlgo.improve(currentSolution.fe, data.fe);
+            this->localSearchAlgo.improve(data.fe, context, currentSolution.fe);
             currentSolution.syncStats();
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);
 

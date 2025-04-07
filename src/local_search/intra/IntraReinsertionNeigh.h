@@ -78,10 +78,14 @@ struct IntraReinsertionNeigh : public IntraNeighborhood {
         return false;
     }
 
-    bool explore(const EchelonData& data, EchelonSolution<int>& sol, size_t r_index) const override {
+    bool explore(
+        const EchelonData& data, const SearchContext&, EchelonSolution<int>& sol, size_t r_index
+    ) const override {
         return explore<int>(data, sol, r_index);
     }
-    bool explore(const EchelonData& data, EchelonSolution<FeVertex>& sol, size_t r_index) const override {
+    bool explore(
+        const EchelonData& data, const SearchContext&, EchelonSolution<FeVertex>& sol, size_t r_index
+    ) const override {
         return explore<FeVertex>(data, sol, r_index);
     };
 };

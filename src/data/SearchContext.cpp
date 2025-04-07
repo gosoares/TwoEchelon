@@ -1,4 +1,4 @@
-#include "algos/SearchContext.h"
+#include "data/SearchContext.h"
 
 #include <algorithm>
 #include <cassert>

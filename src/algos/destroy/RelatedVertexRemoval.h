@@ -5,9 +5,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "algos/SearchContext.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "data/EchelonData.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"
 #include "util/RNG.h"

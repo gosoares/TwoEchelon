@@ -288,7 +288,7 @@ def get_heuristic_information(
 
         if best_solution.cost < data["Best"]["cost"]:
             data["Best"]["cost"] = best_solution.cost
-            data["Best"]["total_time"] = best_solution_it.time
+            data["Best"]["total_time"] = solution_data.execution_time
             data["Best"]["fe_routes"] = len(best_solution.fe_routes)
             data["Best"]["se_routes"] = len(best_solution.se_routes)
 
@@ -298,8 +298,13 @@ def get_heuristic_information(
 
     # Calculate gap if we have a valid BKS
     if bks_value and abs(bks_value) > 1e-9:
-        data["Avg"]["gap"] = (data["Avg"]["cost"] - bks_value) / data["Avg"]["cost"]
-        data["Best"]["gap"] = (data["Best"]["cost"] - bks_value) / data["Best"]["cost"]
+        if (avg_gap := (data["Avg"]["cost"] - bks_value) / data["Avg"]["cost"]) > 1e-4:
+            data["Avg"]["gap"] = avg_gap
+
+        if (
+            gap_best := (data["Best"]["cost"] - bks_value) / data["Best"]["cost"]
+        ) > 1e-4:
+            data["Best"]["gap"] = gap_best
 
     return data
 

@@ -30,7 +30,7 @@ def layout():
             "extendsDataType": "number",
             "baseDataType": "number",
             "valueFormatter": {
-                "function": "(params.value == null || Math.abs(params.value) < 1e-4)  ? '' :  d3.format('+.2%')(params.value)"
+                "function": "params.value == null  ? '' :  d3.format('+.2%')(params.value)"
             },
         },
         "execution_time": {

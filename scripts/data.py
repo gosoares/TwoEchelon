@@ -93,4 +93,4 @@ def get_output_file(
     instance: Instance, options: ExecutionOptions, exec_id: int
 ) -> Path:
     """Get the output file for the execution."""
-    return options.output_folder / instance.set / f"{instance.name}_{exec_id}.sol"
+    return options.output_folder / instance.set / f"{instance.name}_{exec_id}.json"

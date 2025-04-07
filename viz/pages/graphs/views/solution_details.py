@@ -141,7 +141,7 @@ class SolutionDetailsView(html.Details):
                 html.Div(
                     [
                         html.Div(
-                            f"Total Time: {solution_data.execution_time/1000:.2f}s"
+                            f"Total Time: {self._parse_execution_time(solution_data.execution_time)}"
                         ),
                         html.Div(
                             f"Max Iterations: {solution_data.params.max_iterations}"
@@ -150,7 +150,7 @@ class SolutionDetailsView(html.Details):
                             f"No Improvement Limit: {solution_data.params.max_no_improvement_iterations}"
                         ),
                         html.Div(
-                            f"Time Limit: {solution_data.params.time_limit/1000:.2f}s"
+                            f"Time Limit: {self._parse_execution_time(solution_data.params.time_limit)}"
                         ),
                         html.Div(f"Seed: {solution_data.params.seed}"),
                     ],
@@ -222,6 +222,15 @@ class SolutionDetailsView(html.Details):
             className="details-section",
         )
 
+    def _parse_execution_time(self, execution_time: int) -> str:
+        """Parse the execution time into a human-readable format."""
+        if execution_time < 1000:
+            return f"{execution_time} ms"
+        elif execution_time < 60000:
+            return f"{execution_time / 1000:.2g} s"
+        else:
+            return f"{execution_time / 60000:.2g} m"
+
     def _create_sp_section(self, solution_data: SolutionData) -> html.Div:
         """Create the set partitioning results section."""
         return html.Div(
@@ -230,6 +239,9 @@ class SolutionDetailsView(html.Details):
                 html.Div(
                     [
                         html.Div(f"Status: {solution_data.sp_result.status}"),
+                        html.Div(
+                            f"Execution Time: {self._parse_execution_time(solution_data.sp_result.execution_time)}"
+                        ),
                         html.Div(
                             f"First Echelon Routes: {solution_data.sp_result.nb_fe_routes}"
                         ),

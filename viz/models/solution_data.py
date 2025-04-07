@@ -195,6 +195,7 @@ class SPResult:
     """Result of the SP algorithm."""
 
     status: str
+    execution_time: int  # in milliseconds
     nb_fe_routes: int
     nb_se_routes: int
 
@@ -205,6 +206,7 @@ class SPResult:
             return None
         return SPResult(
             status=data["status"],
+            execution_time=data["execution_time"],
             nb_fe_routes=data["nb_fe_routes"],
             nb_se_routes=data["nb_se_routes"],
         )
@@ -213,6 +215,7 @@ class SPResult:
         """Convert the SPResult to a dictionary."""
         return {
             "status": self.status,
+            "execution_time": self.execution_time,
             "nb_fe_routes": self.nb_fe_routes,
             "nb_se_routes": self.nb_se_routes,
         }

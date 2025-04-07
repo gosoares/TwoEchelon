@@ -2,8 +2,6 @@
 
 #include <ilcplex/ilocplex.h>
 
-#include <range/v3/view/cartesian_product.hpp>
-#include <range/v3/view/enumerate.hpp>
 #include <ranges>
 
 #include "data/Data.h"
@@ -48,7 +46,8 @@ struct SetPartitioning {
         , W(env, nbFeVertices)
         , seRoutes(sePool.routes | std::ranges::views::values | std::ranges::to<std::vector>()) {
         std::vector<std::vector<int>> vertexRoutes(data.customers.back() + 1, std::vector<int>());
-        for (const auto& [r, route] : ranges::views::enumerate(seRoutes)) {
+        for (size_t r = 0; r < seRoutes.size(); ++r) {
+            const auto& route = seRoutes[r];
             vertexRoutes[route.source].push_back(r);
             for (const auto& vertex : route.vertices) {
                 vertexRoutes[vertex].push_back(r);
@@ -80,13 +79,17 @@ struct SetPartitioning {
 
         // ############ Objective Function ##############
         IloExpr obj(env);
-        for (const auto& [i, j, v] : ranges::views::cartesian_product(feVertices, feVertices, feVehicles)) {
-            // first echelon costs
-            obj += data.fe.distance(i, j) * x[i][j][v];
+        for (int i : feVertices) {
+            for (int j : feVertices) {
+                for (int v : feVehicles) {
+                    // first echelon costs
+                    obj += data.fe.distance(i, j) * x[i][j][v];
+                }
+            }
         }
-        for (const auto& [r, route] : ranges::views::enumerate(seRoutes)) {
+        for (size_t r = 0; r < seRoutes.size(); ++r) {
             // second echelon costs
-            obj += route.routeCost * y[r];
+            obj += seRoutes[r].routeCost * y[r];
         }
         model.add(IloMinimize(env, obj));
         obj.end();
@@ -94,44 +97,54 @@ struct SetPartitioning {
         // ############ Constraints ##############
 
         // First echelon flow conservation
-        for (const auto& [i, v] : ranges::views::cartesian_product(data.satellites, feVehicles)) {
-            IloExpr outFlow(env);
-            IloExpr inFlow(env);
-            for (int j : feVertices) {
-                outFlow += x[i][j][v];
-                inFlow += x[j][i][v];
+        for (int i : data.satellites) {
+            for (int v : feVehicles) {
+                IloExpr outFlow(env);
+                IloExpr inFlow(env);
+                for (int j : feVertices) {
+                    outFlow += x[i][j][v];
+                    inFlow += x[j][i][v];
+                }
+                model.add(outFlow == inFlow);
+                outFlow.end();
+                inFlow.end();
             }
-            model.add(outFlow == inFlow);
-            outFlow.end();
-            inFlow.end();
         }
 
         // A vehicle serves a vertex at most once
-        for (const auto& [i, v] : ranges::views::cartesian_product(feVertices, feVehicles)) {
-            IloExpr outEdges(env);
-            for (int j : feVertices) {
-                outEdges += x[i][j][v];
+        for (int i : feVertices) {
+            for (int v : feVehicles) {
+                IloExpr outEdges(env);
+                for (int j : feVertices) {
+                    outEdges += x[i][j][v];
+                }
+                model.add(outEdges <= 1);
+                outEdges.end();
             }
-            model.add(outEdges <= 1);
-            outEdges.end();
         }
 
         // Load flow conservation with demand delivered at satellites
-        for (const auto& [i, v] : ranges::views::cartesian_product(data.satellites, feVehicles)) {
-            IloExpr outFlow(env);
-            IloExpr inFlow(env);
-            for (int j : feVertices) {
-                outFlow += I[i][j][v];
-                inFlow += I[j][i][v];
+        for (int i : data.satellites) {
+            for (int v : feVehicles) {
+                IloExpr outFlow(env);
+                IloExpr inFlow(env);
+                for (int j : feVertices) {
+                    outFlow += I[i][j][v];
+                    inFlow += I[j][i][v];
+                }
+                model.add(outFlow == inFlow - W[i][v]);
+                outFlow.end();
+                inFlow.end();
             }
-            model.add(outFlow == inFlow - W[i][v]);
-            outFlow.end();
-            inFlow.end();
         }
 
         // Vehicle capacity constraint
-        for (const auto& [i, j, v] : ranges::views::cartesian_product(feVertices, feVertices, feVehicles)) {
-            model.add(I[i][j][v] <= data.fe.vehicleCapacity * x[i][j][v]);
+        for (int i : feVertices) {
+            for (int j : feVertices) {
+                for (int v : feVehicles) {
+                    model.add(I[i][j][v] <= data.fe.vehicleCapacity * x[i][j][v]);
+                }
+            }
         }
 
         // No incoming load to depot

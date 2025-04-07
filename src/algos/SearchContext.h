@@ -20,8 +20,8 @@ struct SearchContext {
      * @brief Constructor that initializes available satellites from an iota_view
      */
     SearchContext(const std::ranges::iota_view<int, int>& satellites, int gracePeriodThreshold)
-        : availableSatellites(satellites.begin(), satellites.end())
-        , gracePeriodThreshold(gracePeriodThreshold) {
+        : gracePeriodThreshold(gracePeriodThreshold)
+        , availableSatellites(satellites.begin(), satellites.end()) {
         closedSatellites.reserve(availableSatellites.size());
     };
 

@@ -41,12 +41,6 @@ set(SPDLOG_FMT_EXTERNAL ON CACHE BOOL "Use external fmt library")
 set(SPDLOG_BUILD_EXAMPLES OFF CACHE BOOL "Don't build spdlog examples")
 set(SPDLOG_INSTALL OFF CACHE BOOL "Don't install spdlog")
 
-# Add range-v3 for C++23 ranges support
-FetchContent_Declare(
-    range-v3
-    GIT_REPOSITORY https://github.com/ericniebler/range-v3.git
-    GIT_TAG 0.12.0
-)
 
 # Declare all dependencies
 FetchContent_Declare(
@@ -70,7 +64,7 @@ FetchContent_Declare(
 )
 
 # Make dependencies available
-FetchContent_MakeAvailable(fmt nlohmann_json argparse spdlog range-v3)
+FetchContent_MakeAvailable(fmt nlohmann_json argparse spdlog)
 get_target_property(JSON_INC_DIR nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES)
 
 set(DATA
@@ -165,7 +159,6 @@ target_link_libraries(2ECVRP PRIVATE
     spdlog::spdlog
     fmt::fmt
     nlohmann_json::nlohmann_json
-    range-v3
 )
 
 target_include_directories(2ECVRP PRIVATE

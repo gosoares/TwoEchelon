@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <concepts>
-#include <range/v3/view/enumerate.hpp>
 #include <ranges>
 #include <vector>
 
@@ -75,7 +74,8 @@ struct Route : private std::vector<V> {
         this->cumulativeLoad[0] = 0;  // sentinel
         int prev = this->source;
 
-        for (const auto& [i, vertex] : ranges::views::enumerate(*this)) {
+        for (size_t i = 0; i < this->size(); ++i) {
+            const auto& vertex = (*this)[i];
             cost += data.distances[prev][VertexTraits<V>::id(vertex)];
             this->cumulativeLoad[i + 1] = this->cumulativeLoad[i] + data.getDeliveredDemand(vertex);
             prev = VertexTraits<V>::id(vertex);

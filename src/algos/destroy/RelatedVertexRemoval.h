@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <range/v3/view/enumerate.hpp>
 #include <stdexcept>
 #include <vector>
 
@@ -47,8 +46,8 @@ struct RelatedVertexRemoval : public DestroyAlgo {
     std::vector<V> destroy(const EchelonData& data, EchelonSolution<V>& solution) {
         // for each vertex, we will store the route it belongs to
         std::vector<int> vertexRoute(data.destinations.back() + 1, -1);
-        for (const auto& [r, route] : ranges::views::enumerate(solution)) {
-            for (const auto& vertex : route) {
+        for (size_t r = 0; r < solution.size(); ++r) {
+            for (const auto& vertex : solution[r]) {
                 vertexRoute[VertexTraits<V>::id(vertex)] = r;
             }
         }
@@ -68,11 +67,12 @@ struct RelatedVertexRemoval : public DestroyAlgo {
             const auto r = vertexRoute[vertexId];
             if (r == -1) continue;  // vertex not in any route
 
-            for (const auto& [i, vertex] : ranges::views::enumerate(solution[r])) {
+            for (size_t i = 0; i < solution[r].size(); ++i) {
+                const auto& vertex = solution[r][i];
                 if (VertexTraits<V>::id(vertex) == vertexId) {
                     removedVertices.push_back(vertex);
                     solution[r].erase(solution[r].begin() + i);
-                    break;
+                    break;  // Exit loop after erasing
                 }
             }
         }

@@ -237,7 +237,7 @@ sequenceDiagram
     *   When `iterationsSinceGraceTrigger` reaches `gracePeriodThreshold`, `context.inGracePeriod()` becomes `false`, signaling that a diversification operator *could* run.
     *   The `IPerturbationAlgo` (specifically, diversification operators like `CloseSatellite` and `OpenSatellites` within it) checks `context.inGracePeriod()` and their respective probabilities.
     *   If `CloseSatellite` or `OpenSatellites` successfully executes, it resets `context.iterationsSinceGraceTrigger` counter, returning to the grace period.
-    *   Finding a globally improving solution resets both counters.
+    *   Grace period resets at each start of the ILS. It does not reset with an improving solution.
 
 ### 4.3. Initial Solution / Repair (`CheapestInsertionRepair`, `IRepairAlgo`)
 

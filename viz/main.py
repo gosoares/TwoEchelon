@@ -1,4 +1,6 @@
 import os
+import threading
+import logging
 from pathlib import Path
 
 from dash import Dash, html, page_container, dcc, clientside_callback, Input, Output
@@ -6,6 +8,10 @@ from data.cache import init_cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from data.summary_table_data import get_summary_table_data
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+)
 
 app = Dash(
     __name__,
@@ -22,10 +28,24 @@ server = app.server  # Explicit server reference for Gunicorn
 debug = os.environ.get("DEBUG", "true").lower() == "true"
 init_cache(app, debug)
 
-# Preload data for caching
-instance_ids = InstanceRepository.preload()
-SolutionDataRepository.preload(instance_ids)
-get_summary_table_data()
+
+def preload_data_async():
+    """Preloads instance, solution, and summary data."""
+    logging.info("Background data preloading started.")
+    try:
+        instance_ids = InstanceRepository.preload()
+        SolutionDataRepository.preload(instance_ids)
+        get_summary_table_data()
+        logging.info("Background data preloading completed successfully.")
+    except Exception as e:
+        logging.error(f"Error during background data preloading: {e}", exc_info=True)
+
+
+if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+    # Avoid starting the thread twice when Flask's reloader is active
+    logging.info("Starting data preloading thread.")
+    thread = threading.Thread(target=preload_data_async, daemon=True)
+    thread.start()
 
 
 # Create layout with window dimensions store

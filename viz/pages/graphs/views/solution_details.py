@@ -5,11 +5,12 @@ from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution, SolutionData
+from models.solution_identifier import SolutionIdentifier
 
 from ..store_ids import (
     SELECTED_INSTANCE_STORE,
     SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_NAME_VALUE,
+    SOLUTION_DATA_ID_VALUE,
 )
 from .instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
 
@@ -306,24 +307,21 @@ class SolutionDetailsView(html.Details):
     Output("solutions-details", "hidden"),
     Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
     State(SELECTED_INSTANCE_STORE, "data"),
-    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(SOLUTION_DATA_ID_VALUE, "value"),
     prevent_initial_call=True,
 )
 def update_solution_details(
-    selected_solution_index: int, instance_id: dict, solution_data_name: str
+    selected_solution_index: int | None,
+    instance_id: dict | None,
+    solution_id: str | None,
 ):
     """Update the solution details based on the selected solution."""
-    if (
-        selected_solution_index is None
-        or instance_id is None
-        or solution_data_name is None
-    ):
-        return None, True
+    if selected_solution_index is None or instance_id is None or solution_id is None:
+        return None, True  # Not enough info
 
     instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
-    solution_data = SolutionDataRepository.get(
-        instance.set, instance.name, solution_data_name
-    )
+    solution_data = SolutionDataRepository.get(instance.set, instance.name, solution_id)
+
     solution = solution_data.solutions[selected_solution_index].solution
 
     return (

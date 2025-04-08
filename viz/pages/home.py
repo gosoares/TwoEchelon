@@ -38,7 +38,8 @@ def redirect_to_default(_):
     # Get first available set
     set_name = InstanceRepository.set_names()[0]
     instance_name = InstanceRepository.instance_names(set_name)[0]
-    solution_name = SolutionDataRepository.names(set_name, instance_name)[0]
+
+    sol_id = str(SolutionDataRepository.ids(set_name, instance_name)[0])
 
     # Construct and return the URL
-    return f"/{set_name}/{instance_name}/{solution_name}"
+    return f"/{set_name}/{instance_name}/{sol_id}"

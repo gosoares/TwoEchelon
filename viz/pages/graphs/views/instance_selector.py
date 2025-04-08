@@ -2,12 +2,14 @@ import numpy as np
 import plotly.graph_objects as go
 from dash import Input, Output, State, callback, callback_context, dcc, html, no_update
 from data.instance_repository import InstanceRepository
+
 from data.solution_data_repository import SolutionDataRepository
+from models.solution_identifier import SolutionIdentifier
 from models.bks import BKS
 from models.instance import Instance, VehicleSpecs
 from models.session_types import SelectedInstance
 
-from ..store_ids import SELECTED_INSTANCE_STORE, SOLUTION_DATA_NAME_VALUE
+from ..store_ids import SELECTED_INSTANCE_STORE, SOLUTION_DATA_ID_VALUE
 from .instance_details_modal import InstanceDetailsModal
 
 
@@ -57,7 +59,7 @@ class InstanceSelector(html.Div):
                                         ),
                                         # Solution selector dropdown
                                         dcc.Dropdown(
-                                            id=SOLUTION_DATA_NAME_VALUE,
+                                            id=SOLUTION_DATA_ID_VALUE,
                                             persistence=True,
                                             persistence_type="memory",
                                             value=initial_solution,
@@ -212,10 +214,10 @@ def handle_instance_selection(selected_instance_name: dict, selected_set_name: s
 
 # When the selected instance changes, update the solution selector options.
 @callback(
-    Output(SOLUTION_DATA_NAME_VALUE, "options"),
-    Output(SOLUTION_DATA_NAME_VALUE, "value"),
+    Output(SOLUTION_DATA_ID_VALUE, "options"),
+    Output(SOLUTION_DATA_ID_VALUE, "value"),
     Input(SELECTED_INSTANCE_STORE, "data"),
-    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(SOLUTION_DATA_ID_VALUE, "value"),
     prevent_initial_call=True,
 )
 def update_solution_selector(
@@ -223,23 +225,30 @@ def update_solution_selector(
 ):
     """Update the solution selector options based on the selected instance."""
     if not selected_instance:
-        return None, None
+        return [], None  # Return empty options and no value
 
-    instance = InstanceRepository.get_dict(selected_instance)
-    sol_names = SolutionDataRepository.names(instance.set, instance.name)
-    if not sol_names:
-        return [], None
+    instance_set = selected_instance["set"]
+    instance_name = selected_instance["name"]
+    instance = InstanceRepository.get(instance_set, instance_name)
+
+    # Get the list of SolutionIdentifier objects
+    sol_ids = SolutionDataRepository.ids(instance_set, instance_name)
+    if not sol_ids:
+        return [], None  # Return empty options and no value
 
     options = [
         {
-            "label": f"{sol_name} ({SolutionDataRepository.best_sol_cost(instance.set, instance.name, sol_name):.2f})",
-            "value": sol_name,
+            "label": f"{sol_id.display_name()} ({SolutionDataRepository.best_sol_cost(instance.set, instance.name, sol_id):.2f})",
+            "value": str(sol_id),
         }
-        for sol_name in sol_names
+        for sol_id in sol_ids
     ]
 
+    # Determine the value to select
     select_solution = (
-        selected_solution if selected_solution in sol_names else sol_names[0]
+        selected_solution
+        if selected_solution in (o["value"] for o in options)
+        else options[0]["value"]
     )
     return options, select_solution
 

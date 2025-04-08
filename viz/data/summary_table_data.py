@@ -1,12 +1,13 @@
 from data.cache import cache
-from data.solution_data_repository import SolutionDataRepository
 from data.instance_repository import InstanceRepository
+from data.solution_data_repository import SolutionDataRepository
+from models.solution_identifier import SolutionCategory, SolutionIdentifier
 
 
 @cache.cached(key_prefix="summary_table")
 def get_summary_table_data() -> tuple[list[dict], list[dict]]:
     # Get heuristic sets directly from the repository
-    extra_sol_sets = SolutionDataRepository.heuristic_sol_sets()
+    extra_sol_sets = SolutionDataRepository.heuristics.sol_sets()
 
     column_defs = get_column_defs(extra_sol_sets)
 
@@ -20,8 +21,10 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
                 "Instance": get_instance_information(set_name, instance_name),
                 "BKS": bks_info,
             }
+
+            # Calculate info for each heuristic set defined in columns
             for sol_set in extra_sol_sets:
-                instance_data[sol_set] = get_sol_set_information(
+                instance_data[sol_set] = get_heu_information(
                     set_name, instance_name, sol_set, bks_info.get("value")
                 )
 
@@ -257,49 +260,32 @@ def get_instance_information(set_name: str, instance_name: str) -> dict:
 
 
 def get_bks_information(set_name: str, instance_name: str) -> dict:
-    """Get Best Known Solution information, prioritizing Optimal, then any other BKS."""
-    # Get only BKS names directly from the repository
-    instance_bks_names = SolutionDataRepository.bks_names(set_name, instance_name)
+    """Get Best Known Solution information"""
+    sol_ids = SolutionDataRepository.bks.ids(set_name, instance_name)
+    if not sol_ids:
+        return {}
 
-    solution_name = None
-    optimal = False
-
-    # Prioritize Optimal if it exists for this instance
-    if "Optimal" in instance_bks_names:
-        solution_name = "Optimal"
-        optimal = True
-    else:
-        # Find the first available non-Optimal BKS set for this instance
-        other_bks_names = [name for name in instance_bks_names if name != "Optimal"]
-        if other_bks_names:
-            # Sort to ensure deterministic selection if multiple non-optimal BKS exist
-            other_bks_names.sort()
-            solution_name = other_bks_names[0]
-            optimal = False  # It's a BKS, but not proven optimal
-
-    if solution_name is None:
-        return {}  # No BKS found for this instance
-
-    solution_data = SolutionDataRepository.get(set_name, instance_name, solution_name)
+    sol_id = sol_ids[0]
+    solution_data = SolutionDataRepository.get(set_name, instance_name, sol_id)
+    solution = solution_data.get_min_cost_solution()
     solution = solution_data.get_min_cost_solution()
 
     return {
         "value": solution.cost,
-        "optimal": optimal,
+        "optimal": sol_id.set_name == "Optimal",
         "fe_routes": len(solution.fe_routes),
         "se_routes": len(solution.se_routes),
     }
 
 
-def get_sol_set_information(
+def get_heu_information(
     set_name: str, instance_name: str, sol_set: str, bks_value: float | None
 ) -> dict:
-    executions_names = [
-        name
-        for name in SolutionDataRepository.names(set_name, instance_name)
-        if name.startswith(sol_set)
-    ]
-    if not executions_names:
+    """Calculate Best/Avg stats for a specific heuristic solution set."""
+    sol_ids = SolutionDataRepository.heuristics.set_ids(
+        set_name, instance_name, sol_set
+    )
+    if not sol_ids:
         return {}
 
     data = {
@@ -312,8 +298,8 @@ def get_sol_set_information(
         },
     }
 
-    for name in executions_names:
-        solution_data = SolutionDataRepository.get(set_name, instance_name, name)
+    for sol_id in sol_ids:
+        solution_data = SolutionDataRepository.get(set_name, instance_name, sol_id)
         best_solution_it = min(solution_data.solutions, key=lambda s: s.solution.cost)
         best_solution = best_solution_it.solution
 
@@ -327,8 +313,8 @@ def get_sol_set_information(
             data["Best"]["se_routes"] = len(best_solution.se_routes)
 
     # Calculate averages
-    data["Avg"]["cost"] /= len(executions_names)
-    data["Avg"]["total_time"] /= len(executions_names)
+    data["Avg"]["cost"] /= len(sol_ids)
+    data["Avg"]["total_time"] /= len(sol_ids)
 
     # Calculate gap if we have a valid BKS
     if bks_value and abs(bks_value) > 1e-9:

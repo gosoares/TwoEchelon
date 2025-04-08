@@ -6,12 +6,13 @@ from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution
+from models.solution_identifier import SolutionIdentifier
 from plotly import graph_objects as go
 
 from ..store_ids import (
     SELECTED_INSTANCE_STORE,
     SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_NAME_VALUE,
+    SOLUTION_DATA_ID_VALUE,
 )
 
 FE_ROUTES_COLORS = [
@@ -356,34 +357,41 @@ class InstanceGraphFig(go.Figure):
     Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
     Input("window-dimensions", "data"),
     State(SELECTED_INSTANCE_STORE, "data"),
-    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(SOLUTION_DATA_ID_VALUE, "value"),
     prevent_initial_call=True,
 )
 def update_selected_info(
     solution_index: int | None,
     window_dimensions: dict,
-    instance_id: dict,
-    solution_data_name: str | None,
+    instance_data: dict | None,
+    solution_id: str | None,
 ):
-    """Update the instance graph based on the selected solution."""
-    if not instance_id or solution_index is None:
-        return None, True, True
+    """Update the instance graph based on the selected solution identifier and index."""
+    # Basic validation
+    if not instance_data or solution_index is None or solution_id is None:
+        return go.Figure(), True, True  # Return empty figure, hide graph and toggle
 
-    if not InstanceRepository.exists(instance_id["set"], instance_id["name"]):
-        return None, True, True
+    instance_set = instance_data["set"]
+    instance_name = instance_data["name"]
 
-    instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
+    # Check if instance exists (though should be guaranteed by selector)
+    if not InstanceRepository.exists(instance_set, instance_name):
+        return go.Figure(), True, True
+
+    instance = InstanceRepository.get(instance_set, instance_name)
 
     solution = None
-    if solution_data_name is not None:
+    if solution_id is not None:
         solution_data = SolutionDataRepository.get(
-            instance.set, instance.name, solution_data_name
+            instance_set, instance_name, solution_id
         )
         solution = solution_data.solutions[solution_index].solution
 
+    # Generate the graph figure
     instance_graph = InstanceGraphFig(
         instance,
         solution,
         window_dimensions=window_dimensions,
     )
-    return instance_graph, False, (solution_data_name is None)
+
+    return instance_graph, False, (solution_id is None)

@@ -1,6 +1,6 @@
 SELECTED_INSTANCE_STORE = "selected-instance"
 
-SOLUTION_DATA_NAME_VALUE = "selected-solution-data-value"
+SOLUTION_DATA_ID_VALUE = "selected-solution-data-value"
 
 ONLY_IMPROVED_VALUE = "only-improved-value"
 

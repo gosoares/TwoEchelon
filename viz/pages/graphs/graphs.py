@@ -4,13 +4,14 @@ import json
 from dash import Input, Output, callback, dcc, html, no_update, register_page
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
+from models.solution_identifier import SolutionIdentifier, SolutionCategory
 from models.session_types import SelectedInstance
 from models.solution_data import SolutionData
 
 from .store_ids import (
     SELECTED_INSTANCE_STORE,
     SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_NAME_VALUE,
+    SOLUTION_DATA_ID_VALUE,
 )
 from .views.instance_graph import InstanceGraph
 from .views.instance_selector import InstanceSelector
@@ -102,7 +103,7 @@ register_page(
 
 
 def check_params(
-    set_name: str, instance_name: str, solution_name: str | None, **params: dict
+    set_name: str, instance_name: str, solution_id: str | None, **params: dict
 ) -> str | None:
     """Check if parameters are valid."""
     if set_name is None or instance_name is None:
@@ -111,11 +112,10 @@ def check_params(
     elif not InstanceRepository.exists(set_name, instance_name):
         return f"Instance not found: {set_name}/{instance_name}"
 
-    elif (
-        solution_name is not None
-        and solution_name not in SolutionDataRepository.names(set_name, instance_name)
+    elif solution_id is not None and solution_id not in (
+        str(s) for s in SolutionDataRepository.ids(set_name, instance_name)
     ):
-        return f"Solution not found: {solution_name}"
+        return f"Solution not found: {solution_id}"
 
     return None
 
@@ -125,32 +125,33 @@ def check_params(
     Output("url", "href"),
     Input("set-dropdown", "value"),
     Input("instance-dropdown", "value"),
-    Input(SOLUTION_DATA_NAME_VALUE, "value"),
+    Input(SOLUTION_DATA_ID_VALUE, "value"),
     prevent_initial_call=True,
     suppress_callback_exceptions=True,
 )
-def update_url(set_name: str, instance_name: str, solution_name: str):
+def update_url(set_name: str, instance_name: str, solution_id: str | None):
     """Update URL when any selection changes."""
 
-    # Only update if we have all parts
-    if set is None or instance_name is None:
+    # Only update if we have all parts, including a selected solution
+    if set_name is None or instance_name is None or solution_id is None:
         return no_update
 
     # Validate selection
     if not InstanceRepository.exists(set_name, instance_name):
         return no_update
 
-    if solution_name not in SolutionDataRepository.names(set_name, instance_name):
+    sol_id = SolutionIdentifier.from_str(solution_id)
+    if sol_id not in SolutionDataRepository.ids(set_name, instance_name):
         return no_update
 
-    return f"/{set_name}/{instance_name}/{solution_name}"
+    return f"/{set_name}/{instance_name}/{solution_id}"
 
 
 # Update solution_data when a new solution is uploaded
 @callback(
     Output("set-dropdown", "value", allow_duplicate=True),
     Output(SELECTED_INSTANCE_STORE, "data", allow_duplicate=True),
-    Output(SOLUTION_DATA_NAME_VALUE, "value", allow_duplicate=True),
+    Output(SOLUTION_DATA_ID_VALUE, "value", allow_duplicate=True),
     Input("solution-upload", "contents"),  # upload via drag
     Input("upload-solution-button", "contents"),  # upload via button
     prevent_initial_call=True,
@@ -170,9 +171,13 @@ def update_output(drag_contents: str, button_contents: str):
 
     SolutionDataRepository.upload(solution_data)
     selected_instance = SelectedInstance(set=solution_data.set, name=solution_data.name)
+    # Return the string ID for the "Uploaded" solution
+    uploaded_identifier = SolutionIdentifier(
+        category=SolutionCategory.Uploaded, set_name="Uploaded", exec_id=None
+    )
 
     return (
         solution_data.set,
         selected_instance.to_dict(),
-        "Uploaded",
+        str(uploaded_identifier),  # Return the string ID
     )

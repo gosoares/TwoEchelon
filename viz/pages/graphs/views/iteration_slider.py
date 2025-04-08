@@ -1,12 +1,13 @@
 from dash import Input, Output, State, callback, ctx, dcc, html, no_update
 from data.solution_data_repository import SolutionDataRepository
 from models.solution_data import SolutionHistoryItem
+from models.solution_identifier import SolutionIdentifier
 
 from ..store_ids import (
     ONLY_IMPROVED_VALUE,
     SELECTED_INSTANCE_STORE,
     SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_NAME_VALUE,
+    SOLUTION_DATA_ID_VALUE,
 )
 
 
@@ -79,20 +80,21 @@ class IterationSlider(html.Div):
     Output("sol-it-slider", "value"),
     Output("sol-it-slider", "disabled"),
     Output("iteration-slider", "hidden"),
-    Input(SOLUTION_DATA_NAME_VALUE, "value"),
+    Input(SOLUTION_DATA_ID_VALUE, "value"),
     Input(ONLY_IMPROVED_VALUE, "value"),
     State(SELECTED_INSTANCE_STORE, "data"),
     prevent_initial_call=True,
 )
 def update_slider(
-    solution_data_name: str, only_improved: list[str], instance_data: dict
+    solution_id: str | None, only_improved: list[str], instance_data: dict | None
 ):
     """Update the slider and visibility based on the selected instance."""
-    if not solution_data_name:
+    if not solution_id or not instance_data:
+        # No solution selected or instance data missing
         return None, None, None, True, True
 
     solution_data = SolutionDataRepository.get(
-        instance_data["set"], instance_data["name"], solution_data_name
+        instance_data["set"], instance_data["name"], solution_id
     )
     solutions = (
         solution_data.only_improved
@@ -155,23 +157,23 @@ def update_slider(
     Output("iteration-display", "children", allow_duplicate=True),
     Input("sol-it-slider", "value"),
     State("sol-it-slider", "marks"),
-    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(SOLUTION_DATA_ID_VALUE, "value"),
     State(SELECTED_INSTANCE_STORE, "data"),
     prevent_initial_call=True,
 )
 def update_figure(
     selected_iteration: int,
-    marks: dict,
-    solution_data_name: dict,
+    marks: dict | None,
+    solution_id: str | None,
     instance_id: dict,
 ):
     """Update the selected solution and iteration display."""
 
-    if not marks:
-        return None, None
+    if not marks or not solution_id or not instance_id:
+        return None, None  # Not enough info
 
     solution_data = SolutionDataRepository.get(
-        instance_id["set"], instance_id["name"], solution_data_name
+        instance_id["set"], instance_id["name"], solution_id
     )
 
     if selected_iteration == -1 or marks[str(selected_iteration)]["label"] == "SP":

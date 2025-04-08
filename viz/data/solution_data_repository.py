@@ -1,196 +1,110 @@
 import json
+import re
 from pathlib import Path
 from typing import Self
+from dataclasses import dataclass
+import logging
 
 from data.cache import cache
 from models.solution_data import SolutionData
-from dataclasses import dataclass
-import re
+from models.solution_identifier import SolutionIdentifier, SolutionCategory
+from util import sort_with_priority
 
 
-@dataclass
-class SolID:
-    sol_set: str
-    exec_id: str | None = None
+class CategoryManager:
+    """Manager for solution categories."""
 
-    def __str__(self) -> str:
-        """Get the string representation of SolID."""
-        if self.exec_id is None:
-            return self.sol_set
-        return f"{self.sol_set}_{self.exec_id}"
+    _solutions_folder = Path(__file__).parent.parent / "solutions"
 
-    @classmethod
-    def from_str(cls, sol_id: str | None) -> Self | None:
-        """Create a SolID from a string."""
-        if sol_id is None:
-            return None
-        parts = sol_id.split("_")
-        if len(parts) == 1:
-            return cls(parts[0])
-        return cls(parts[0], parts[1])
+    _sets_priority = {
+        SolutionCategory.Uploaded: ["Uploaded"],
+        SolutionCategory.Heuristic: ["Heuristic"],
+        SolutionCategory.BKS: ["Optimal"],
+    }
 
-    def filename(self, instance_name: str) -> str:
-        """Get the filename for the solution data."""
-        if self.exec_id is None:
-            return f"{instance_name}.json"
-        return f"{instance_name}_{self.exec_id}.json"
+    def __init__(self, category: SolutionCategory):
+        self.category = category
 
+    def sol_sets(self) -> list[str]:
+        """Get all solution set names in the specified folder."""
+        return self.cached_sol_sets(self.category)
 
-class SolutionDataRepository:
-    """Repository for managing solution data files and their parsing."""
+    def ids(self, instance_set: str, instance: str) -> list[SolutionIdentifier]:
+        """Get all solution identifiers for a given instance set and instance."""
+        return self.cached_ids(self.category, instance_set, instance)
 
-    _sols_base_folder = Path(__file__).parent.parent / "solutions"
-    _bks_folder = _sols_base_folder / "bks"
-    _heuristics_folder = _sols_base_folder / "heuristics"
+    def set_ids(
+        self, instance_set: str, instance: str, sol_set: str
+    ) -> list[SolutionIdentifier]:
+        """Get all solution identifiers for a given instance set, instance, and solution set."""
+        return self.cached_set_ids(self.category, instance_set, instance, sol_set)
 
-    @classmethod
-    @cache.memoize()
-    def _get_sol_set_path(cls, sol_set: str) -> Path | None:
-        """Find the path to a solution set directory within bks or heuristics."""
-        bks_path = cls._bks_folder / sol_set
-        if bks_path.is_dir():
-            return bks_path
-        heuristics_path = cls._heuristics_folder / sol_set
-        if heuristics_path.is_dir():
-            return heuristics_path
-        return None
+    def get(
+        self, instance_set: str, instance: str, identifier: SolutionIdentifier
+    ) -> SolutionData:
+        """Get solution data for a given instance set and identifier."""
+        return self.cached_get(instance_set, instance, identifier)
+
+    def best_sol_cost(
+        self, instance_set: str, instance: str, identifier: SolutionIdentifier
+    ) -> float:
+        """Get the cost of the best solution for a given instance."""
+        return self.cached_best_sol_cost(instance_set, instance, identifier)
 
     @classmethod
     @cache.memoize()
-    def bks_sol_sets(cls) -> list[str]:
-        """Get all BKS solution set names."""
-        if not cls._bks_folder.exists():
-            return []
-        return sorted([s.name for s in cls._bks_folder.iterdir() if s.is_dir()])
-
-    @classmethod
-    @cache.memoize()
-    def heuristic_sol_sets(cls) -> list[str]:
-        """Get all heuristic solution set names."""
-        if not cls._heuristics_folder.exists():
-            return []
-        return sorted([s.name for s in cls._heuristics_folder.iterdir() if s.is_dir()])
-
-    @classmethod
-    @cache.memoize()
-    def all_sol_sets(cls) -> list[str]:
-        """Get all solution data set names, with priority order for specific sets."""
-        priority_sets = [
-            "Heuristic",
-            "Optimal",
-            "Marques",
-        ]  # Heuristic first for default selection
-
-        def sort_key(x: str) -> tuple[int, str]:
-            try:
-                # Give defined sets priority, others sorted alphabetically after
-                return (priority_sets.index(x), x)
-            except ValueError:
-                return (len(priority_sets), x)
-
-        # Combine sets from both folders
-        all_sets = set(cls.bks_sol_sets()) | set(cls.heuristic_sol_sets())
-        names = sorted(list(all_sets), key=sort_key)
-
-        names.append("Uploaded")  # Add Uploaded option last
-        return names
-
-    @classmethod
-    def _get_names_in_folder(
-        cls, folder_path: Path, instance_set: str, instance: str
-    ) -> list[str]:
-        """Helper to find solution names within a specific base folder (bks or heuristics)."""
-        names = []
-        if not folder_path.exists():
-            return names
-
-        for sol_set_dir in folder_path.iterdir():
-            if not sol_set_dir.is_dir():
-                continue
-            sol_set = sol_set_dir.name
-            instance_set_folder = sol_set_dir / instance_set
-            if not instance_set_folder.exists():
-                continue
-
-            sol_names = [
-                str(SolID(sol_set, match.group(2)))
-                for file in instance_set_folder.glob(f"{instance}*.json")
-                if (match := re.fullmatch(rf"{instance}(_(\d+))?.json", file.name))
-            ]
-            sol_names.sort()  # Sort executions for a given set
-            names.extend(sol_names)
-        return names
-
-    @classmethod
-    @cache.memoize()
-    def bks_names(cls, instance_set: str, instance: str) -> list[str]:
-        """Get BKS solution names (format 'sol_set(_id)?') for a given instance."""
-        return cls._get_names_in_folder(cls._bks_folder, instance_set, instance)
-
-    @classmethod
-    @cache.memoize()
-    def heuristic_names(cls, instance_set: str, instance: str) -> list[str]:
-        """Get Heuristic solution names (format 'sol_set(_id)?') for a given instance."""
-        return cls._get_names_in_folder(cls._heuristics_folder, instance_set, instance)
-
-    @classmethod
-    @cache.memoize()
-    def names(cls, instance_set: str, instance: str) -> list[str]:
-        """Get all solution names (BKS + Heuristics + Uploaded) for a given instance, sorted."""
-        # Combine BKS and Heuristic names
-        combined_names = set(cls.bks_names(instance_set, instance)) | set(
-            cls.heuristic_names(instance_set, instance)
+    def cached_sol_sets(cls, category: SolutionCategory) -> list[str]:
+        """Get all solution set names in the specified folder."""
+        folder = cls.get_category_folder(category)
+        return sorted(
+            [s.name for s in folder.iterdir() if s.is_dir()],
+            key=sort_with_priority(cls._sets_priority[category]),
         )
 
-        # Define the sort key based on all_sol_sets' priority
-        all_sets_order = {
-            name: i for i, name in enumerate(cls.all_sol_sets()) if name != "Uploaded"
-        }
-
-        def sort_key(sol_name_str: str) -> tuple[int, str]:
-            sol_id = SolID.from_str(sol_name_str)
-            priority = all_sets_order.get(sol_id.sol_set, len(all_sets_order))
-            # Sort by set priority, then by execution ID (numerically if possible)
-            exec_id_sort = float("inf")
-            if sol_id.exec_id:
-                try:
-                    exec_id_sort = int(sol_id.exec_id)
-                except ValueError:
-                    exec_id_sort = float("inf")  # Keep non-numeric exec_ids last
-
-            return (priority, exec_id_sort, sol_name_str)
-
-        sorted_names = sorted(list(combined_names), key=sort_key)
-
-        # Check cache for uploaded solution and append if exists
-        if cache.get(f"solution_data_{instance_set}_{instance}") is not None:
-            if "Uploaded" not in sorted_names:  # Ensure not duplicated
-                sorted_names.append("Uploaded")
-
-        return sorted_names
+    @classmethod
+    @cache.memoize()
+    def cached_set_ids(
+        cls, category: SolutionCategory, instance_set: str, instance: str, sol_set: str
+    ):
+        folder = cls.get_category_folder(category) / sol_set / instance_set
+        sol_ids = [
+            SolutionIdentifier(
+                category=category,
+                set_name=sol_set,
+                exec_id=match.group(2),
+            )
+            for file in folder.glob(f"{instance}*.json")
+            if (match := re.fullmatch(rf"{instance}(_(\d+))?.json", file.name))
+        ]
+        sol_ids.sort(key=lambda x: x.exec_id)
+        return sol_ids
 
     @classmethod
     @cache.memoize()
-    def get(cls, instance_set: str, instance: str, sol_name: str) -> SolutionData:
-        """Load all solution files for a given instance."""
+    def cached_ids(
+        cls, category: SolutionCategory, instance_set: str, instance: str
+    ) -> list[SolutionIdentifier]:
+        ids = []
+        for sol_set in cls.cached_sol_sets(category):
+            ids.extend(cls.cached_set_ids(category, instance_set, instance, sol_set))
+        return ids
 
-        if sol_name == "Uploaded":
-            cached = cache.get(f"solution_data_{instance_set}_{instance}")
-            if cached is None:
-                cls.remove_uploaded(instance_set, instance)
-                raise ValueError(
-                    f"Uploaded solution data not found in cache for {instance_set} and {instance}"
-                )
-            return SolutionData.from_dict(cached)
+    @classmethod
+    @cache.memoize()
+    def cached_get(
+        cls, instance_set: str, instance: str, identifier: SolutionIdentifier | str
+    ) -> SolutionData:
+        """Get all solution identifiers for a given instance set and instance."""
+        if isinstance(identifier, str):
+            identifier = SolutionIdentifier.from_str(identifier)
 
-        sol_id = SolID.from_str(sol_name)
-        sol_set_path = cls._get_sol_set_path(sol_id.sol_set)
-        if not sol_set_path:
-            raise FileNotFoundError(
-                f"Solution set '{sol_id.sol_set}' not found in bks or heuristics."
-            )
-
-        file_path = sol_set_path / instance_set / sol_id.filename(instance)
+        suffix = f"_{identifier.exec_id}" if identifier.exec_id else ""
+        file_path = (
+            cls.get_category_folder(identifier.category)
+            / identifier.set_name
+            / instance_set
+            / f"{instance}{suffix}.json"
+        )
         if not file_path.exists():
             raise FileNotFoundError(f"Solution file not found: {file_path}")
 
@@ -200,53 +114,157 @@ class SolutionDataRepository:
 
     @classmethod
     @cache.memoize()
-    def best_sol_cost(cls, instance_set: str, instance: str, sol_name: str) -> float:
+    def cached_best_sol_cost(
+        cls, instance_set: str, instance: str, identifier: SolutionIdentifier
+    ) -> float:
         """Get the cost of the best solution for a given instance."""
-        sol_data = cls.get(instance_set, instance, sol_name)
+        sol_data = cls.cached_get(instance_set, instance, identifier)
         return min(s.solution.cost for s in sol_data.solutions)
+
+    @classmethod
+    def get_category_folder(cls, category: SolutionCategory) -> Path:
+        """Get the folder path for a specific solution category."""
+        return cls._solutions_folder / category.name.lower()
+
+
+# Ensure the uploaded category folder exists
+CategoryManager.get_category_folder(SolutionCategory.Uploaded).mkdir(
+    parents=True, exist_ok=True
+)
+
+
+class SolutionDataRepository:
+    """Repository for managing solution data files and their parsing."""
+
+    bks = CategoryManager(SolutionCategory.BKS)
+    heuristics = CategoryManager(SolutionCategory.Heuristic)
+    uploaded = CategoryManager(SolutionCategory.Uploaded)
+
+    _managers = {
+        SolutionCategory.Uploaded: uploaded,
+        SolutionCategory.Heuristic: heuristics,
+        SolutionCategory.BKS: bks,
+    }
+
+    @classmethod
+    @cache.memoize()
+    def ids(cls, instance_set: str, instance: str) -> list[SolutionIdentifier]:
+        """Get all solution identifiers for a given instance set and instance."""
+        ids = []
+        for category in cls._managers.values():
+            ids.extend(category.ids(instance_set, instance))
+        return ids
+
+    @classmethod
+    def get(
+        cls, instance_set: str, instance: str, identifier: SolutionIdentifier | str
+    ) -> SolutionData:
+        """Load solution data for a given instance and identifier."""
+        return CategoryManager.cached_get(instance_set, instance, identifier)
+
+    @classmethod
+    def best_sol_cost(
+        cls, instance_set: str, instance: str, identifier: SolutionIdentifier | str
+    ) -> float:
+        """Get the cost of the best solution for a given instance and identifier."""
+        return CategoryManager.cached_best_sol_cost(instance_set, instance, identifier)
 
     @classmethod
     def upload(cls, solution_data: SolutionData) -> None:
         """
-        Upload solution data to the repository.
-        Uploaded solutions are store exclusively in the cache.
-        This method updates the caches to insert the new solution data.
+        Upload solution data to the repository by saving it as a JSON file
+        in the 'uploaded/Uploaded' directory.
         """
-
-        # Update solution names cache
-        names = cls.names(solution_data.set, solution_data.name)
-        if "Uploaded" not in names:
-            names.append("Uploaded")
-            cache.set(
-                f"solution_data_names_{solution_data.set}_{solution_data.name}", names
-            )
-
-        # Save the solution data to the cache
-        cache.delete_memoized(
-            cls.get, cls, solution_data.set, solution_data.name, "Uploaded"
+        target_path = (
+            CategoryManager.get_category_folder(SolutionCategory.Uploaded)
+            / "Uploaded"
+            / solution_data.set
+            / f"{solution_data.name}.json"
         )
-        cache.set(
-            f"solution_data_{solution_data.set}_{solution_data.name}",
-            solution_data.to_dict(),
+        target_path.parent.mkdir(parents=True, exist_ok=True)  # Ensure directory exists
+
+        try:
+            with open(target_path, "w") as f:
+                json.dump(solution_data.to_dict(), f, indent=2)
+        except IOError as e:
+            logging.error(f"Error writing uploaded solution file {target_path}: {e}")
+            raise
+
+        cls.invalidate_cache(
+            solution_data.set,
+            solution_data.name,
+            SolutionIdentifier(
+                category=SolutionCategory.Uploaded,
+                set_name="Uploaded",
+                exec_id=None,
+            ),
         )
 
     @classmethod
     def remove_uploaded(cls, set_name: str, instance_name: str):
-        """Remove uploaded solution data from the cache."""
-        # delete solution_data
-        cache.delete(f"solution_data_{set_name}_{instance_name}")
-        cache.delete_memoized(cls.get, cls, set_name, instance_name, "Uploaded")
+        """Remove uploaded solution data file."""
+        file_path = (
+            CategoryManager.get_category_folder(SolutionCategory.Uploaded)
+            / "Uploaded"
+            / set_name
+            / f"{instance_name}.json"
+        )
+        if file_path.exists():
+            try:
+                file_path.unlink()  # Delete the file
+            except OSError as e:
+                # Consider adding proper logging here
+                print(f"Error deleting uploaded solution file: {e}")
+                # Decide if we should raise or just warn
+                pass  # File deletion failed, but still invalidate cache
 
-        # delete from names
-        names = cache.get(f"solution_data_names_{set_name}_{instance_name}")
-        names.remove("Uploaded")
-        cache.set(f"solution_data_names_{set_name}_{instance_name}", names)
+        cls.invalidate_cache(
+            set_name,
+            instance_name,
+            SolutionIdentifier(
+                category=SolutionCategory.Uploaded,
+                set_name="Uploaded",
+                exec_id=None,
+            ),
+        )
+
+    @classmethod
+    def invalidate_cache(
+        cls,
+        set_name: str,
+        instance_name: str,
+        identifier: SolutionIdentifier,
+    ):
+        """
+        Invalidate cache for a specific instance set and instance.
+        This is used when a file is deleted or modified.
+        """
+        cache.delete_memoized(
+            CategoryManager.cached_ids,
+            CategoryManager,
+            identifier.category,
+            set_name,
+            instance_name,
+        )
+        cache.delete_memoized(
+            CategoryManager.cached_get,
+            CategoryManager,
+            set_name,
+            instance_name,
+            identifier,
+        )
+        cache.delete_memoized(
+            CategoryManager.cached_best_sol_cost,
+            CategoryManager,
+            set_name,
+            instance_name,
+            identifier,
+        )
 
     @classmethod
     def preload(cls, instance_ids: list[tuple[str, str]]) -> None:
         """Preload all solution data for a list of instance IDs."""
         for instance_set, instance in instance_ids:
-            for sol_name in cls.names(instance_set, instance):
-                cls.get(instance_set, instance, sol_name)
-                cls.best_sol_cost(instance_set, instance, sol_name)
-        cache.set("uploaded_solutions", [])
+            for identifier in cls.ids(instance_set, instance):
+                cls.get(instance_set, instance, identifier)
+                cls.best_sol_cost(instance_set, instance, identifier)

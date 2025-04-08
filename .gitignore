@@ -2,5 +2,6 @@ out/
 __pycache__/
 .venv/
 .roo/
-/viz/solutions/heuristics
+/viz/solutions/heuristic
+/viz/solutions/uploaded/
 .DS_Store

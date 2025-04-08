@@ -6,12 +6,13 @@ from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.bks import BKS
 from models.solution_data import SolutionHistoryItem
+from models.solution_identifier import SolutionIdentifier
 
 from ..store_ids import (
     ONLY_IMPROVED_VALUE,
     SELECTED_INSTANCE_STORE,
     SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_NAME_VALUE,
+    SOLUTION_DATA_ID_VALUE,
 )
 
 
@@ -201,22 +202,22 @@ class SolutionHistoryFig(go.Figure):
     Output("sol-history-graph", "figure"),
     Output("sol-history-graph-container", "hidden"),
     Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
-    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(SOLUTION_DATA_ID_VALUE, "value"),
     State(ONLY_IMPROVED_VALUE, "value"),
     State(SELECTED_INSTANCE_STORE, "data"),
     prevent_initial_call=True,
 )
 def update_figure(
     sol_index: int,
-    solution_data_name: str,
+    solution_data_id: str | None,
     only_improved: list[str],
     instance_id: dict,
 ):
-    if sol_index is None or solution_data_name is None:
-        return None, True
+    if sol_index is None or solution_data_id is None or instance_id is None:
+        return None, True  # Not enough info
 
     solution_data = SolutionDataRepository.get(
-        instance_id["set"], instance_id["name"], solution_data_name
+        instance_id["set"], instance_id["name"], solution_data_id
     )
     if len(solution_data.solutions) <= 1:
         # hide the graph if only one solution
@@ -244,24 +245,24 @@ def update_figure(
 @callback(
     Output("sol-it-slider", "value", allow_duplicate=True),
     Input("sol-history-graph", "clickData"),
-    State(SOLUTION_DATA_NAME_VALUE, "value"),
+    State(SOLUTION_DATA_ID_VALUE, "value"),
     State(SELECTED_INSTANCE_STORE, "data"),
     State(ONLY_IMPROVED_VALUE, "data"),
     prevent_initial_call=True,
 )
 def handle_graph_click(
     click_data: dict,
-    solution_data_name: dict,
+    solution_data_id: str | None,  # Changed from solution_data_name
     instance_id: dict,
     only_improved: list[str],
 ):
-    if not click_data or not solution_data_name:
-        return no_update, no_update
+    if not click_data or not solution_data_id or not instance_id:
+        return no_update  # Not enough info
 
     clicked_point = click_data["points"][0]
     point_index = clicked_point["pointIndex"]
     solution_data = SolutionDataRepository.get(
-        instance_id["set"], instance_id["name"], solution_data_name
+        instance_id["set"], instance_id["name"], solution_data_id
     )
     solutions = (
         solution_data.only_improved

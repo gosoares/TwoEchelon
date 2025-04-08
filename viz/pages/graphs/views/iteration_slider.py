@@ -89,7 +89,7 @@ def update_slider(
     solution_id: str | None, only_improved: list[str], instance_data: dict | None
 ):
     """Update the slider and visibility based on the selected instance."""
-    if not solution_id or not instance_data:
+    if solution_id is None or instance_data is None:
         # No solution selected or instance data missing
         return None, None, None, True, True
 

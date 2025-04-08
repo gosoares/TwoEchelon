@@ -67,7 +67,7 @@ def layout():
                         "type": "fitCellContents",
                         "paddingCorrection": 20,
                     },
-                    "suppressHorizontalScroll": True,
+                    "suppressHorizontalScroll": False,
                 },
                 style={"width": "100%", "height": "100%"},
                 className="ag-theme-quartz",

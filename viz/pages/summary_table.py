@@ -73,8 +73,8 @@ def layout():
                 className="ag-theme-quartz",
                 dangerously_allow_code=True,
                 rowClassRules={
-                    "highlight-gap-positive": "params.data.Heuristic && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap > 1e-4",
-                    "highlight-gap-negative": "params.data.Heuristic && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap < -1e-4",
+                    "highlight-gap-positive": "params.data.Heuristic?.Avg?.gap > 1e-4",
+                    "highlight-gap-negative": "params.data.Heuristic?.Avg?.gap < -1e-4",
                 },
             ),
         ],

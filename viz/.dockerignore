@@ -11,7 +11,8 @@ __pycache__/
 *.swo
 
 # Local data
-solutions/Heuristic
+solutions/heuristic
+solutions/uploaded
 
 # Git
 .git/

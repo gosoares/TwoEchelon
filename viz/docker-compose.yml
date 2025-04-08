@@ -4,7 +4,7 @@ services:
     ports:
       - "8052:8052"
     volumes:
-      - ./solutions/Heuristic:/app/solutions/Heuristic:ro
+      - ./solutions/heuristic:/app/solutions/heuristic:ro
     environment:
       DEBUG: False
       REDIS_HOST: redis

@@ -5,11 +5,8 @@ from data.instance_repository import InstanceRepository
 
 @cache.cached(key_prefix="summary_table")
 def get_summary_table_data() -> tuple[list[dict], list[dict]]:
-    extra_sol_sets = [
-        s
-        for s in SolutionDataRepository.all_sol_sets()
-        if s not in ["Optimal", "Marques", "Uploaded"]
-    ]
+    # Get heuristic sets directly from the repository
+    extra_sol_sets = SolutionDataRepository.heuristic_sol_sets()
 
     column_defs = get_column_defs(extra_sol_sets)
 
@@ -259,18 +256,31 @@ def get_instance_information(set_name: str, instance_name: str) -> dict:
     }
 
 
-def get_bks_information(set_name: str, instance__name: str) -> dict:
-    names = SolutionDataRepository.names(set_name, instance__name)
-    if "Optimal" in names:
+def get_bks_information(set_name: str, instance_name: str) -> dict:
+    """Get Best Known Solution information, prioritizing Optimal, then any other BKS."""
+    # Get only BKS names directly from the repository
+    instance_bks_names = SolutionDataRepository.bks_names(set_name, instance_name)
+
+    solution_name = None
+    optimal = False
+
+    # Prioritize Optimal if it exists for this instance
+    if "Optimal" in instance_bks_names:
         solution_name = "Optimal"
         optimal = True
-    elif "Marques" in names:
-        solution_name = "Marques"
-        optimal = False
     else:
-        return {}
+        # Find the first available non-Optimal BKS set for this instance
+        other_bks_names = [name for name in instance_bks_names if name != "Optimal"]
+        if other_bks_names:
+            # Sort to ensure deterministic selection if multiple non-optimal BKS exist
+            other_bks_names.sort()
+            solution_name = other_bks_names[0]
+            optimal = False  # It's a BKS, but not proven optimal
 
-    solution_data = SolutionDataRepository.get(set_name, instance__name, solution_name)
+    if solution_name is None:
+        return {}  # No BKS found for this instance
+
+    solution_data = SolutionDataRepository.get(set_name, instance_name, solution_name)
     solution = solution_data.get_min_cost_solution()
 
     return {

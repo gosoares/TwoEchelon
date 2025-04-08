@@ -39,47 +39,135 @@ class SolID:
 class SolutionDataRepository:
     """Repository for managing solution data files and their parsing."""
 
-    _sols_folder = Path(__file__).parent.parent / "solutions"
+    _sols_base_folder = Path(__file__).parent.parent / "solutions"
+    _bks_folder = _sols_base_folder / "bks"
+    _heuristics_folder = _sols_base_folder / "heuristics"
+
+    @classmethod
+    @cache.memoize()
+    def _get_sol_set_path(cls, sol_set: str) -> Path | None:
+        """Find the path to a solution set directory within bks or heuristics."""
+        bks_path = cls._bks_folder / sol_set
+        if bks_path.is_dir():
+            return bks_path
+        heuristics_path = cls._heuristics_folder / sol_set
+        if heuristics_path.is_dir():
+            return heuristics_path
+        return None
+
+    @classmethod
+    @cache.memoize()
+    def bks_sol_sets(cls) -> list[str]:
+        """Get all BKS solution set names."""
+        if not cls._bks_folder.exists():
+            return []
+        return sorted([s.name for s in cls._bks_folder.iterdir() if s.is_dir()])
+
+    @classmethod
+    @cache.memoize()
+    def heuristic_sol_sets(cls) -> list[str]:
+        """Get all heuristic solution set names."""
+        if not cls._heuristics_folder.exists():
+            return []
+        return sorted([s.name for s in cls._heuristics_folder.iterdir() if s.is_dir()])
 
     @classmethod
     @cache.memoize()
     def all_sol_sets(cls) -> list[str]:
         """Get all solution data set names, with priority order for specific sets."""
-        priority_sets = ["Heuristic", "Optimal", "Marques"]
+        priority_sets = [
+            "Heuristic",
+            "Optimal",
+            "Marques",
+        ]  # Heuristic first for default selection
 
         def sort_key(x: str) -> tuple[int, str]:
             try:
+                # Give defined sets priority, others sorted alphabetically after
                 return (priority_sets.index(x), x)
             except ValueError:
                 return (len(priority_sets), x)
 
-        names = sorted(
-            [s.name for s in cls._sols_folder.iterdir() if s.is_dir()], key=sort_key
-        )
-        names.append("Uploaded")
+        # Combine sets from both folders
+        all_sets = set(cls.bks_sol_sets()) | set(cls.heuristic_sol_sets())
+        names = sorted(list(all_sets), key=sort_key)
+
+        names.append("Uploaded")  # Add Uploaded option last
         return names
 
     @classmethod
-    def names(cls, instance_set: str, instance: str) -> list[str]:
-        """Get all solution names (in the format 'sol_set(_id)?') for a given instance."""
-        cached = cache.get(f"solution_data_names_{instance_set}_{instance}")
-        if cached is not None:
-            return cached
-
+    def _get_names_in_folder(
+        cls, folder_path: Path, instance_set: str, instance: str
+    ) -> list[str]:
+        """Helper to find solution names within a specific base folder (bks or heuristics)."""
         names = []
-        for sol_set in cls.all_sol_sets():
-            folder = cls._sols_folder / sol_set / instance_set
+        if not folder_path.exists():
+            return names
+
+        for sol_set_dir in folder_path.iterdir():
+            if not sol_set_dir.is_dir():
+                continue
+            sol_set = sol_set_dir.name
+            instance_set_folder = sol_set_dir / instance_set
+            if not instance_set_folder.exists():
+                continue
 
             sol_names = [
                 str(SolID(sol_set, match.group(2)))
-                for file in folder.glob(f"{instance}*.json")
+                for file in instance_set_folder.glob(f"{instance}*.json")
                 if (match := re.fullmatch(rf"{instance}(_(\d+))?.json", file.name))
             ]
-            sol_names.sort()
+            sol_names.sort()  # Sort executions for a given set
             names.extend(sol_names)
-
-        cache.set(f"solution_data_names_{instance_set}_{instance}", names)
         return names
+
+    @classmethod
+    @cache.memoize()
+    def bks_names(cls, instance_set: str, instance: str) -> list[str]:
+        """Get BKS solution names (format 'sol_set(_id)?') for a given instance."""
+        return cls._get_names_in_folder(cls._bks_folder, instance_set, instance)
+
+    @classmethod
+    @cache.memoize()
+    def heuristic_names(cls, instance_set: str, instance: str) -> list[str]:
+        """Get Heuristic solution names (format 'sol_set(_id)?') for a given instance."""
+        return cls._get_names_in_folder(cls._heuristics_folder, instance_set, instance)
+
+    @classmethod
+    @cache.memoize()
+    def names(cls, instance_set: str, instance: str) -> list[str]:
+        """Get all solution names (BKS + Heuristics + Uploaded) for a given instance, sorted."""
+        # Combine BKS and Heuristic names
+        combined_names = set(cls.bks_names(instance_set, instance)) | set(
+            cls.heuristic_names(instance_set, instance)
+        )
+
+        # Define the sort key based on all_sol_sets' priority
+        all_sets_order = {
+            name: i for i, name in enumerate(cls.all_sol_sets()) if name != "Uploaded"
+        }
+
+        def sort_key(sol_name_str: str) -> tuple[int, str]:
+            sol_id = SolID.from_str(sol_name_str)
+            priority = all_sets_order.get(sol_id.sol_set, len(all_sets_order))
+            # Sort by set priority, then by execution ID (numerically if possible)
+            exec_id_sort = float("inf")
+            if sol_id.exec_id:
+                try:
+                    exec_id_sort = int(sol_id.exec_id)
+                except ValueError:
+                    exec_id_sort = float("inf")  # Keep non-numeric exec_ids last
+
+            return (priority, exec_id_sort, sol_name_str)
+
+        sorted_names = sorted(list(combined_names), key=sort_key)
+
+        # Check cache for uploaded solution and append if exists
+        if cache.get(f"solution_data_{instance_set}_{instance}") is not None:
+            if "Uploaded" not in sorted_names:  # Ensure not duplicated
+                sorted_names.append("Uploaded")
+
+        return sorted_names
 
     @classmethod
     @cache.memoize()
@@ -96,9 +184,13 @@ class SolutionDataRepository:
             return SolutionData.from_dict(cached)
 
         sol_id = SolID.from_str(sol_name)
-        file_path = (
-            cls._sols_folder / sol_id.sol_set / instance_set / sol_id.filename(instance)
-        )
+        sol_set_path = cls._get_sol_set_path(sol_id.sol_set)
+        if not sol_set_path:
+            raise FileNotFoundError(
+                f"Solution set '{sol_id.sol_set}' not found in bks or heuristics."
+            )
+
+        file_path = sol_set_path / instance_set / sol_id.filename(instance)
         if not file_path.exists():
             raise FileNotFoundError(f"Solution file not found: {file_path}")
 

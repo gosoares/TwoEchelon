@@ -5,8 +5,36 @@ from data.instance_repository import InstanceRepository
 
 @cache.cached(key_prefix="summary_table")
 def get_summary_table_data() -> tuple[list[dict], list[dict]]:
-    # Define columns
-    columnDefs = [
+    extra_sol_sets = [
+        s
+        for s in SolutionDataRepository.all_sol_sets()
+        if s not in ["Optimal", "Marques", "Uploaded"]
+    ]
+
+    column_defs = get_column_defs(extra_sol_sets)
+
+    # Add data
+    data = []
+    for set_name in InstanceRepository.set_names():
+        for instance_name in InstanceRepository.instance_names(set_name):
+            bks_info = get_bks_information(set_name, instance_name)
+            instance_data = {
+                "id": f"{set_name}/{instance_name}",
+                "Instance": get_instance_information(set_name, instance_name),
+                "BKS": bks_info,
+            }
+            for sol_set in extra_sol_sets:
+                instance_data[sol_set] = get_sol_set_information(
+                    set_name, instance_name, sol_set, bks_info.get("value")
+                )
+
+            data.append(instance_data)
+
+    return column_defs, data
+
+
+def get_column_defs(extra_sol_sets: list[str]) -> list[dict]:
+    column_defs = [
         dict(
             headerName="",
             field="id",
@@ -123,96 +151,92 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
                 ),
             ],
         ),
-        dict(
-            headerName="Heuristic Average Result",
-            headerTooltip="Average result of all executions of the heuristic",
-            children=[
-                dict(
-                    field="Heuristic.Avg.cost",
-                    headerName="Cost",
-                    headerTooltip="Average Solution Cost",
-                    cellDataType="cost",
-                ),
-                dict(
-                    field="Heuristic.Avg.gap",
-                    headerName="GAP",
-                    headerTooltip="GAP from average cost to BKS",
-                    cellDataType="gap",
-                ),
-                dict(
-                    field="Heuristic.Avg.total_time",
-                    headerName="Total",
-                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
-                    headerTooltip="Averages of Total Execution Time",
-                    cellDataType="execution_time",
-                ),
-            ],
-        ),
-        dict(
-            headerName="Heuristic Best Result",
-            children=[
-                dict(
-                    field="Heuristic.Best.cost",
-                    headerName="Cost",
-                    headerTooltip="Cost of the Best Solution",
-                    cellDataType="cost",
-                ),
-                dict(
-                    field="Heuristic.Best.gap",
-                    headerName="GAP",
-                    headerTooltip="GAP from best cost to BKS",
-                    cellDataType="gap",
-                ),
-                dict(
-                    field="Heuristic.Best.total_time",
-                    headerName="Total",
-                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
-                    headerTooltip="Total Execution Time",
-                    cellDataType="execution_time",
-                ),
-                dict(
-                    field="Heuristic.Best.fe_routes",
-                    headerName="",
-                    headerComponentParams=dict(
-                        template=header_icon("fa fa-truck-moving")
-                    ),
-                    headerTooltip="Number of First Echelon Routes in the Best Solution",
-                    columnGroupShow="open",
-                    width=75,
-                    headerClass="center-aligned-header",
-                    cellClass="center-aligned-cell",
-                ),
-                dict(
-                    field="Heuristic.Best.se_routes",
-                    headerName="",
-                    headerComponentParams=dict(template=header_icon("fa fa-car-side")),
-                    headerTooltip="Number of Second Echelon Routes in the Best Solution",
-                    columnGroupShow="open",
-                    width=75,
-                    headerClass="center-aligned-header",
-                    cellClass="center-aligned-cell",
-                ),
-            ],
-        ),
     ]
 
-    # Add data
-    data = []
-    for set_name in InstanceRepository.set_names():
-        for instance_name in InstanceRepository.instance_names(set_name):
-            bks_info = get_bks_information(set_name, instance_name)
-            data.append(
-                {
-                    "id": f"{set_name}/{instance_name}",
-                    "Instance": get_instance_information(set_name, instance_name),
-                    "BKS": bks_info,
-                    "Heuristic": get_heuristic_information(
-                        set_name, instance_name, bks_info.get("value")
-                    ),
-                }
+    for sol_set in extra_sol_sets:
+        column_defs.extend(
+            (
+                dict(
+                    headerName=f"{sol_set} Average Result",
+                    headerTooltip="Average result of all executions",
+                    children=[
+                        dict(
+                            field=f"{sol_set}.Avg.cost",
+                            headerName="Cost",
+                            headerTooltip="Average Solution Cost",
+                            cellDataType="cost",
+                        ),
+                        dict(
+                            field=f"{sol_set}.Avg.gap",
+                            headerName="GAP",
+                            headerTooltip="GAP from average cost to BKS",
+                            cellDataType="gap",
+                        ),
+                        dict(
+                            field=f"{sol_set}.Avg.total_time",
+                            headerName="Total",
+                            headerComponentParams=dict(
+                                template=header_icon("fa fa-stopwatch")
+                            ),
+                            headerTooltip="Averages of Total Execution Time",
+                            cellDataType="execution_time",
+                        ),
+                    ],
+                ),
+                dict(
+                    headerName=f"{sol_set} Best Result",
+                    children=[
+                        dict(
+                            field=f"{sol_set}.Best.cost",
+                            headerName="Cost",
+                            headerTooltip="Cost of the Best Solution",
+                            cellDataType="cost",
+                        ),
+                        dict(
+                            field=f"{sol_set}.Best.gap",
+                            headerName="GAP",
+                            headerTooltip="GAP from best cost to BKS",
+                            cellDataType="gap",
+                        ),
+                        dict(
+                            field=f"{sol_set}.Best.total_time",
+                            headerName="Total",
+                            headerComponentParams=dict(
+                                template=header_icon("fa fa-stopwatch")
+                            ),
+                            headerTooltip="Total Execution Time",
+                            cellDataType="execution_time",
+                        ),
+                        dict(
+                            field=f"{sol_set}.Best.fe_routes",
+                            headerName="",
+                            headerComponentParams=dict(
+                                template=header_icon("fa fa-truck-moving")
+                            ),
+                            headerTooltip="Number of First Echelon Routes in the Best Solution",
+                            columnGroupShow="open",
+                            width=75,
+                            headerClass="center-aligned-header",
+                            cellClass="center-aligned-cell",
+                        ),
+                        dict(
+                            field=f"{sol_set}.Best.se_routes",
+                            headerName="",
+                            headerComponentParams=dict(
+                                template=header_icon("fa fa-car-side")
+                            ),
+                            headerTooltip="Number of Second Echelon Routes in the Best Solution",
+                            columnGroupShow="open",
+                            width=75,
+                            headerClass="center-aligned-header",
+                            cellClass="center-aligned-cell",
+                        ),
+                    ],
+                ),
             )
+        )
 
-    return columnDefs, data
+    return column_defs
 
 
 def get_instance_information(set_name: str, instance_name: str) -> dict:
@@ -257,13 +281,13 @@ def get_bks_information(set_name: str, instance__name: str) -> dict:
     }
 
 
-def get_heuristic_information(
-    set_name: str, instance_name: str, bks_value: float | None
+def get_sol_set_information(
+    set_name: str, instance_name: str, sol_set: str, bks_value: float | None
 ) -> dict:
     executions_names = [
         name
         for name in SolutionDataRepository.names(set_name, instance_name)
-        if name.startswith("Heuristic")
+        if name.startswith(sol_set)
     ]
     if not executions_names:
         return {}

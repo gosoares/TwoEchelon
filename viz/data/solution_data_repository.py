@@ -61,7 +61,7 @@ class SolutionDataRepository:
 
     @classmethod
     def names(cls, instance_set: str, instance: str) -> list[str]:
-        """Get all solution data set names for a given instance."""
+        """Get all solution names (in the format 'sol_set(_id)?') for a given instance."""
         cached = cache.get(f"solution_data_names_{instance_set}_{instance}")
         if cached is not None:
             return cached

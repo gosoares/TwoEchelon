@@ -31,4 +31,4 @@ USER appuser
 
 EXPOSE 8052
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8052", "--workers", "2", "main:server"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8052", "--workers", "4", "main:server"]

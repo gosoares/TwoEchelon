@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "algos/SetPartitioning.h"
+#include "algos/sp/SetPartitioning.h"
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"

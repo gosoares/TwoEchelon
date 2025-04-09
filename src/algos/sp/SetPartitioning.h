@@ -240,17 +240,32 @@ struct SetPartitioning {
             Logger::algo(), "Status: {}, Objective: {:.2f}", std::to_string(status), cplex.getObjValue()
         );
 
+        result.solution = getSolution(data, cplex, x, y, W, seRoutes);
+
+        SPDLOG_LOGGER_INFO(Logger::algo(), "SetPartitioning finished. Solution: {}", *(result.solution));
+
+        return result;
+    }
+
+    static std::unique_ptr<Solution> getSolution(
+        const Data& data,
+        const IloCplex& cplex,
+        const IloArray<IloArray<IloBoolVarArray>>& x,
+        const IloBoolVarArray& y,
+        const IloArray<IloNumVarArray>& W,
+        const std::vector<PoolRoute> seRoutes
+    ) {
         // ############ Build Solution ##############
-        result.solution = std::make_unique<Solution>(data.nbSatellites);
+        auto solution = std::make_unique<Solution>(data.nbSatellites);
 
         // Build first echelon routes
-        for (int v : feVehicles) {
+        for (int v = 0; v < data.fe.nbVehicles; v++) {
             std::vector<int> route;
             int current = 0;  // start from depot
 
             while (true) {
                 int next = -1;
-                for (int j : feVertices) {
+                for (int j = 0; j <= data.nbSatellites; j++) {
                     if (cplex.getValue(x[current][j][v]) > 0.5) {
                         next = j;
                         break;
@@ -263,7 +278,7 @@ struct SetPartitioning {
             }
 
             if (!route.empty()) {
-                auto& feRoute = result.solution->fe.newRoute(0);
+                auto& feRoute = solution->fe.newRoute(0);
                 for (int satellite : route) {
                     feRoute.push_back(
                         FeVertex{satellite, static_cast<int>(std::round(cplex.getValue(W[satellite][v])))}
@@ -277,15 +292,13 @@ struct SetPartitioning {
         for (int r = 0; r < seRoutes.size(); ++r) {
             if (cplex.getValue(y[r]) > 0.5) {
                 const auto& poolRoute = seRoutes[r];
-                auto& seRoute = result.solution->se.newRoute(poolRoute.source);
+                auto& seRoute = solution->se.newRoute(poolRoute.source);
                 seRoute.insert(seRoute.end(), poolRoute.vertices.begin(), poolRoute.vertices.end());
                 seRoute.syncStats(data.se);
             }
         }
-        result.solution->syncStats();
+        solution->syncStats();
 
-        SPDLOG_LOGGER_INFO(Logger::algo(), "SetPartitioning finished. Solution: {}", *(result.solution));
-
-        return result;
+        return solution;
     }
 };

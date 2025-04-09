@@ -80,11 +80,10 @@ set(DATA
 set(ALGORITHMS
     src/algos/RestrictedCandidateList.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
-    src/algos/SetPartitioning.h
-
+    
     src/algos/repair/IRepairAlgo.h src/algos/repair/IRepairAlgo.cpp
     src/algos/repair/CheapestInsertionRepair.h
-
+    
     src/algos/destroy/DestroyAlgo.h
     src/algos/destroy/RandomRouteRemoval.h
     src/algos/destroy/RelatedVertexRemoval.h
@@ -93,9 +92,11 @@ set(ALGORITHMS
     src/algos/destroy/CloseSatellite.h
     src/algos/destroy/OpenSatellites.h
     src/algos/destroy/AdjacentStringRemoval.h
-
+    
     src/algos/perturbation/IPerturbationAlgo.h
     src/algos/perturbation/DestroyAndRepairAlgo.h
+    
+    src/algos/sp/SetPartitioning.h
 )
 
 set(MOVES

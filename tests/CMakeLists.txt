@@ -43,10 +43,10 @@ gtest_discover_tests(RestrictedCandidateListTest)
 
 # CheapestInsertionRepair test
 add_executable(CheapestInsertionRepairTest
-    algos/CheapestInsertionRepairTest.cpp
+    algos/repair/CheapestInsertionRepairTest.cpp
     ../src/util/RNG.cpp
     ../src/data/Data.cpp
-    ../src/algos/IRepairAlgo.cpp
+    ../src/algos/repair/IRepairAlgo.cpp
 )
 target_include_directories(CheapestInsertionRepairTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(CheapestInsertionRepairTest GTest::gtest_main GTest::gtest)
@@ -106,7 +106,7 @@ add_executable(DestroyAndRepairAlgoTest
     algos/perturbation/DestroyAndRepairAlgoTest.cpp
     ../src/util/RNG.cpp
     ../src/data/Data.cpp
-    ../src/algos/IRepairAlgo.cpp
+    ../src/algos/repair/IRepairAlgo.cpp
 )
 target_include_directories(DestroyAndRepairAlgoTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(DestroyAndRepairAlgoTest GTest::gtest_main GTest::gtest spdlog::spdlog)

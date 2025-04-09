@@ -5,7 +5,6 @@
 #include <stdexcept>
 #include <vector>
 
-#include "algos/CheapestInsertionRepair.h"
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/SetPartitioning.h"
 #include "algos/destroy/AdjacentStringRemoval.h"
@@ -16,6 +15,7 @@
 #include "algos/destroy/RandomRouteRemoval.h"
 #include "algos/destroy/RelatedVertexRemoval.h"
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
+#include "algos/repair/CheapestInsertionRepair.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"

@@ -3,7 +3,7 @@
 #include <ranges>
 #include <vector>
 
-#include "algos/CheapestInsertionRepair.h"
+#include "algos/repair/CheapestInsertionRepair.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"

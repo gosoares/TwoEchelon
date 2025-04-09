@@ -78,11 +78,12 @@ set(DATA
 )
 
 set(ALGORITHMS
-    src/algos/IRepairAlgo.h src/algos/IRepairAlgo.cpp
     src/algos/RestrictedCandidateList.h
-    src/algos/CheapestInsertionRepair.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
     src/algos/SetPartitioning.h
+
+    src/algos/repair/IRepairAlgo.h src/algos/repair/IRepairAlgo.cpp
+    src/algos/repair/CheapestInsertionRepair.h
 
     src/algos/destroy/DestroyAlgo.h
     src/algos/destroy/RandomRouteRemoval.h

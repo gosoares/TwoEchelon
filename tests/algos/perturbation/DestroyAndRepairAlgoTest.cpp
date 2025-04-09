@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
-#include "algos/IRepairAlgo.h"
 #include "algos/destroy/DestroyAlgo.h"
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
+#include "algos/repair/IRepairAlgo.h"
 #include "data/Data.h"
 
 // Mock classes
@@ -39,8 +39,9 @@ struct MockDestroyAlgo : public DestroyAlgo {
 };
 
 struct MockRepairAlgo : public IRepairAlgo {
-    void repair(EchelonSolution<FeVertex>& solution, const EchelonData& data, const std::vector<int>& demands)
-        override {
+    void repair(
+        EchelonSolution<FeVertex>& solution, const EchelonData& data, const std::vector<int>& demands
+    ) override {
         // Record call
         lastCalledEchelon = "FE";
         lastFeSolution = &solution;

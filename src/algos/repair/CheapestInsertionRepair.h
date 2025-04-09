@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-#include "algos/IRepairAlgo.h"
+#include "algos/repair/IRepairAlgo.h"
 #include "data/CostViol.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"

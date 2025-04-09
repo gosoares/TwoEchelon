@@ -98,10 +98,17 @@ class SolutionDetailsView(html.Details):
 
         return counts
 
+    def _calculate_echelon_total(self, routes: list[Route], instance: Instance) -> float:
+        """Calculate total cost for an echelon's routes."""
+        return sum(route.get_cost(instance) for route in routes)
+
     def _create_routes_section(
         self, instance: Instance, solution: Solution
     ) -> html.Div:
         """Create the routes section."""
+        fe_total = self._calculate_echelon_total(solution.fe_routes, instance)
+        se_total = self._calculate_echelon_total(solution.se_routes, instance)
+
         return html.Div(
             [
                 html.H3("Routes", className="section-title"),
@@ -109,22 +116,46 @@ class SolutionDetailsView(html.Details):
                     [
                         html.H4("First Echelon", className="subsection-title"),
                         html.Div(
-                            self._create_route_elements(
-                                solution.fe_routes,
-                                instance,
-                                FE_ROUTES_COLORS,
-                                is_first_echelon=True,
-                            ),
+                            [
+                                html.Div(
+                                    [
+                                        "Total Cost: ",
+                                        html.Span(
+                                            f"{fe_total:.2f}",
+                                            className="total-value"
+                                        )
+                                    ],
+                                    className="echelon-total"
+                                ),
+                                *self._create_route_elements(
+                                    solution.fe_routes,
+                                    instance,
+                                    FE_ROUTES_COLORS,
+                                    is_first_echelon=True,
+                                )
+                            ],
                             className="routes-list",
                         ),
                         html.H4("Second Echelon", className="subsection-title"),
                         html.Div(
-                            self._create_route_elements(
-                                solution.se_routes,
-                                instance,
-                                SE_ROUTES_COLORS,
-                                is_first_echelon=False,
-                            ),
+                            [
+                                html.Div(
+                                    [
+                                        "Total Cost: ",
+                                        html.Span(
+                                            f"{se_total:.2f}",
+                                            className="total-value"
+                                        )
+                                    ],
+                                    className="echelon-total"
+                                ),
+                                *self._create_route_elements(
+                                    solution.se_routes,
+                                    instance,
+                                    SE_ROUTES_COLORS,
+                                    is_first_echelon=False,
+                                )
+                            ],
                             className="routes-list",
                         ),
                     ],
@@ -288,7 +319,17 @@ class SolutionDetailsView(html.Details):
                         html.Span(
                             [
                                 html.Div(
-                                    f"Route {i}  -  Cost: {route.get_cost(instance):.2f}    Load: {load}",
+                                    [
+                                        html.Span(f"Route {i}"),
+                                        html.Span(
+                                            f"Cost: {route.get_cost(instance):.2f}",
+                                            className="route-cost"
+                                        ),
+                                        html.Span(
+                                            f"Load: {load}",
+                                            className="route-load"
+                                        )
+                                    ],
                                     className="route-header",
                                 ),
                                 html.Div(vertices_str, className="route-vertices"),

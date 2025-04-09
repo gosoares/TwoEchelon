@@ -159,6 +159,14 @@ span.move-count.se {
     border: 1px solid #e2e8f0;
     border-radius: 4px;
     font-size: 14px;
+    transition: all 0.2s ease;
+}
+
+.route-item:hover {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
 .route-indicator {
@@ -176,6 +184,33 @@ span.move-count.se {
     margin-bottom: 8px;
     color: #1e40af;
     font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.route-cost {
+    font-weight: 600;
+    color: #0d9488;
+}
+
+.route-load {
+    font-weight: 600;
+    color: #1e40af;
+}
+
+.echelon-total {
+    background-color: #f1f5f9;
+    padding: 8px 12px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: #1e40af;
+    border-left: 3px solid #1e40af;
+}
+
+.echelon-total .total-value {
+    color: #0d9488;
 }
 
 .route-vertices {

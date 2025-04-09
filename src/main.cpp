@@ -8,6 +8,7 @@
 #include "algos/CheapestInsertionRepair.h"
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/SetPartitioning.h"
+#include "algos/destroy/AdjacentStringRemoval.h"
 #include "algos/destroy/BiasedVertexRemoval.h"
 #include "algos/destroy/CloseSatellite.h"
 #include "algos/destroy/MultiDestroyAlgo.h"
@@ -40,17 +41,12 @@ void run(const Data& data, const ExecutionParameters& params) {
     CheapestInsertionRepair repair(rng);
 
     // Instantiate Destroy Operators
-    RelatedVertexRemoval relatedVertexRemoval(rng, params.relatedVertexRatio);
     RandomRouteRemoval randomRouteRemoval(rng, params.randomRouteRatio);
-    BiasedVertexRemoval biasedVertexRemoval(rng, params.biasedVertexRatio);
+    AdjacentStringRemoval adjacentStringRemoval(rng, 10, 10);
     CloseSatellite closeSatellite(rng, params.closeSatelliteProbability);
-    OpenSatellites openSatellites(
-        rng, params.closeSatelliteProbability / static_cast<double>(data.nbSatellites)
-    );  // Added
+    OpenSatellites openSatellites(rng, params.closeSatelliteProbability / static_cast<double>(data.nbSatellites));
 
-    MultiDestroyAlgo destroy(
-        {relatedVertexRemoval, randomRouteRemoval, biasedVertexRemoval, closeSatellite, openSatellites}
-    );
+    MultiDestroyAlgo destroy({randomRouteRemoval, closeSatellite, openSatellites, adjacentStringRemoval});
 
     DestroyAndRepairAlgo perturbation(destroy, repair);
 

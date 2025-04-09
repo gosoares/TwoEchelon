@@ -22,8 +22,7 @@
  * - Source (satellite) indices: 1 to nbSatellites
  * - Destination (customer) indices: nbSatellites+1 to nbCustomers
  */
-class EchelonData {
-   public:
+struct EchelonData {
     const int nbSources;       // depot for L1, satellites for L2
     const int nbDestinations;  // satellites for L1, customers for L2
     const int nbVehicles;
@@ -37,6 +36,9 @@ class EchelonData {
     const std::ranges::iota_view<int, int> destinations;
 
     const int minNbRoutes;  // min number of routs calculates from customers demands and vehicle capacity
+
+    /** For each destination vertex, contains all other destination vertices sorted by distance */
+    const std::vector<std::vector<int>> neighborsByDistance;
 
     EchelonData(
         int nbSources,
@@ -91,10 +93,6 @@ class EchelonData {
 
         return neighborsByDistance;
     }
-
-   public:
-    /** For each destination vertex, contains all other destination vertices sorted by distance */
-    const std::vector<std::vector<int>> neighborsByDistance;
 };
 
 #endif  // ECHELON_DATA_H

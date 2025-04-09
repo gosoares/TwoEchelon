@@ -45,7 +45,7 @@ class CloseSatellite : public DestroyAlgo {
      * @param solution Second echelon solution to modify.
      * @return Vector of removed customer vertices if successful, empty otherwise.
      */
-    std::vector<int> destroy(const EchelonData& data, SearchContext& context, EchelonSolution<int>& solution) override {
+    std::vector<int> destroy(const EchelonData&, SearchContext& context, EchelonSolution<int>& solution) override {
         // 1. Check if grace period condition is met for this iteration
         if (context.inGracePeriod() || context.getAvailableSources<int>().size() < 2) {
             return {};  // In grace period, or not enough satellites to close, do nothing

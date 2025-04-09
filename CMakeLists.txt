@@ -91,6 +91,7 @@ set(ALGORITHMS
     src/algos/destroy/MultiDestroyAlgo.h
     src/algos/destroy/CloseSatellite.h
     src/algos/destroy/OpenSatellites.h
+    src/algos/destroy/AdjacentStringRemoval.h
 
     src/algos/perturbation/IPerturbationAlgo.h
     src/algos/perturbation/DestroyAndRepairAlgo.h

@@ -23,8 +23,6 @@ def init_cache(app: Dash, debug: bool) -> bool:
         # In debug mode (SimpleCache), always act as the initializer
         return True  # Preload in debug mode
 
-    should_preload = False
-
     redis_host = os.environ.get("REDIS_HOST", "localhost")
     redis_port = int(os.environ.get("REDIS_PORT", "6379"))
     config = {
@@ -48,8 +46,9 @@ def init_cache(app: Dash, debug: bool) -> bool:
             cache.clear()
             logging.info("Redis cache cleared.")
             # Lock will expire automatically, no need to release explicitly here
+            return True
 
     except redis.exceptions.ConnectionError as e:
         logging.error(f"Redis connection error during cache init: {e}", exc_info=True)
 
-    return should_preload
+    return False

@@ -62,6 +62,10 @@ struct RoutePool {
     std::vector<PoolRoute> getRoutes() const {
         return this->routes | std::ranges::views::values | std::ranges::to<std::vector>();
     }
+
+    std::vector<size_t> getHashes() const {
+        return this->routes | std::ranges::views::keys | std::ranges::to<std::vector>();
+    }
 };
 
 /**

@@ -52,7 +52,7 @@ struct Route : private std::vector<V> {
     int id(size_t index) const { return VertexTraits<V>::id((*this)[index]); }
 
     /** @brief Get delivered demand at given position */
-    int demand(size_t index, const EchelonData& data) const { return VertexTraits<V>::demand((*this)[index], data); }
+    int demand(size_t index, const EchelonData& data) const { return data.getDeliveredDemand((*this)[index]); }
 
     /** @brief Get the id of the vertex after `index` */
     int getPrevId(size_t index) const { return index == 0 ? source : id(index - 1); }
@@ -61,6 +61,12 @@ struct Route : private std::vector<V> {
     int getNextId(size_t index) const { return index == this->size() - 1 ? source : id(index + 1); }
 
     bool isFeasible() const { return costViol.isFeasible(); }
+
+    /** @brief Equality comparison operator */
+    bool operator==(const Route<V>& other) const {
+        // Compare source and the underlying vector of vertices
+        return source == other.source && static_cast<const Base&>(*this) == static_cast<const Base&>(other);
+    }
 
     /** @brief Counts how many routes in `routes` depart from `source` */
     static int nbFromSource(const std::vector<Route<V>>& routes, int source) {
@@ -100,12 +106,6 @@ struct Route : private std::vector<V> {
     using Base::size;
     using Base::operator[];
 };
-
-/** @brief First echelon route type with split delivery support */
-using FeRoute = Route<FeVertex>;
-
-/** @brief Second echelon route type */
-using SeRoute = Route<int>;
 
 template <typename V>
 struct std::hash<Route<V>> {

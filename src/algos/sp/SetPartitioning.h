@@ -3,6 +3,7 @@
 #include <ilcplex/ilocplex.h>
 
 #include <ranges>
+#include <unordered_map>
 
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/sp/MyBranchCallback.h"
@@ -273,5 +274,51 @@ struct SetPartitioning {
         }
 
         // add y values
+        std::unordered_map<size_t, int> posByHash;
+        for (size_t r = 0; r < spData.routes.size(); ++r) {
+            posByHash[spData.routeHashes[r]] = r;
+        }
+        auto hasher = std::hash<Route<int>>();
+        for (auto& route : solution.se) {
+            const auto hash = hasher(route);
+            vars.add(y[posByHash[hash]]);
+            vals.add(1);
+        }
+
+        // add W values
+        for (int v = 0; v < solution.fe.size(); v++) {
+            const auto& route = solution.fe[v];
+            for (int i = 0; i < route.size(); i++) {
+                vars.add(W[route.id(i)][v]);
+                vals.add(route.demand(i, data.fe));
+            }
+        }
+
+        // add T values
+        for (int s : data.satellites) {
+            vars.add(T[s]);
+            vals.add(solution.satelliteDemands[s]);
+        }
+
+        // add I values
+        for (int v = 0; v < solution.fe.size(); v++) {
+            const auto& route = solution.fe[v];
+            auto prev = route.source;
+            int remainingLoad = route.load();
+            for (int i = 0; i < route.size(); i++) {
+                const auto next = route.id(i);
+                vars.add(I[prev][next][v]);
+                vals.add(remainingLoad);
+                remainingLoad -= route.demand(i, data.fe);
+                prev = next;
+            }
+            assert(remainingLoad == 0);
+        }
+
+        // add mip start
+        cplex.addMIPStart(vars, vals);
+
+        vars.end();
+        vals.end();
     }
 };

@@ -10,7 +10,9 @@
 
 struct SpData {
     const RoutePool<int>& pool;  ///< Second echelon route pool
+
     std::vector<PoolRoute> routes;
+    std::vector<size_t> routeHashes;  ///< Hashes of the routes in the pool
 
     std::shared_ptr<Solution> bestSolution;
 
@@ -35,6 +37,7 @@ struct SpData {
     )
         : pool(pool)
         , routes(pool.getRoutes())
+        , routeHashes(pool.getHashes())
         , bestSolution(nullptr)
         , data(data)
         , x(x)

@@ -30,16 +30,6 @@ struct MyIncumbentCallback : public IloCplex::IncumbentCallbackI {
         Solution modelSolution = *(data.recoverSolution(data.xValues, data.yValues, data.WValues));
         Solution solution = ilsAlgo.runIteration(data.data, modelSolution);
 
-        if (solution.costViol < modelSolution.costViol) {
-            SPDLOG_LOGGER_INFO(
-                Logger::algo(), "SP: Found better solution: {} -> {}", modelSolution.costViol, solution.costViol
-            );
-        } else if (solution.costViol > modelSolution.costViol) {
-            SPDLOG_LOGGER_INFO(
-                Logger::algo(), "SP: Found worse solution: {} -> ", modelSolution.costViol, solution.costViol
-            );
-        }
-
         checkSolution(solution);
         checkSolution(modelSolution);
     }

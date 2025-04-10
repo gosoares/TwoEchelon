@@ -35,7 +35,7 @@ class RouteTest : public ::testing::Test {
 };
 
 TEST_F(RouteTest, TestSecondEchelonRouteConstruction) {
-    SeRoute route(1, {3, 4});
+    Route<int> route(1, {3, 4});
 
     EXPECT_EQ(route.size(), 2);
     EXPECT_EQ(route.source, 1);
@@ -44,7 +44,7 @@ TEST_F(RouteTest, TestSecondEchelonRouteConstruction) {
 }
 
 TEST_F(RouteTest, TestFirstEchelonRouteConstruction) {
-    FeRoute route(0, {FeVertex{1, 2}, FeVertex{2, 3}});
+    Route<FeVertex> route(0, {FeVertex{1, 2}, FeVertex{2, 3}});
 
     EXPECT_EQ(route.size(), 2);
     EXPECT_EQ(route.source, 0);
@@ -55,7 +55,7 @@ TEST_F(RouteTest, TestFirstEchelonRouteConstruction) {
 }
 
 TEST_F(RouteTest, TestSecondEchelonRouteSyncStats) {
-    SeRoute route(1, {3, 4});
+    Route<int> route(1, {3, 4});
     route.syncStats(se_data);
 
     // Cost = distances[1][3] + distances[3][4] + distances[4][1] = 2 + 5 + 3 = 10
@@ -73,7 +73,7 @@ TEST_F(RouteTest, TestSecondEchelonRouteSyncStats) {
 }
 
 TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
-    FeRoute route(0, {FeVertex{1, 8}, FeVertex{2, 4}});
+    Route<FeVertex> route(0, {FeVertex{1, 8}, FeVertex{2, 4}});
     route.syncStats(fe_data);
 
     // Cost = distance[0][1] + distance[1][2] + distance[2][0] = 2 + 4 + 3 = 9
@@ -91,7 +91,7 @@ TEST_F(RouteTest, TestFirstEchelonRouteSyncStats) {
 }
 
 TEST_F(RouteTest, TestVectorLikeInterface) {
-    SeRoute route(1);
+    Route<int> route(1);
 
     // Test push_back and size
     route.push_back(3);
@@ -119,7 +119,7 @@ TEST_F(RouteTest, TestVectorLikeInterface) {
 }
 
 TEST_F(RouteTest, TestVertexRelatedMethods) {
-    SeRoute route(1, {3, 4});
+    Route<int> route(1, {3, 4});
 
     // Test id method
     EXPECT_EQ(route.id(0), 3);
@@ -134,21 +134,53 @@ TEST_F(RouteTest, TestVertexRelatedMethods) {
     EXPECT_EQ(route.getNextId(1), 1);  // source for last vertex
 }
 
-TEST_F(RouteTest, TestNbFromSource) {
-    std::vector<SeRoute> routes;
+TEST_F(RouteTest, TestEqualityOperator) {
+    // Second Echelon Routes
+    Route<int> route_se1(1, {3, 4});
+    Route<int> route_se2(1, {3, 4});  // Identical to route_se1
+    Route<int> route_se3(2, {3, 4});  // Different source
+    Route<int> route_se4(1, {4, 3});  // Different vertex order
+    Route<int> route_se5(1, {3});     // Different vertex content
+    Route<int> route_se_empty1(1);
+    Route<int> route_se_empty2(1);
 
-    SeRoute route1(1);
+    EXPECT_EQ(route_se1, route_se2);
+    EXPECT_NE(route_se1, route_se3);
+    EXPECT_NE(route_se1, route_se4);
+    EXPECT_NE(route_se1, route_se5);
+    EXPECT_EQ(route_se_empty1, route_se_empty2);
+    EXPECT_NE(route_se1, route_se_empty1);
+
+    // First Echelon Routes
+    Route<FeVertex> route_fe1(0, {FeVertex{1, 5}, FeVertex{2, 10}});
+    Route<FeVertex> route_fe2(0, {FeVertex{1, 5}, FeVertex{2, 10}});  // Identical
+    Route<FeVertex> route_fe3(0, {FeVertex{1, 5}, FeVertex{2, 11}});  // Different demand in vertex
+    Route<FeVertex> route_fe4(0, {FeVertex{2, 10}, FeVertex{1, 5}});  // Different order
+    Route<FeVertex> route_fe_empty1(0);
+    Route<FeVertex> route_fe_empty2(0);
+
+    EXPECT_EQ(route_fe1, route_fe2);
+    EXPECT_NE(route_fe1, route_fe3);  // FeVertex comparison includes demand
+    EXPECT_NE(route_fe1, route_fe4);
+    EXPECT_EQ(route_fe_empty1, route_fe_empty2);
+    EXPECT_NE(route_fe1, route_fe_empty1);
+}
+
+TEST_F(RouteTest, TestNbFromSource) {
+    std::vector<Route<int>> routes;
+
+    Route<int> route1(1);
     routes.push_back(route1);
 
-    SeRoute route2(1);
+    Route<int> route2(1);
     routes.push_back(route2);
 
-    SeRoute route3(2);
+    Route<int> route3(2);
     routes.push_back(route3);
 
-    EXPECT_EQ(SeRoute::nbFromSource(routes, 1), 2);
-    EXPECT_EQ(SeRoute::nbFromSource(routes, 2), 1);
-    EXPECT_EQ(SeRoute::nbFromSource(routes, 3), 0);
+    EXPECT_EQ(Route<int>::nbFromSource(routes, 1), 2);
+    EXPECT_EQ(Route<int>::nbFromSource(routes, 2), 1);
+    EXPECT_EQ(Route<int>::nbFromSource(routes, 3), 0);
 }
 
 TEST_F(RouteTest, TestVertexTraits) {

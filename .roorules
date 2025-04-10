@@ -86,7 +86,6 @@ graph TD
     *   Inherits from `std::vector<V>` (where `V` is `int` or `FeVertex`).
     *   Stores `source` vertex ID, `cumulativeLoad`, and `costViol`.
     *   Provides methods for accessing vertex IDs (`id()`), calculating block loads, etc.
-    *   Type Aliases: `FeRoute` (`Route<FeVertex>`), `SeRoute` (`Route<int>`).
 *   **`EchelonSolution<V>`:** Template class representing the set of routes for a single echelon. Inherits from `std::vector<Route<V>>`.
 *   **`Solution`:** Represents the complete two-echelon solution.
     *   Contains `fe` (`EchelonSolution<FeVertex>`) and `se` (`EchelonSolution<int>`).
@@ -170,9 +169,6 @@ classDiagram
     class int_t["int"] {
         <<primitive>>
     }
-    %% Notes
-    note for FeVertex "Used in FeRoute"
-    note for int_t "Used in SeRoute"
 ```
 
 ### 3.2 Core Utilities (`src/util/`)

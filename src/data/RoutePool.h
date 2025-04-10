@@ -58,6 +58,10 @@ struct RoutePool {
             push(route, solutionCost);
         }
     }
+
+    std::vector<PoolRoute> getRoutes() const {
+        return this->routes | std::ranges::views::values | std::ranges::to<std::vector>();
+    }
 };
 
 /**

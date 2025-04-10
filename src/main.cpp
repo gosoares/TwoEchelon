@@ -82,8 +82,8 @@ void run(const Data& data, const ExecutionParameters& params) {
     // Run set partitioning
     const int spTimeLimit = std::max(0, params.timeLimit - static_cast<int>(ilsTime)) / 1000;
     SPDLOG_LOGGER_INFO(Logger::algo(), "SpTimeLimit: {} s", spTimeLimit);
-    SetPartitioning setPartitioning(data, routePools.fe, routePools.se);
-    auto spResult = setPartitioning.run(spTimeLimit);
+    SetPartitioning setPartitioning(data, routePools.se, ils);
+    auto spResult = setPartitioning.run(ilsSolution, spTimeLimit);
     auto execTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "Total Time: {} ms", execTime);
 

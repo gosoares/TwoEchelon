@@ -95,8 +95,11 @@ set(ALGORITHMS
     
     src/algos/perturbation/IPerturbationAlgo.h
     src/algos/perturbation/DestroyAndRepairAlgo.h
-    
+
+    src/algos/sp/SpData.h
     src/algos/sp/SetPartitioning.h
+    src/algos/sp/MyIncumbentCallback.h
+    src/algos/sp/MyBranchCallback.h
 )
 
 set(MOVES

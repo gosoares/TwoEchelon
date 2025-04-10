@@ -17,53 +17,7 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
 
         // Generate initial solution using construction heuristic
         Solution currentSolution = this->repairAlgo.construct(data, context);
-        Solution bestSolution = currentSolution;
-        SPDLOG_LOGGER_DEBUG(Logger::algo(), "Initial solution: {}", currentSolution.costViol);
-
-        // Reset context state at the start of each outer iteration
-        this->context.openAllSatellites();
-        this->context.iterationsWithoutImprovement = 0;
-        this->context.iterationsSinceGraceTrigger = 0;
-
-        while (this->context.iterationsWithoutImprovement < this->maxNoImprovementIterations &&
-               data.elapsedTime() < this->timeLimit) {
-            // Perform local search on the second echelon routes
-            this->localSearchAlgo.improve(data.se, context, currentSolution.se);
-
-            // Reconstruct first echelon routes and improve them
-            this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
-            this->localSearchAlgo.improve(data.fe, context, currentSolution.fe);
-            currentSolution.syncStats();
-            SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);
-
-            // --- Check for Improvement ---
-            if (currentSolution.costViol < bestSolution.costViol) {
-                SPDLOG_LOGGER_DEBUG(Logger::algo(), "Found better solution: {}", currentSolution.costViol);
-                bestSolution = currentSolution;
-                context.iterationsWithoutImprovement = 0;  // Reset stagnation counter
-
-                routePools.push(bestSolution);  // Store the best solution in the route pools
-            } else {
-                // --- No Improvement Found ---
-                context.iterationsWithoutImprovement++;  // Increment stagnation counter
-
-                SPDLOG_LOGGER_DEBUG(
-                    Logger::algo(),
-                    "No improv: {}/{}, Grace counter: {}",
-                    context.iterationsWithoutImprovement,
-                    this->maxNoImprovementIterations,
-                    context.iterationsSinceGraceTrigger
-                );
-            }
-
-            context.iterationsSinceGraceTrigger++;  // Increment grace trigger counter
-
-            SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
-            this->perturbationAlgo.perturb(currentSolution.se, context, data.se);
-
-            // Sync stats after perturbation/repair
-            for (auto& route : currentSolution.se) route.syncStats(data.se);
-        }
+        Solution bestSolution = this->runIteration(data, currentSolution);
 
         // Record the best solution found *during this outer iteration*
         this->solutionHistory.emplace_back(
@@ -80,4 +34,56 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
 
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS completed. Solution: {}", bestGlobalSolution);
     return bestGlobalSolution;
+}
+
+Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& currentSolution) {
+    Solution bestSolution = currentSolution;
+    SPDLOG_LOGGER_DEBUG(Logger::algo(), "Initial solution: {}", currentSolution.costViol);
+
+    // Reset context state at the start of each outer iteration
+    this->context.openAllSatellites();
+    this->context.iterationsWithoutImprovement = 0;
+    this->context.iterationsSinceGraceTrigger = 0;
+
+    while (this->context.iterationsWithoutImprovement < this->maxNoImprovementIterations &&
+           data.elapsedTime() < this->timeLimit) {
+        // Perform local search on the second echelon routes
+        this->localSearchAlgo.improve(data.se, context, currentSolution.se);
+
+        // Reconstruct first echelon routes and improve them
+        this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
+        this->localSearchAlgo.improve(data.fe, context, currentSolution.fe);
+        currentSolution.syncStats();
+        SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);
+
+        // --- Check for Improvement ---
+        if (currentSolution.costViol < bestSolution.costViol) {
+            SPDLOG_LOGGER_DEBUG(Logger::algo(), "Found better solution: {}", currentSolution.costViol);
+            bestSolution = currentSolution;
+            context.iterationsWithoutImprovement = 0;  // Reset stagnation counter
+
+            routePools.push(bestSolution);  // Store the best solution in the route pools
+        } else {
+            // --- No Improvement Found ---
+            context.iterationsWithoutImprovement++;  // Increment stagnation counter
+
+            SPDLOG_LOGGER_DEBUG(
+                Logger::algo(),
+                "No improv: {}/{}, Grace counter: {}",
+                context.iterationsWithoutImprovement,
+                this->maxNoImprovementIterations,
+                context.iterationsSinceGraceTrigger
+            );
+        }
+
+        context.iterationsSinceGraceTrigger++;  // Increment grace trigger counter
+
+        SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
+        this->perturbationAlgo.perturb(currentSolution.se, context, data.se);
+
+        // Sync stats after perturbation/repair
+        for (auto& route : currentSolution.se) route.syncStats(data.se);
+    }
+
+    return bestSolution;
 }

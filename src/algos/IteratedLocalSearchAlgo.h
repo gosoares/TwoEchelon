@@ -73,4 +73,6 @@ struct IteratedLocalSearchAlgo {
      * 5. Returns the best found solution.
      */
     Solution run(const Data& data);
+
+    Solution runIteration(const Data& data, Solution& solution);
 };

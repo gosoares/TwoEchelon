@@ -3,6 +3,8 @@
 #include <chrono>
 #include <stdexcept>
 
+#include "util/Logger.h"
+
 RNG::RNG(unsigned int seed)
     : generator(seed)
     , realDist(0.0, 1.0)
@@ -11,6 +13,7 @@ RNG::RNG(unsigned int seed)
 unsigned int RNG::getSeed() const { return this->seed; }
 
 int RNG::getRandomInt(int min, int max) {
+    assert(min < max);
     std::uniform_int_distribution<int> distribution(min, max);
     return distribution(this->generator);
 }
@@ -26,12 +29,14 @@ std::function<int()> RNG::createIntGenerator(int min, int max) {
 
 int RNG::getWeightedIndex(const std::vector<double>& weights) {
     if (weights.empty()) {
+        SPDLOG_ERROR("Empty weights vector in getWeightedIndex");
         throw std::invalid_argument("Weights vector cannot be empty");
     }
 
     // Check for negative weights
-    for (const auto& w : weights) {
-        if (w < 0) {
+    for (size_t i = 0; i < weights.size(); ++i) {
+        if (weights[i] < 0) {
+            SPDLOG_ERROR("Negative weight {} at index {} in getWeightedIndex", weights[i], i);
             throw std::invalid_argument("Weights must be non-negative");
         }
     }

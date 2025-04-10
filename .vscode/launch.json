@@ -31,6 +31,22 @@
                         "description": "Enable pretty-printing for gdb",
                         "text": "-enable-pretty-printing",
                         "ignoreFailures": true
+                    },
+                    {
+                        "description": "Enable backtrace on segfault",
+                        "text": "handle SIGSEGV stop print nopass",
+                        "ignoreFailures": false
+                    },
+                    {
+                        "description": "Set backtrace limit",
+                        "text": "set backtrace limit unlimited",
+                        "ignoreFailures": false
+                    }
+                ],
+                "environment": [
+                    {
+                        "name": "ASAN_OPTIONS",
+                        "value": "detect_leaks=1:symbolize=1"
                     }
                 ]
             },

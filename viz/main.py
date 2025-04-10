@@ -26,24 +26,31 @@ app = Dash(
 server = app.server  # Explicit server reference for Gunicorn
 
 debug = os.environ.get("DEBUG", "true").lower() == "true"
-init_cache(app, debug)
+should_preload = init_cache(app, debug)
 
 
 def preload_data_async():
     """Preloads instance, solution, and summary data."""
-    logging.info("Background data preloading started.")
+    logging.info(f"Background data preloading started by worker {os.getpid()}.")
     try:
         instance_ids = InstanceRepository.preload()
         SolutionDataRepository.preload(instance_ids)
         get_summary_table_data()
-        logging.info("Background data preloading completed successfully.")
+        logging.info(
+            f"Background data preloading completed successfully by worker {os.getpid()}."
+        )
     except Exception as e:
-        logging.error(f"Error during background data preloading: {e}", exc_info=True)
+        logging.error(
+            f"Error during background data preloading by worker {os.getpid()}: {e}",
+            exc_info=True,
+        )
 
 
-if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+# Check Werkzeug reloader AND if this worker acquired the lock (should_preload is True)
+if (not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true") and should_preload:
     # Avoid starting the thread twice when Flask's reloader is active
-    logging.info("Starting data preloading thread.")
+    # Only start if this worker is designated to preload
+    logging.info(f"Worker {os.getpid()} starting data preloading thread.")
     thread = threading.Thread(target=preload_data_async, daemon=True)
     thread.start()
 

@@ -16,7 +16,10 @@ def init_cache(app: Dash, debug: bool) -> bool:
     """
 
     if debug:
-        config = {"CACHE_TYPE": "SimpleCache"}
+        config = {
+            "CACHE_TYPE": "SimpleCache",
+            "CACHE_DEFAULT_TIMEOUT": 86400,  # Add timeout for consistency
+        }
         cache.init_app(app.server, config=config)
         cache.clear()  # SimpleCache doesn't have a persistent clear, but clear current state
         logging.info("Initialized SimpleCache (debug mode).")
@@ -28,6 +31,7 @@ def init_cache(app: Dash, debug: bool) -> bool:
     config = {
         "CACHE_TYPE": "redis",
         "CACHE_REDIS_URL": f"redis://{redis_host}:{redis_port}",
+        "CACHE_DEFAULT_TIMEOUT": 86400,  # Explicitly set long timeout (1 day)
     }
     try:
         # Connect directly to Redis for locking

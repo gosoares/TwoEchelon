@@ -31,6 +31,8 @@ struct AdjacentStringRemoval : public DestroyAlgo {
 
     template <typename V>
     std::vector<V> destroy(const EchelonData& data, EchelonSolution<V>& solution) {
+        if (solution.empty()) return std::vector<V>();
+
         std::vector<V> removedVertices;
         std::vector<bool> routeRuined(solution.size(), false);
 

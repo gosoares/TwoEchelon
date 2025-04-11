@@ -13,7 +13,7 @@ RNG::RNG(unsigned int seed)
 unsigned int RNG::getSeed() const { return this->seed; }
 
 int RNG::getRandomInt(int min, int max) {
-    assert(min < max);
+    assert(min <= max);
     std::uniform_int_distribution<int> distribution(min, max);
     return distribution(this->generator);
 }

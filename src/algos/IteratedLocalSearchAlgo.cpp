@@ -6,18 +6,18 @@
 
 #include "util/Logger.h"
 
-Solution IteratedLocalSearchAlgo::run(const Data& data) {
+Solution IteratedLocalSearchAlgo::run(const Data& data, int timeLimit) {
     SPDLOG_LOGGER_INFO(Logger::algo(), "Starting ILS Algorithm");
 
     Solution bestGlobalSolution(data.nbSatellites);
     bestGlobalSolution.costViol = CostViol::infinite();
 
-    for (int it = 0; it < this->maxIterations && data.elapsedTime() < this->timeLimit; ++it) {
-        SPDLOG_LOGGER_DEBUG(Logger::algo(), "Iteration {}/{}", it + 1, this->maxIterations);
+    for (int it = 0; it < this->nbRestarts && data.elapsedTime() < timeLimit; ++it) {
+        SPDLOG_LOGGER_DEBUG(Logger::algo(), "Iteration {}/{}", it + 1, this->nbRestarts);
 
         // Generate initial solution using construction heuristic
         Solution currentSolution = this->repairAlgo.construct(data, context);
-        Solution bestSolution = this->runIteration(data, currentSolution);
+        Solution bestSolution = this->runIteration(data, currentSolution, timeLimit);
 
         // Record the best solution found *during this outer iteration*
         this->solutionHistory.emplace_back(
@@ -36,7 +36,7 @@ Solution IteratedLocalSearchAlgo::run(const Data& data) {
     return bestGlobalSolution;
 }
 
-Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& currentSolution) {
+Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& currentSolution, int timeLimit) {
     Solution bestSolution = currentSolution;
     SPDLOG_LOGGER_DEBUG(Logger::algo(), "Initial solution: {}", currentSolution.costViol);
 
@@ -46,7 +46,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
     this->context.iterationsSinceGraceTrigger = 0;
 
     while (this->context.iterationsWithoutImprovement < this->maxNoImprovementIterations &&
-           data.elapsedTime() < this->timeLimit) {
+           data.elapsedTime() < timeLimit) {
         // Perform local search on the second echelon routes
         this->localSearchAlgo.improve(data.se, context, currentSolution.se);
 

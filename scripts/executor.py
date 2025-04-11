@@ -101,8 +101,8 @@ def execute_instance(instance: Instance, options: ExecutionOptions, exec_id: int
 
     args = [
         str(binary_path),
-        "-l",
-        "info",
+        "-t",
+        str(get_time_limit(instance)),
         "-o",
         str(output_file),
         str(instance.instance_path),
@@ -117,6 +117,20 @@ def execute_instance(instance: Instance, options: ExecutionOptions, exec_id: int
             _log_error(instance, options, " ".join(args), error=e)
 
     return instance, options, exec_id
+
+
+def get_time_limit(instance: Instance) -> int:
+    with open(instance.instance_path, "r") as f:
+        lines = [
+            line.strip() for line in f if line.strip() and not line.startswith("!")
+        ]
+
+    nb_customers = len(lines[3].split())
+
+    if nb_customers <= 50:
+        return 60
+    else:
+        return 900
 
 
 def _log_error(

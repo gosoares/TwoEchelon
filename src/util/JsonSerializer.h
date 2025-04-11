@@ -46,7 +46,7 @@ struct JsonSerializer {
         // Parameters
         j["params"] = {
             {"seed", params.seed},
-            {"max_iterations", params.maxIterations},
+            {"max_iterations", params.nbRestarts},
             {"max_no_improvement_iterations", params.maxNoImprovementIterations},
             {"time_limit", params.timeLimit},
             {"related_vertex_ratio", params.relatedVertexRatio},

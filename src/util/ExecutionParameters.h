@@ -11,7 +11,7 @@
 struct ExecutionParameters {
     std::string instancePath;
     unsigned int seed;
-    int maxIterations;
+    int nbRestarts;
     int maxNoImprovementIterations;
     int timeLimit;  // in milliseconds
     std::filesystem::path outputFile;
@@ -38,8 +38,8 @@ struct ExecutionParameters {
             .nargs(1)
             .scan<'u', unsigned int>();
 
-        program.add_argument("-m", "--max-iterations")
-            .help("maximum number of iterations")
+        program.add_argument("-m", "--restarts")
+            .help("number of restarts of the ils algorithm")
             .default_value(80)
             .nargs(1)
             .scan<'i', int>();
@@ -75,7 +75,7 @@ struct ExecutionParameters {
 
         program.add_argument("-t", "--time-limit")
             .help("Maximum execution time, in seconds")
-            .default_value(600)
+            .default_value(900)
             .scan<'i', int>();
 
         program.add_argument("--related-ratio")
@@ -107,7 +107,7 @@ struct ExecutionParameters {
         return ExecutionParameters{
             .instancePath = program.get<std::string>("instance"),
             .seed = program.get<unsigned int>("seed"),
-            .maxIterations = program.get<int>("max-iterations"),
+            .nbRestarts = program.get<int>("restarts"),
             .maxNoImprovementIterations = program.get<int>("max-no-improvement"),
             .timeLimit = program.get<int>("time-limit") * 1000,  // Convert to milliseconds
             .outputFile = std::filesystem::path(program.get<std::string>("output")),
@@ -122,12 +122,12 @@ struct ExecutionParameters {
 
     friend std::ostream& operator<<(std::ostream& os, const ExecutionParameters& params) {
         return os << fmt::format(
-                   "instancePath={}, seed={}, maxIterations={}, maxNoImprovementIterations={}, timeLimit={}, "
+                   "instancePath={}, seed={}, nbRestarts={}, maxNoImprovementIterations={}, timeLimit={}, "
                    "relatedVertexRatio={}, randomRouteRatio={}, biasedVertexRatio={}, "
                    "closeSatelliteProbability={}, gracePeriodThreshold={}",
                    params.instancePath,
                    params.seed,
-                   params.maxIterations,
+                   params.nbRestarts,
                    params.maxNoImprovementIterations,
                    params.timeLimit,
                    params.relatedVertexRatio,

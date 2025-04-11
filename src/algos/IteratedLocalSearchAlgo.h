@@ -29,10 +29,8 @@ struct IteratedLocalSearchAlgo {
 
     SolutionHistory solutionHistory;
 
-    const int maxIterations;               ///< Maximum number of iterations for the ILS algorithm
+    const int nbRestarts;                  ///< Maximum number of iterations for the ILS algorithm
     const int maxNoImprovementIterations;  ///< Maximum iterations without improvement before termination
-
-    const int timeLimit;  ///< Time limit for the algorithm in milliseconds
 
     SearchContext context;  ///< Holds dynamic search state (counters, flags, closed satellites)
 
@@ -59,9 +57,8 @@ struct IteratedLocalSearchAlgo {
         , localSearchAlgo(localSearchAlgo)
         , perturbationAlgo(perturbationAlgo)
         , routePools(routePools)
-        , maxIterations(params.maxIterations)
+        , nbRestarts(params.nbRestarts)
         , maxNoImprovementIterations(params.maxNoImprovementIterations)
-        , timeLimit(params.timeLimit)
         , context(satellites, params.gracePeriodThreshold) {}
 
     /**
@@ -72,7 +69,7 @@ struct IteratedLocalSearchAlgo {
      * 4. Perturb solution and repeat until stopping criteria met
      * 5. Returns the best found solution.
      */
-    Solution run(const Data& data);
+    Solution run(const Data& data, int timeLimit);
 
-    Solution runIteration(const Data& data, Solution& solution);
+    Solution runIteration(const Data& data, Solution& solution, int timeLimit = std::numeric_limits<int>::max());
 };

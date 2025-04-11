@@ -43,6 +43,11 @@ struct Validators {
      * @throws std::runtime_error if any validation fails
      */
     static bool validateSolution(const Solution& solution, const Data& data);
+
+    static bool throwValidationError(const std::string& msg, const Solution& solution) {
+        SPDLOG_LOGGER_ERROR(Logger::algo(), "Validation error: {} ; Solution:\n{}", msg, solution);
+        throw std::runtime_error(msg);
+    }
 };
 
 template <typename V>

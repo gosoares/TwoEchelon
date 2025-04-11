@@ -53,6 +53,18 @@ struct IRepairAlgo {
 
    protected:
     /**
+     * @brief Calculates the cost of inserting a vertex at a specific position in a route.
+     * @tparam V Type of vertex (int for second echelon, FeVertex for first echelon)
+     * @param route The route to calculate insertion cost for
+     * @param data The echelon-specific data
+     * @param vertex The vertex to be inserted
+     * @param position The position to insert at
+     * @return The change in total distance when inserting the vertex
+     */
+    template <typename V>
+    inline double getInsertionCost(const Route<V>& route, const EchelonData& data, V vertex, int position) const;
+
+    /**
      * @brief Get the vertices from all destinations in `data` that still have demand to be delivered.
      * */
     std::vector<FeVertex> getMissingVertices(
@@ -66,3 +78,12 @@ struct IRepairAlgo {
         const EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>& demands
     ) const;
 };
+
+template <typename V>
+inline double IRepairAlgo::getInsertionCost(
+    const Route<V>& route, const EchelonData& data, V vertex, int position
+) const {
+    int prev = route.getPrevId(position);
+    int next = route.getNextId(position - 1);
+    return data.distance(prev, vertex) + data.distance(vertex, next) - data.distance(prev, next);
+}

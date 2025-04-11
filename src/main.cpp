@@ -14,7 +14,7 @@
 #include "algos/destroy/RandomRouteRemoval.h"
 #include "algos/destroy/RelatedVertexRemoval.h"
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
-#include "algos/repair/CheapestInsertionRepair.h"
+#include "algos/repair/GreedyInsertionWithBlinks.h"
 #include "algos/sp/SetPartitioning.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
@@ -38,7 +38,7 @@ void run(const Data& data, const ExecutionParameters& params) {
     SPDLOG_LOGGER_INFO(Logger::algo(), "{}", params);
 
     RNG rng(params.seed);
-    CheapestInsertionRepair repair(rng);
+    GreedyInsertionWithBlinks repair(rng, 0.02);
 
     // Instantiate Destroy Operators
     RandomRouteRemoval randomRouteRemoval(rng, params.randomRouteRatio);

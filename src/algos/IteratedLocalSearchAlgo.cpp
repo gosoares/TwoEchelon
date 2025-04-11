@@ -77,6 +77,10 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
             );
         }
 
+#ifdef VALIDATE_SOLUTIONS
+        Validators::validateSolution(currentSolution, data);
+#endif
+
         context.iterationsSinceGraceTrigger++;  // Increment grace trigger counter
 
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
@@ -84,10 +88,6 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
 
         // Sync stats after perturbation/repair
         for (auto& route : currentSolution.se) route.syncStats(data.se);
-
-#ifdef VALIDATE_SOLUTIONS
-        Validators::validateSolution(currentSolution, data);
-#endif
     }
 
     return bestSolution;

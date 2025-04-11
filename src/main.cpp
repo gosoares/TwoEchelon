@@ -55,16 +55,26 @@ void run(const Data& data, const ExecutionParameters& params) {
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 1>>());
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 2>>());
     intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<2, 2>>());
+    intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 3>>());
+    intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<2, 3>>());
+    intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<3, 3>>());
     intraNeighs.emplace_back(std::make_unique<IntraReinsertionNeigh<1>>());
     intraNeighs.emplace_back(std::make_unique<IntraReinsertionNeigh<2>>());
+    intraNeighs.emplace_back(std::make_unique<IntraReinsertionNeigh<3>>());
     intraNeighs.emplace_back(std::make_unique<NewRouteReinsertionNeigh<1>>());
+    intraNeighs.emplace_back(std::make_unique<NewRouteReinsertionNeigh<2>>());
     intraNeighs.emplace_back(std::make_unique<IntraTwoOptNeigh>());
 
     std::vector<std::unique_ptr<InterNeighborhood>> interNeighs;
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 1>>());
     interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<2, 2>>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 3>>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<2, 3>>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<3, 3>>());
     interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
     interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
+    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<3>>());
     interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
 
     IntraRVND intraRVND(rng, intraNeighs);

@@ -46,13 +46,13 @@ struct ExecutionParameters {
 
         program.add_argument("-n", "--max-no-improvement")
             .help("maximum number of iterations without improvement")
-            .default_value(200)
+            .default_value(800)
             .nargs(1)
             .scan<'i', int>();
 
         program.add_argument("--grace-threshold")
             .help("iterations without improvement to exit grace period for close satellite")
-            .default_value(20)
+            .default_value(50)
             .nargs(1)
             .scan<'i', int>();
 

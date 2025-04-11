@@ -2,11 +2,16 @@
 
 bool Validators::validateSolution(const Solution& solution, const Data& data) {
     // Validate individual routes
-    for (const auto& route : solution.fe) {
-        validateRoute(route, data.fe);
-    }
-    for (const auto& route : solution.se) {
-        validateRoute(route, data.se);
+    try {
+        for (const auto& route : solution.fe) {
+            validateRoute(route, data.fe);
+        }
+        for (const auto& route : solution.se) {
+            validateRoute(route, data.se);
+        }
+    } catch (const std::exception& e) {
+        auto msg = fmt::format("Route validation failed: {}", e.what());
+        Validators::throwValidationError(msg, solution);
     }
 
     // Validate satellite demands match the sum of delivered demands

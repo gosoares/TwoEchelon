@@ -103,8 +103,13 @@ void run(const Data& data, const ExecutionParameters& params) {
         solutionHistory.emplace_back(*spResult.solution, nullptr, SolutionHistory::SP_IT, execTime);
     }
 
-    for (const auto& s : solutionHistory) {
-        Validators::validateSolution(s.solution, data);
+    for (int s = 0; s < solutionHistory.size(); s++) {
+        try {
+            Validators::validateSolution(solutionHistory[s].solution, data);
+        } catch (const std::runtime_error& e) {
+            SPDLOG_LOGGER_ERROR(Logger::algo(), "Failed solution: {}/{}", s + 1, solutionHistory.size());
+            throw;
+        }
     }
 
     // Write solution to JSON file

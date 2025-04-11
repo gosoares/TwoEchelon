@@ -85,7 +85,7 @@ void run(const Data& data, const ExecutionParameters& params) {
     IteratedLocalSearchAlgo ils(rng, repair, interRVND, perturbation, routePools, data.satellites, params);
 
     // Run ILS
-    const auto ilsTimeLimit = params.timeLimit * 1000 * 0.8;  // at least 20% of time for SP
+    const auto ilsTimeLimit = params.timeLimit * 0.8;  // at least 20% of time for SP
     auto ilsSolution = ils.run(data, ilsTimeLimit);
     auto ilsTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);

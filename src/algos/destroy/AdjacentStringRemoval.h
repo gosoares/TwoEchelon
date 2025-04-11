@@ -20,14 +20,18 @@ struct AdjacentStringRemoval : public DestroyAlgo {
     RNG& rng;
     const int maxStringCardinality;
     const int avgRemovedVertices;
+    const double nbPreserveMaintainProbability;
 
     const int minNbStrings = 1;
     const int minStringCardinality = 1;
 
-    AdjacentStringRemoval(RNG& rng, int maxStringCardinality, int avgRemovedVertices)
+    AdjacentStringRemoval(
+        RNG& rng, int maxStringCardinality, int avgRemovedVertices, double nbPreserveMaintainProbability
+    )
         : rng(rng)
         , maxStringCardinality(maxStringCardinality)
-        , avgRemovedVertices(avgRemovedVertices) {}
+        , avgRemovedVertices(avgRemovedVertices)
+        , nbPreserveMaintainProbability(nbPreserveMaintainProbability) {}
 
     template <typename V>
     std::vector<V> destroy(const EchelonData& data, EchelonSolution<V>& solution) {
@@ -98,8 +102,7 @@ struct AdjacentStringRemoval : public DestroyAlgo {
                 }
             } else {  // split string procedure
                 // 1. calculate number of vertices to preserve and total cardinality
-                // !FIXME understand how to calculate nbPreserve (m)
-                const int nbPreserve = std::min(1, static_cast<int>(route.size()) - stringCardinality);
+                const int nbPreserve = this->nbPreserveSize(static_cast<int>(route.size()) - stringCardinality);
                 const int totalCardinality = stringCardinality + nbPreserve;
 
                 // 2. get total string start position
@@ -147,6 +150,14 @@ struct AdjacentStringRemoval : public DestroyAlgo {
         }
 
         return removedVertices;
+    }
+
+    int nbPreserveSize(int maxNbPreserve) {
+        int nbPreserve = std::min(1, maxNbPreserve);
+        while (nbPreserve < maxNbPreserve && !rng.draw(nbPreserveMaintainProbability)) {
+            nbPreserve++;
+        }
+        return nbPreserve;
     }
 
     std::vector<FeVertex> destroy(

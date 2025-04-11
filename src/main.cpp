@@ -42,7 +42,7 @@ void run(const Data& data, const ExecutionParameters& params) {
 
     // Instantiate Destroy Operators
     RandomRouteRemoval randomRouteRemoval(rng, params.randomRouteRatio);
-    AdjacentStringRemoval adjacentStringRemoval(rng, 10, 10);
+    AdjacentStringRemoval adjacentStringRemoval(rng, 10, 10, 0.02);
     CloseSatellite closeSatellite(rng, params.closeSatelliteProbability);
     OpenSatellites openSatellites(rng, params.closeSatelliteProbability / static_cast<double>(data.nbSatellites));
 

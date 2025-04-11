@@ -45,6 +45,7 @@ struct DestroyAndRepairAlgo : public IPerturbationAlgo {
         }
 
         // Repair solution with updated demands and context
+        for (auto& route : solution) route.syncStats(data);
         this->repairAlgo.repair(solution, data, context, demands);
     }
 

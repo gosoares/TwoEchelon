@@ -133,8 +133,7 @@ void CheapestInsertionRepair::cheapestInsertion(
         insertionRoute->insert(insertionRoute->begin() + insertionPos, vertex);
         insertionRoute->syncStats(data);
     } else {
-        sol.newRoute(insertionSource, std::vector<V>{vertex});
-        sol.back().syncStats(data);
+        sol.newRoute(insertionSource, std::vector<V>{vertex}).syncStats(data);
     }
 }
 

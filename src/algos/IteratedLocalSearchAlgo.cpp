@@ -85,9 +85,6 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
 
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
         this->perturbationAlgo.perturb(currentSolution.se, context, data.se);
-
-        // Sync stats after perturbation/repair
-        for (auto& route : currentSolution.se) route.syncStats(data.se);
     }
 
     return bestSolution;

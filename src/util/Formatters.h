@@ -10,7 +10,9 @@
 #include "data/Vertex.h"
 
 // #### FeVertex
-inline std::ostream& operator<<(std::ostream& os, const FeVertex& vertex) { return os << vertex.id; }
+inline std::ostream& operator<<(std::ostream& os, const FeVertex& vertex) {
+    return os << fmt::format("{}[{}]", vertex.id, vertex.demand);
+}
 template <>
 struct fmt::formatter<FeVertex> : fmt::ostream_formatter {};
 
@@ -26,7 +28,7 @@ template <typename V>
 std::ostream& operator<<(std::ostream& os, const Route<V>& route) {
     std::string verticesStr;
     for (const V& v : route) {
-        verticesStr += fmt::format(" {}", VertexTraits<V>::id(v));
+        verticesStr += fmt::format(" {}", v);
     }
 
     return os << fmt::format(

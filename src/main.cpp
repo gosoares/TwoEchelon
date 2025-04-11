@@ -102,6 +102,10 @@ void run(const Data& data, const ExecutionParameters& params) {
         solutionHistory.emplace_back(*spResult.solution, nullptr, SolutionHistory::SP_IT, execTime);
     }
 
+    for (const auto& s : solutionHistory) {
+        Validators::validateSolution(s.solution, data);
+    }
+
     // Write solution to JSON file
     auto jsonResult = JsonSerializer::result(solutionHistory, params, execTime, routePools, spResult);
 

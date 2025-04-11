@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "InterNeighborhood.h"
@@ -58,8 +59,10 @@ struct InterRVND {
             for (const auto& neighborhood : this->neighborhoods) {
                 // Shuffle route pairs to explore in a random order
 
-                for (const auto& [r1, r2] : shuffledRoutePairs(solution, neighborhood->symmetric())) {
+                for (auto [r1, r2] : shuffledRoutePairs(solution, neighborhood->symmetric())) {
                     if (neighborhood->explore(data, context, solution, r1, r2)) {
+                        if (r1 > r2) std::swap(r1, r2);  // Ensure r1 < r2 for consistency
+
                         // Delete route if empty after move, else apply intra-route improvement
                         if (solution[r2].empty()) {
                             solution.removeRoute(r2);

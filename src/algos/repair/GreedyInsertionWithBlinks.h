@@ -139,7 +139,7 @@ void GreedyInsertionWithBlinks::sortVertices(
     }
 
     // calculate the distance between each vertex and the closest source
-    std::vector<double> distances(vertices.size(), std::numeric_limits<double>::max());
+    std::vector<double> distances(data.destinations.back() + 1, std::numeric_limits<double>::max());
     for (size_t i = 0; i < vertices.size(); ++i) {
         for (int source : context.getAvailableSources<V>()) {
             distances[i] = std::min(distances[i], data.distance(source, vertices[i]));

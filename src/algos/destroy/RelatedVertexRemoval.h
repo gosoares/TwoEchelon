@@ -78,10 +78,7 @@ struct RelatedVertexRemoval : public DestroyAlgo {
         }
 
         // Remove the routes that are now empty
-        solution.erase(
-            std::remove_if(solution.begin(), solution.end(), [](const auto& route) { return route.empty(); }),
-            solution.end()
-        );
+        solution.cleanEmptyRoutes();
 
         return removedVertices;
     }

@@ -62,7 +62,7 @@ struct RandomRouteRemoval : public DestroyAlgo {
 
         // Remove routes starting from highest index
         for (int i = 0; i < removeCount; ++i) {
-            solution.erase(solution.begin() + indices[i]);
+            solution.removeRoute(indices[i]);
         }
 
         return removedVertices;

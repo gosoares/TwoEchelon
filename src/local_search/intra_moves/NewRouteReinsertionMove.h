@@ -44,7 +44,7 @@ struct NewRouteReinsertionMove : public IMove<NewRouteReinsertionMove<B>> {
         // Update route statistics
         newRoute.syncStats(data);
         if (sol[r_index].empty()) {
-            sol.erase(sol.begin() + r_index);
+            sol.removeRoute(r_index);
         } else {
             sol[r_index].syncStats(data);
         }

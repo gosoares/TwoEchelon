@@ -145,7 +145,7 @@ void CheapestInsertionRepair::cheapestInsertion(
         insertionRoute->insert(insertionRoute->begin() + insertionPos, vertex);
         insertionRoute->syncStats(data);
     } else {
-        sol.emplace_back(insertionSource, std::vector<V>{vertex});
+        sol.newRoute(insertionSource, std::vector<V>{vertex});
         sol.back().syncStats(data);
     }
 }

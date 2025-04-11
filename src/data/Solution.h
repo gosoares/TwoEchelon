@@ -24,9 +24,18 @@ struct EchelonSolution : private std::vector<Route<V>> {
         : Base(std::move(routes)) {}
 
     /** @brief Create and return a new Route */
-    Route<V>& newRoute(int source) {
-        this->emplace_back(source);
+    Route<V>& newRoute(int source, std::vector<V>&& vertices = {}) {
+        this->emplace_back(source, std::move(vertices));
         return this->back();
+    }
+    void removeRoute(int routeIndex) { this->erase(this->begin() + routeIndex); }
+
+    void cleanEmptyRoutes() {
+        for (int i = this->size() - 1; i >= 0; --i) {
+            if (this->at(i).empty()) {
+                this->removeRoute(i);
+            }
+        }
     }
 
     /** @brief Get the number of routes from a given source */
@@ -34,19 +43,15 @@ struct EchelonSolution : private std::vector<Route<V>> {
         return std::ranges::count_if(*this, [source](const Route<V>& r) { return r.source == source; });
     }
 
+    void clear() { Base::clear(); }
+
     // Make selected vector operations public
     using Base::back;
     using Base::begin;
-    using Base::clear;
     using Base::empty;
     using Base::end;
-    using Base::erase;
-    using Base::insert;
-    using Base::pop_back;
-    using Base::push_back;
     using Base::size;
     using Base::operator[];
-    using Base::emplace_back;
 };
 
 /**

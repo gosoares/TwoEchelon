@@ -62,13 +62,13 @@ struct InterRVND {
                     if (neighborhood->explore(data, context, solution, r1, r2)) {
                         // Delete route if empty after move, else apply intra-route improvement
                         if (solution[r2].empty()) {
-                            solution.erase(solution.begin() + r2);
+                            solution.removeRoute(r2);
                         } else {
                             this->intraRVND.improve(data, context, solution, r2);
                         }
 
                         if (solution[r1].empty()) {
-                            solution.erase(solution.begin() + r1);
+                            solution.removeRoute(r1);
                         } else {
                             this->intraRVND.improve(data, context, solution, r1);
                         }

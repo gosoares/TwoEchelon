@@ -85,7 +85,7 @@ class CloseSatellite : public DestroyAlgo {
             if (route.source != satelliteToClose) continue;
 
             removedCustomers.insert(removedCustomers.end(), route.begin(), route.end());
-            solution.erase(solution.begin() + i);
+            solution.removeRoute(i);
         }
         SPDLOG_LOGGER_DEBUG(
             Logger::algo(),

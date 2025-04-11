@@ -142,7 +142,7 @@ struct AdjacentStringRemoval : public DestroyAlgo {
         // 6. Clean up empty routes
         for (int i = solution.size() - 1; i >= 0; i--) {
             if (solution[i].empty()) {
-                solution.erase(solution.begin() + i);
+                solution.removeRoute(i);
             }
         }
 

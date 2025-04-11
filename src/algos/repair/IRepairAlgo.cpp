@@ -24,7 +24,7 @@ void IRepairAlgo::reconstructFirstEchelon(Solution& solution, const Data& data, 
     const auto& feData = data.fe;
     for (auto satellite : data.satellites) {
         while (demands[satellite] > feData.vehicleCapacity) {
-            solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(satellite, feData.vehicleCapacity)});
+            solution.fe.newRoute(0, std::vector<FeVertex>{FeVertex(satellite, feData.vehicleCapacity)});
             solution.fe.back().syncStats(data.fe);
             demands[satellite] -= feData.vehicleCapacity;
         }

@@ -120,10 +120,11 @@ struct IMove {
             std::array<size_t, sizeof...(Indices)> empty_indices;
             size_t count = 0;
             (..., (sol[indices].empty() && (empty_indices[count++] = indices)));
+
             // Delete from highest to lowest index to prevent invalidation
             std::sort(empty_indices.begin(), empty_indices.begin() + count, std::greater<>());
             for (size_t i = 0; i < count; ++i) {
-                sol.erase(sol.begin() + empty_indices[i]);
+                sol.removeRoute(empty_indices[i]);
             }
 
             // Update statistics for remaining routes

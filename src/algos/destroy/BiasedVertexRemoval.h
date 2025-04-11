@@ -100,10 +100,7 @@ struct BiasedVertexRemoval : public DestroyAlgo {
         }
 
         // 4. Clean up empty routes
-        solution.erase(
-            std::remove_if(solution.begin(), solution.end(), [](const auto& route) { return route.empty(); }),
-            solution.end()
-        );
+        solution.cleanEmptyRoutes();
 
         return removedVertices;
     }

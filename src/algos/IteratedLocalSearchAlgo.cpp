@@ -85,7 +85,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
         for (auto& route : currentSolution.se) route.syncStats(data.se);
 
 #ifdef VALIDATE_SOLUTIONS
-        solution.validate(data);
+        currentSolution.validate(data);
 #endif
     }
 

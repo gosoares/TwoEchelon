@@ -4,6 +4,9 @@ Solution IRepairAlgo::construct(const Data& data, const SearchContext& context) 
     auto solution = Solution(data.nbSatellites);
     this->completeRepair(solution, data, context);
     solution.syncStats();
+#ifdef VALIDATE_SOLUTIONS
+    solution.validate(data);
+#endif
     return solution;
 }
 

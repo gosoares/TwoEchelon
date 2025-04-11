@@ -83,6 +83,10 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
 
         // Sync stats after perturbation/repair
         for (auto& route : currentSolution.se) route.syncStats(data.se);
+
+#ifdef VALIDATE_SOLUTIONS
+        solution.validate(data);
+#endif
     }
 
     return bestSolution;

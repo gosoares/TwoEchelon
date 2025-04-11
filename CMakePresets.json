@@ -18,7 +18,7 @@
             "inherits": "base",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wno-sign-compare -fexceptions -DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG -DMOVES_CHECKS -g -fno-omit-frame-pointer -fsanitize=address -fsanitize=undefined"
+                "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wno-sign-compare -fexceptions -DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG -DMOVES_CHECKS -g -fno-omit-frame-pointer -fsanitize=address -fsanitize=undefined -DVALIDATE_SOLUTIONS"
             },
             "environment": {
                 "ASAN_OPTIONS": "detect_leaks=1:symbolize=1"
@@ -37,7 +37,7 @@
             "inherits": "base",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_CXX_FLAGS_INIT": "-O3 -DNDEBUG -fexceptions -DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_INFO"
+                "CMAKE_CXX_FLAGS_INIT": "-O3 -DNDEBUG -fexceptions -DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_INFO -DVALIDATE_SOLUTIONS"
             }
         }
     ],

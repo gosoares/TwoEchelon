@@ -1,11 +1,13 @@
 #include "IRepairAlgo.h"
 
+#include "util/Validators.h"
+
 Solution IRepairAlgo::construct(const Data& data, const SearchContext& context) {
     auto solution = Solution(data.nbSatellites);
     this->completeRepair(solution, data, context);
     solution.syncStats();
 #ifdef VALIDATE_SOLUTIONS
-    solution.validate(data);
+    Validators::validateSolution(solution, data);
 #endif
     return solution;
 }

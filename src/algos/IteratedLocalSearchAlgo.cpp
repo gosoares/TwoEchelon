@@ -1,10 +1,11 @@
 #include "IteratedLocalSearchAlgo.h"
 
 #include <memory>
-#include <ranges>  // Added for std::ranges::copy
+#include <ranges>
 #include <vector>
 
 #include "util/Logger.h"
+#include "util/Validators.h"
 
 Solution IteratedLocalSearchAlgo::run(const Data& data, int timeLimit) {
     SPDLOG_LOGGER_INFO(Logger::algo(), "Starting ILS Algorithm");
@@ -85,7 +86,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
         for (auto& route : currentSolution.se) route.syncStats(data.se);
 
 #ifdef VALIDATE_SOLUTIONS
-        currentSolution.validate(data);
+        Validators::validateSolution(currentSolution, data);
 #endif
     }
 

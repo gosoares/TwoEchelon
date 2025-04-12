@@ -3,11 +3,23 @@ import threading
 import logging
 from pathlib import Path
 
-from dash import Dash, html, page_container, dcc, clientside_callback, Input, Output
+from dash import (
+    Dash,
+    html,
+    page_container,
+    dcc,
+    clientside_callback,
+    Input,
+    Output,
+    callback,
+    State,
+)
 from data.cache import init_cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from data.summary_table_data import get_summary_table_data
+import dash_mantine_components as dmc
+from components.appshell import create_app_shell
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -21,6 +33,7 @@ app = Dash(
     external_scripts=[
         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js"
     ],
+    external_stylesheets=dmc.styles.ALL,
     suppress_callback_exceptions=True,
 )
 server = app.server  # Explicit server reference for Gunicorn
@@ -55,25 +68,7 @@ if (not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true") and should_prelo
     thread.start()
 
 
-# Create layout with window dimensions store
-app.layout = html.Div(
-    [
-        dcc.Store(id="window-dimensions", data={"width": None, "height": None}),
-        page_container,
-    ],
-    className="app-wrapper",
-)
-
-# Client-side callback to update window dimensions
-clientside_callback(
-    """
-    function(trigger) {
-        return window.dash_clientside.clientside.updateWindowDimensions();
-    }
-    """,
-    Output("window-dimensions", "data"),
-    Input("window-dimensions", "id"),
-)
+app.layout = create_app_shell()
 
 
 if __name__ == "__main__":

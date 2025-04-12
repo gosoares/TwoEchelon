@@ -21,15 +21,24 @@ from .views.solution_history_graph import SolutionHistoryGraph
 
 
 def layout(
-    set_name: str, instance_name: str, solution_name: str = None, **params: dict
+    set_name: str = None,
+    instance_name: str = None,
+    solution_name: str = None,
+    **params: dict,
 ):
     """Main visualization layout with error handling for invalid parameters."""
 
     error_message = check_params(set_name, instance_name, solution_name, **params)
+    if set_name is None:
+        set_name = InstanceRepository.set_names()[0]
+    if instance_name is None:
+        instance_name = InstanceRepository.instance_names(set_name)[0]
+    if solution_name is None:
+        ids = SolutionDataRepository.ids(set_name, instance_name)
+        solution_name = str(ids[0]) if ids else None
 
     return html.Div(
         [
-            dcc.Location(id="url", refresh=False),
             dcc.Store(
                 id=SELECTED_INSTANCE_STORE,
                 data=SelectedInstance(set_name, instance_name).to_dict(),
@@ -42,29 +51,6 @@ def layout(
                 multiple=False,
                 children=html.Div(
                     [
-                        html.H1(
-                            "Two-Echelon Vehicle Routing Problem",
-                            style={
-                                "color": "#1e40af",
-                                "textAlign": "center",
-                                "fontSize": "clamp(24px, 5vw, 32px)",  # Responsive font size
-                            },
-                        ),
-                        html.Div(
-                            dcc.Link(
-                                [
-                                    html.I(className="fa-solid fa-table me-2"),
-                                    "Summary Table",
-                                ],
-                                href="/summary",
-                                className="table-link",
-                            ),
-                            style={
-                                "position": "absolute",
-                                "top": "20px",
-                                "right": "20px",
-                            },
-                        ),
                         html.Div(
                             id="error-message-display",
                             style={"color": "red"},
@@ -87,18 +73,33 @@ def layout(
 
 title = "Two-Echelon Vehicle Routing Problem"
 register_page(
-    "graphs_sol",
-    path_template="/<set_name>/<instance_name>/<solution_name>",
-    title=title,
+    "Graphs",
+    path="/s",
     layout=layout,
+    title=title,
     order=1,
+    drawer_icon="material-symbols:graph-3",
 )
 register_page(
-    "graphs",
-    path_template="/<set_name>/<instance_name>",
+    "Graphs Root",
+    path="/",
+    layout=layout,
+    title=title,
+    order=2,
+)
+register_page(
+    "Graphs Sol",
+    path_template="/s/<set_name>/<instance_name>/<solution_name>",
     title=title,
     layout=layout,
-    order=2,
+    order=4,
+)
+register_page(
+    "Graphs Instance",
+    path_template="/s/<set_name>/<instance_name>",
+    title=title,
+    layout=layout,
+    order=5,
 )
 
 
@@ -106,13 +107,14 @@ def check_params(
     set_name: str, instance_name: str, solution_id: str | None, **params: dict
 ) -> str | None:
     """Check if parameters are valid."""
-    if set_name is None or instance_name is None:
-        return "Missing set_name or instance_name"
-
-    elif not InstanceRepository.exists(set_name, instance_name):
+    if (
+        set_name
+        and instance_name
+        and not InstanceRepository.exists(set_name, instance_name)
+    ):
         return f"Instance not found: {set_name}/{instance_name}"
 
-    elif solution_id is not None and solution_id not in (
+    if solution_id is not None and solution_id not in (
         str(s) for s in SolutionDataRepository.ids(set_name, instance_name)
     ):
         return f"Solution not found: {solution_id}"
@@ -127,13 +129,11 @@ def check_params(
     Input("instance-dropdown", "value"),
     Input(SOLUTION_DATA_ID_VALUE, "value"),
     prevent_initial_call=True,
-    suppress_callback_exceptions=True,
 )
 def update_url(set_name: str, instance_name: str, solution_id: str | None):
     """Update URL when any selection changes."""
 
-    # Only update if we have all parts, including a selected solution
-    if set_name is None or instance_name is None or solution_id is None:
+    if set_name is None or instance_name is None:
         return no_update
 
     # Validate selection
@@ -144,7 +144,7 @@ def update_url(set_name: str, instance_name: str, solution_id: str | None):
     if sol_id not in SolutionDataRepository.ids(set_name, instance_name):
         return no_update
 
-    return f"/{set_name}/{instance_name}/{solution_id}"
+    return f"/s/{set_name}/{instance_name}{f'/{solution_id}' if solution_id else ''}"
 
 
 # Update solution_data when a new solution is uploaded

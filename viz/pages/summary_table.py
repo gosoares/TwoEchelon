@@ -5,10 +5,6 @@ import dash_ag_grid as dag
 from data.cache import cache
 from data.summary_table_data import get_summary_table_data
 
-register_page(
-    __name__, path="/summary", title="Two Echelon Vehicle Routing Problem", order=10
-)
-
 
 def layout():
     columnDefs, data = get_summary_table_data()
@@ -80,3 +76,13 @@ def layout():
         ],
         id="summary-table-container",
     )
+
+
+register_page(
+    "Summary",
+    path="/summary",
+    title="Two Echelon Vehicle Routing Problem",
+    layout=layout,
+    order=10,
+    drawer_icon="material-symbols:table",
+)

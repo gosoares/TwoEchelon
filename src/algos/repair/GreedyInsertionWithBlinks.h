@@ -11,8 +11,8 @@ struct GreedyInsertionWithBlinks : public IRepairAlgo {
     const double blinkProb;
 
     GreedyInsertionWithBlinks(RNG& rng, double blinkProb)
-        : blinkProb(blinkProb)
-        , rng(rng) {}
+        : rng(rng)
+        , blinkProb(blinkProb) {}
 
     template <typename V>
     void repair(

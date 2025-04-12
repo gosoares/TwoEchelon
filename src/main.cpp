@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "algos/IteratedLocalSearchAlgo.h"
+#include "algos/SimulatedAnnealing.h"
 #include "algos/destroy/AdjacentStringRemoval.h"
 #include "algos/destroy/BiasedVertexRemoval.h"
 #include "algos/destroy/CloseSatellite.h"
@@ -80,9 +81,14 @@ void run(const Data& data, const ExecutionParameters& params) {
     IntraRVND intraRVND(rng, intraNeighs);
     InterRVND interRVND(rng, interNeighs, intraRVND);
 
-    // Instantiate ILS
+    SearchContext context(data.satellites, params.gracePeriodThreshold);
+
+    AdjacentStringRemoval sisrsRuin(rng, 10, 10, 0.01);
+    DestroyAndRepairAlgo sisrsPerturb(sisrsRuin, repair);
+    SimulatedAnnealing sisrs(rng, sisrsPerturb, repair, 100, 1, 100, context);
+
     RoutePools routePools;
-    IteratedLocalSearchAlgo ils(rng, repair, interRVND, perturbation, routePools, data.satellites, params);
+    IteratedLocalSearchAlgo ils(rng, repair, interRVND, perturbation, routePools, context, params);
 
     // Run ILS
     const auto ilsTimeLimit = params.timeLimit * 0.8;  // at least 20% of time for SP

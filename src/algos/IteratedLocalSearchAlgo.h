@@ -32,7 +32,7 @@ struct IteratedLocalSearchAlgo {
     const int nbRestarts;                  ///< Maximum number of iterations for the ILS algorithm
     const int maxNoImprovementIterations;  ///< Maximum iterations without improvement before termination
 
-    SearchContext context;  ///< Holds dynamic search state (counters, flags, closed satellites)
+    SearchContext& context;  ///< Holds dynamic search state (counters, flags, closed satellites)
 
     /**
      * Initialize the ILS algorithm with the given components and parameters.
@@ -49,7 +49,7 @@ struct IteratedLocalSearchAlgo {
         InterRVND& localSearchAlgo,
         IPerturbationAlgo& perturbationAlgo,
         RoutePools& routePools,
-        const std::ranges::iota_view<int, int>& satellites,
+        SearchContext& context,
         const ExecutionParameters& params
     )
         : rng(rng)
@@ -59,7 +59,7 @@ struct IteratedLocalSearchAlgo {
         , routePools(routePools)
         , nbRestarts(params.nbRestarts)
         , maxNoImprovementIterations(params.maxNoImprovementIterations)
-        , context(satellites, params.gracePeriodThreshold) {}
+        , context(context) {}
 
     /**
      * Execute the Iterated Local Search algorithm:

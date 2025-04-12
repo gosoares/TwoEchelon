@@ -17,7 +17,7 @@ def get_summary_table_data() -> tuple[list[dict], list[dict]]:
         for instance_name in InstanceRepository.instance_names(set_name):
             bks_info = get_bks_information(set_name, instance_name)
             instance_data = {
-                "id": f"{set_name}/{instance_name}",
+                "id": f"/s/{set_name}/{instance_name}",
                 "Instance": get_instance_information(set_name, instance_name),
                 "BKS": bks_info,
             }

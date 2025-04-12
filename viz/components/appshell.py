@@ -47,7 +47,7 @@ def _header():
             dmc.Burger(
                 id="burger",
                 size="sm",
-                opened=True,
+                opened=False,
             ),
             dmc.Title("2EVRP", c="#1e40af", order=2),
         ],
@@ -90,7 +90,6 @@ def toggle_navbar(opened: bool, navbar: dict):
 )
 def close_navbar(_):
     """Close the navbar when a link is clicked."""
-    print("Navbar closed")
     return False
 
 

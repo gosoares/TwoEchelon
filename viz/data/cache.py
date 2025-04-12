@@ -14,18 +14,6 @@ def init_cache(app: Dash, debug: bool) -> bool:
     Uses a Redis lock to ensure only one worker clears the cache and triggers preload.
     Returns True if this worker acquired the lock and should preload, False otherwise.
     """
-
-    if debug:
-        config = {
-            "CACHE_TYPE": "SimpleCache",
-            "CACHE_DEFAULT_TIMEOUT": 86400,  # Add timeout for consistency
-        }
-        cache.init_app(app.server, config=config)
-        cache.clear()  # SimpleCache doesn't have a persistent clear, but clear current state
-        logging.info("Initialized SimpleCache (debug mode).")
-        # In debug mode (SimpleCache), always act as the initializer
-        return True  # Preload in debug mode
-
     redis_host = os.environ.get("REDIS_HOST", "localhost")
     redis_port = int(os.environ.get("REDIS_PORT", "6379"))
     config = {
@@ -46,10 +34,6 @@ def init_cache(app: Dash, debug: bool) -> bool:
         cache.init_app(app.server, config=config)
         if lock_acquired:
             logging.info(f"Worker {os.getpid()} acquired cache initialization lock.")
-            logging.info("Clearing Redis cache...")
-            cache.clear()
-            logging.info("Redis cache cleared.")
-            # Lock will expire automatically, no need to release explicitly here
             return True
 
     except redis.exceptions.ConnectionError as e:

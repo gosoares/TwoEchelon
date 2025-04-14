@@ -23,9 +23,12 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=bind,source=requirements.txt,target=requirements.txt \
     python -m pip install -r requirements.txt gunicorn
 
+
 # Copy application files
 COPY --chown=appuser:appuser . .
-RUN mv ./instances /
+RUN mv ./instances / && \
+    mkdir -p /out && \
+    chown appuser:appuser /out
 
 USER appuser
 

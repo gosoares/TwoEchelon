@@ -4,8 +4,8 @@ from pathlib import Path
 import pandas as pd
 from data.cache import cache
 from models.bks import BKS
-from models.instance import Customer, Depot, Instance
-from models.session_types import SelectedInstance
+from models.instance import Instance
+from models.selected_instance import SelectedInstance
 
 
 class InstanceRepository:
@@ -75,7 +75,7 @@ class InstanceRepository:
 
     @staticmethod
     @cache.memoize()
-    def bks(set_name: str, instance_name: str) -> BKS:
+    def bks(set_name: str, instance_name: str) -> BKS | None:
         """Get BKS data for a specific instance."""
         bks_data = InstanceRepository.get_all_bks()
         return bks_data.get((set_name, instance_name))

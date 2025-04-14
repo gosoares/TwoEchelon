@@ -22,13 +22,15 @@ Solution IteratedLocalSearchAlgo::run(const Data& data, int timeLimit) {
 
         // Record the best solution found *during this outer iteration*
         this->solutionHistory.emplace_back(
-            bestSolution, std::make_unique<MoveStatistics>(MoveStatistics::instance()), it + 1, data.elapsedTime()
+            bestSolution, std::make_unique<MoveStatistics>(MoveStatistics::instance()), "ILS", data.elapsedTime()
         );
         MoveStatistics::reset();  // Reset stats for next outer iteration
 
         // Update the overall best global solution if the best from this iteration is better
         if (bestSolution.costViol < bestGlobalSolution.costViol) {
-            SPDLOG_LOGGER_INFO(Logger::algo(), "{}", this->solutionHistory.back());  // Log details of new best
+            SPDLOG_LOGGER_INFO(
+                Logger::algo(), "IT: {} {}", it + 1, this->solutionHistory.back()
+            );  // Log details of new best
             bestGlobalSolution = bestSolution;
         }
     }

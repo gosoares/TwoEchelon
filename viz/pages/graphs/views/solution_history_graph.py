@@ -1,46 +1,99 @@
-from typing import List, Tuple
-
 import plotly.graph_objects as go
-from dash import Input, Output, State, callback, dcc, html, no_update
+from dash import Input, Output, State, callback, dcc, no_update, html
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.bks import BKS
 from models.solution_data import SolutionHistoryItem
-from models.solution_identifier import SolutionIdentifier
+from models.selected_instance import SelectedInstance
+from pages.graphs.views.iteration_selector import IterationSelector
+import dash_mantine_components as dmc
 
-from ..store_ids import (
-    ONLY_IMPROVED_VALUE,
+from store_ids import (
     SELECTED_INSTANCE_STORE,
     SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_ID_VALUE,
+    COLOR_SCHEME_STORE,
 )
 
 
 class SolutionHistoryGraph(html.Div):
+    class ids:
+        graph = {
+            "type": "graph",
+            "index": "solution-history",
+        }
+
     def __init__(self):
         """Initialize the history graph component."""
         super().__init__(
             id="sol-history-graph-container",
             hidden=True,
-            children=dcc.Graph(
-                id="sol-history-graph",
-                config={
-                    "displayModeBar": True,
-                    "scrollZoom": False,
-                    "modeBarButtonsToAdd": [
-                        "drawopenpath",
-                        "eraseshape",
-                    ],
-                },
-                style={
-                    "width": "100%",
-                    "height": "min(calc(100vw * 0.6), 500px)",
-                    "margin": "0",
-                    "padding": "0",
-                },
-                className="graph-content",
+            style={"width": "100%", "height": "min(calc(100vw * 0.6), 500px)"},
+            children=dmc.Card(
+                withBorder=True,
+                p=0,
+                children=dcc.Graph(
+                    id=self.ids.graph,
+                    config={
+                        "displayModeBar": True,
+                        "scrollZoom": False,
+                        "modeBarButtonsToAdd": [
+                            "drawopenpath",
+                            "eraseshape",
+                        ],
+                    },
+                    style={"width": "100%", "height": "100%"},
+                ),
             ),
         )
+
+    # Update graph when selected solution changes
+    @callback(
+        Output(ids.graph, "figure"),
+        Output("sol-history-graph-container", "hidden"),
+        Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
+        State(SELECTED_INSTANCE_STORE, "data"),
+        State(IterationSelector.ids.only_improved_checkbox, "checked"),
+        State(COLOR_SCHEME_STORE, "data"),
+        prevent_initial_call=True,
+    )
+    def update_figure(
+        sol_index: int,
+        selected_instance: dict,
+        only_improved: bool,
+        color_scheme: str,
+    ):
+        if sol_index is None:
+            return None, True  # Not enough info
+
+        selected_instance = SelectedInstance.from_dict(selected_instance)
+        solution_data = SolutionDataRepository.get_selected(selected_instance)
+        if len(solution_data.solutions) <= 1:
+            # hide the graph if only one solution
+            return None, True
+
+        bks = InstanceRepository.bks(selected_instance.set, selected_instance.name)
+
+        to_show = (
+            solution_data.get_only_improved()
+            if only_improved
+            else dict(enumerate(solution_data.solutions))
+        )
+
+        return SolutionHistoryFig(to_show, sol_index, bks, color_scheme), False
+
+    # Add callback for graph clicks
+    @callback(
+        Output(IterationSelector.ids.slider, "value", allow_duplicate=True),
+        Input(ids.graph, "clickData"),
+        prevent_initial_call=True,
+    )
+    def handle_graph_click(click_data: dict):
+        if not click_data:
+            return no_update  # Not enough info
+
+        clicked_point = click_data["points"][0]
+        iteration = clicked_point["customdata"][1]  # Get iteration from custom data
+        return iteration  # Update the slider value to the clicked iteration
 
 
 class SolutionHistoryFig(go.Figure):
@@ -48,13 +101,18 @@ class SolutionHistoryFig(go.Figure):
 
     def __init__(
         self,
-        solutions: list[SolutionHistoryItem],
-        selected_solution: SolutionHistoryItem,
+        solutions: dict[int, SolutionHistoryItem],
+        selected_solution_index: int,
         bks: BKS | None,
+        color_scheme: str,
     ):
         super().__init__()
         # Extract data points including final solution
-        times, costs, iterations = self._get_data_points(solutions)
+        times = [s.time / 1000 for s in solutions.values()]
+        costs = [round(s.solution.cost, 2) for s in solutions.values()]
+        data = [  # label and iteration
+            (i + 1 if not s.from_sp() else "SP", i + 1) for i, s in solutions.items()
+        ]
 
         # Calculate axis padding
         time_range = times[-1] - times[0]
@@ -76,9 +134,9 @@ class SolutionHistoryFig(go.Figure):
                 hovertemplate=(
                     "Time: %{x:.2f}s<br>"
                     "Cost: %{y:.2f}<br>"
-                    "Iteration: %{customdata}<extra></extra>"
+                    "Iteration: %{customdata[0]}<extra></extra>"
                 ),
-                customdata=iterations,
+                customdata=data,
             )
         )
 
@@ -96,17 +154,11 @@ class SolutionHistoryFig(go.Figure):
                     "text": "Time (seconds)",
                     "font": {"size": 14},
                 },
-                "gridcolor": "#e5e7eb",
-                "zerolinecolor": "#d1d5db",
                 "range": [times[0] - padding, times[-1] + padding],
             },
             yaxis={
-                "gridcolor": "#e5e7eb",
-                "zerolinecolor": "#d1d5db",
                 "range": [min_cost - cost_padding, max_cost + cost_padding],
             },
-            plot_bgcolor="#f8fafc",
-            paper_bgcolor="#f8fafc",
             hovermode="closest",
             clickmode="event",
             margin={"t": 50, "b": 50, "l": 50, "r": 20},
@@ -116,13 +168,13 @@ class SolutionHistoryFig(go.Figure):
                 "xanchor": "left",
                 "x": 0.01,
                 "font": {"size": 12},
-                "bgcolor": "rgba(255, 255, 255, 0.8)",
             },
             autosize=True,
+            template="mantine_light" if color_scheme == "light" else "mantine_dark",
         )
 
         # Add best solution line
-        best_cost = round(min(s.solution.cost for s in solutions), 2)
+        best_cost = round(min(s.solution.cost for s in solutions.values()), 2)
         self.add_hline(
             y=best_cost,
             line={"color": "#059669", "width": 1, "dash": "dash"},
@@ -153,8 +205,8 @@ class SolutionHistoryFig(go.Figure):
         marker_colors = []
         marker_symbols = []
         marker_sizes = []
-        for s in solutions:
-            if s.iteration == selected_solution.iteration:
+        for i in solutions.keys():
+            if i == selected_solution_index:
                 marker_colors.append(self.STYLE["selected_marker"]["color"])
                 marker_symbols.append(self.STYLE["selected_marker"]["symbol"])
                 marker_sizes.append(self.STYLE["selected_marker"]["size"])
@@ -173,15 +225,6 @@ class SolutionHistoryFig(go.Figure):
             overwrite=True,
         )
 
-    def _get_data_points(
-        self, solutions: list[SolutionHistoryItem]
-    ) -> Tuple[List[float], List[float], List[int]]:
-        """Extract time and cost data points from solution data."""
-        times = [s.time / 1000 for s in solutions]
-        costs = [round(s.solution.cost, 2) for s in solutions]
-        iterations = [s.iteration if not s.from_sp() else "SP" for s in solutions]
-        return times, costs, iterations
-
     STYLE = {
         "cost_line": {"color": "#2563eb", "width": 2},
         "default_marker": {
@@ -195,80 +238,3 @@ class SolutionHistoryFig(go.Figure):
             "symbol": "diamond",
         },
     }
-
-
-# Update graph when selected solution changes
-@callback(
-    Output("sol-history-graph", "figure"),
-    Output("sol-history-graph-container", "hidden"),
-    Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
-    State(SOLUTION_DATA_ID_VALUE, "value"),
-    State(ONLY_IMPROVED_VALUE, "value"),
-    State(SELECTED_INSTANCE_STORE, "data"),
-    prevent_initial_call=True,
-)
-def update_figure(
-    sol_index: int,
-    solution_data_id: str | None,
-    only_improved: list[str],
-    instance_id: dict,
-):
-    if sol_index is None or solution_data_id is None or instance_id is None:
-        return None, True  # Not enough info
-
-    solution_data = SolutionDataRepository.get(
-        instance_id["set"], instance_id["name"], solution_data_id
-    )
-    if len(solution_data.solutions) <= 1:
-        # hide the graph if only one solution
-        return None, True
-
-    selected_solution = solution_data.solutions[sol_index]
-    bks = InstanceRepository.bks(instance_id["set"], instance_id["name"])
-
-    to_show = (
-        solution_data.only_improved
-        if "improved" in only_improved
-        else solution_data.solutions
-    )
-    return (
-        SolutionHistoryFig(
-            to_show,
-            selected_solution,
-            bks,
-        ),
-        False,
-    )
-
-
-# Add callback for graph clicks
-@callback(
-    Output("sol-it-slider", "value", allow_duplicate=True),
-    Input("sol-history-graph", "clickData"),
-    State(SOLUTION_DATA_ID_VALUE, "value"),
-    State(SELECTED_INSTANCE_STORE, "data"),
-    State(ONLY_IMPROVED_VALUE, "data"),
-    prevent_initial_call=True,
-)
-def handle_graph_click(
-    click_data: dict,
-    solution_data_id: str | None,  # Changed from solution_data_name
-    instance_id: dict,
-    only_improved: list[str],
-):
-    if not click_data or not solution_data_id or not instance_id:
-        return no_update  # Not enough info
-
-    clicked_point = click_data["points"][0]
-    point_index = clicked_point["pointIndex"]
-    solution_data = SolutionDataRepository.get(
-        instance_id["set"], instance_id["name"], solution_data_id
-    )
-    solutions = (
-        solution_data.only_improved
-        if "improved" in (only_improved or [])
-        else solution_data.solutions
-    )
-
-    iteration = solutions[point_index].iteration
-    return iteration if iteration != -1 else solutions[-1].iteration

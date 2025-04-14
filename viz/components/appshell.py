@@ -1,58 +1,68 @@
 import dash_mantine_components as dmc
 
 from dash import (
-    html,
     callback,
-    dcc,
     Input,
     Output,
     State,
-    clientside_callback,
     page_container,
     page_registry,
-    ALL,
 )
+from components.theme_switch import ThemeSwitch
 
 from dash_iconify import DashIconify
 
 
 def create_app_shell() -> dmc.AppShell:
-    return dmc.MantineProvider(
-        [
-            dcc.Location(id="url", refresh=False),
-            dcc.Store(id="window-dimensions", data={"width": None, "height": None}),
-            dmc.AppShell(
-                [
-                    dmc.AppShellHeader(_header()),
-                    dmc.AppShellNavbar(_navbar_items()),
-                    dmc.AppShellMain(page_container),
-                ],
-                # withBorder=False,
-                header={"height": 40},
-                navbar={
-                    "width": 200,
-                    "breakpoint": "sm",
-                    "collapsed": {"mobile": True, "desktop": True},
-                },
-                padding="0px",
-                id="appshell",
-            ),
+    return dmc.AppShell(
+        id="appshell",
+        children=[
+            dmc.AppShellHeader(_header()),
+            dmc.AppShellNavbar(_navbar_items()),
+            dmc.AppShellMain(page_container),
         ],
+        # withBorder=False,
+        header={"height": 40},
+        navbar={
+            "width": 200,
+            "breakpoint": "sm",
+            "collapsed": {"mobile": True, "desktop": True},
+        },
+        padding="0px",
     )
 
 
 def _header():
-    return dmc.Group(
-        [
-            dmc.Burger(
-                id="burger",
-                size="sm",
-                opened=False,
-            ),
-            dmc.Title("2EVRP", c="#1e40af", order=2),
-        ],
+    return dmc.Stack(
+        justify="center",
         h="100%",
-        px="md",
+        children=dmc.Grid(
+            justify="space-between",
+            align="center",
+            children=[
+                dmc.GridCol(
+                    span="content",
+                    children=dmc.Group(
+                        [
+                            dmc.Burger(
+                                id="burger",
+                                size="sm",
+                                opened=False,
+                            ),
+                            dmc.Anchor("2EVRP", size="xl", href="/", underline=False),
+                        ]
+                    ),
+                ),
+                dmc.GridCol(
+                    span="auto",
+                    children=dmc.Group(
+                        justify="flex-end",
+                        children=ThemeSwitch(),
+                    ),
+                ),
+            ],
+            px="md",
+        ),
     )
 
 
@@ -91,18 +101,3 @@ def toggle_navbar(opened: bool, navbar: dict):
 def close_navbar(_):
     """Close the navbar when a link is clicked."""
     return False
-
-
-# Client-side callback to update window dimensions
-clientside_callback(
-    """
-    function(trigger) {
-        return {
-            width: window.innerWidth,
-            height: window.innerHeight
-        };
-    }
-    """,
-    Output("window-dimensions", "data"),
-    Input("window-dimensions", "id"),
-)

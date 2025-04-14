@@ -4,7 +4,7 @@
     "execution_time": 139000,
     "solutions": [
         {
-            "iteration": 1,
+            "algo": "ILS",
             "time": 139000,
             "solution": {
                 "cost": 792.7275314237019,

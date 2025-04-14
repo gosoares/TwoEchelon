@@ -1,14 +1,13 @@
 import json
 import re
 from pathlib import Path
-from typing import Self
-from dataclasses import dataclass
 import logging
 
 from data.cache import cache
 from models.solution_data import SolutionData
 from models.solution_identifier import SolutionIdentifier, SolutionCategory
 from util import sort_with_priority
+from models.selected_instance import SelectedInstance
 
 
 class CategoryManager:
@@ -161,6 +160,14 @@ class SolutionDataRepository:
     ) -> SolutionData:
         """Load solution data for a given instance and identifier."""
         return CategoryManager.cached_get(instance_set, instance, identifier)
+
+    @classmethod
+    def get_selected(cls, selected_instance: SelectedInstance) -> SolutionData:
+        return cls.get(
+            selected_instance.set,
+            selected_instance.name,
+            selected_instance.solution_data,
+        )
 
     @classmethod
     def best_sol_cost(

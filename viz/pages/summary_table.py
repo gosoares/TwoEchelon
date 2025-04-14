@@ -1,14 +1,66 @@
-from dash import Input, Output, callback, dcc, html, register_page, clientside_callback
-from data.instance_repository import InstanceRepository
-from data.solution_data_repository import SolutionDataRepository
+from dash import dcc, html, register_page
 import dash_ag_grid as dag
-from data.cache import cache
 from data.summary_table_data import get_summary_table_data
 
 
 def layout():
     columnDefs, data = get_summary_table_data()
-    dataTypeDefinitions = {
+
+    return dcc.Loading(
+        html.Div(
+            [
+                dcc.Location(id="url-summary-table", refresh=True),
+                dag.AgGrid(
+                    id={"type": "AgGrid", "index": "SummaryTable"},
+                    rowData=data,
+                    columnDefs=columnDefs,
+                    getRowId="params.data.id",
+                    defaultColDef={
+                        "filter": True,
+                        "resizable": True,
+                        "sortable": True,
+                        "minWidth": 100,
+                        "autoHeaderHeight": True,
+                    },
+                    columnSize="autoSize",
+                    dashGridOptions={
+                        "dataTypeDefinitions": data_type_definitions(),
+                        "domLayout": "normal",
+                        "tooltipShowDelay": 500,
+                        "skipHeaderOnAutoSize": False,
+                        "autoSizeStrategy": {
+                            "type": "fitCellContents",
+                            "paddingCorrection": 20,
+                        },
+                        "suppressHorizontalScroll": False,
+                    },
+                    style={"width": "100%", "height": "100%"},
+                    className="ag-theme-quartz",
+                    dangerously_allow_code=True,
+                    rowClassRules={
+                        "highlight-gap-positive": "params.data && params.data.Heuristic && params.data.Heuristic.Avg && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap > 1e-4",
+                        "highlight-gap-negative": "params.data && params.data.Heuristic && params.data.Heuristic.Avg && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap < -1e-4",
+                    },
+                ),
+            ],
+            id="summary-table-container",
+        ),
+        # overlay_style={"visibility": "visible"},
+    )
+
+
+register_page(
+    "Summary",
+    path="/summary",
+    title="Two Echelon Vehicle Routing Problem",
+    layout=layout,
+    order=10,
+    drawer_icon="material-symbols:table",
+)
+
+
+def data_type_definitions():
+    return {
         "number": {
             "baseDataType": "number",
             "extendsDataType": "number",
@@ -37,52 +89,3 @@ def layout():
             },
         },
     }
-
-    return html.Div(
-        [
-            dcc.Location(id="url-summary-table", refresh=True),
-            dag.AgGrid(
-                id="summary-table",
-                rowData=data,
-                columnDefs=columnDefs,
-                getRowId="params.data.id",
-                defaultColDef={
-                    "filter": True,
-                    "resizable": True,
-                    "sortable": True,
-                    "minWidth": 100,
-                    "autoHeaderHeight": True,
-                },
-                columnSize="autoSize",
-                dashGridOptions={
-                    "dataTypeDefinitions": dataTypeDefinitions,
-                    "domLayout": "normal",
-                    "tooltipShowDelay": 500,
-                    "skipHeaderOnAutoSize": False,
-                    "autoSizeStrategy": {
-                        "type": "fitCellContents",
-                        "paddingCorrection": 20,
-                    },
-                    "suppressHorizontalScroll": False,
-                },
-                style={"width": "100%", "height": "100%"},
-                className="ag-theme-quartz",
-                dangerously_allow_code=True,
-                rowClassRules={
-                    "highlight-gap-positive": "params.data && params.data.Heuristic && params.data.Heuristic.Avg && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap > 1e-4",
-                    "highlight-gap-negative": "params.data && params.data.Heuristic && params.data.Heuristic.Avg && params.data.Heuristic.Avg.gap != null && params.data.Heuristic.Avg.gap < -1e-4",
-                },
-            ),
-        ],
-        id="summary-table-container",
-    )
-
-
-register_page(
-    "Summary",
-    path="/summary",
-    title="Two Echelon Vehicle Routing Problem",
-    layout=layout,
-    order=10,
-    drawer_icon="material-symbols:table",
-)

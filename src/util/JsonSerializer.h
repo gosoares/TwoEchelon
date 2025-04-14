@@ -71,7 +71,7 @@ struct JsonSerializer {
         j["solutions"] = ordered_json::array();
         for (const auto& solution : solutionHistory) {
             ordered_json solutions;
-            solutions["iteration"] = solution.iteration;
+            solutions["algo"] = solution.algo;
             solutions["time"] = solution.time;
             solutions["solution"] = JsonSerializer::solution(solution.solution);
 

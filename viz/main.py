@@ -3,23 +3,15 @@ import threading
 import logging
 from pathlib import Path
 
-from dash import (
-    Dash,
-    html,
-    page_container,
-    dcc,
-    clientside_callback,
-    Input,
-    Output,
-    callback,
-    State,
-)
+from dash import Dash, dcc, Input, Output, clientside_callback, no_update, html
 from data.cache import init_cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from data.summary_table_data import get_summary_table_data
 import dash_mantine_components as dmc
 from components.appshell import create_app_shell
+from dash_iconify import DashIconify
+from store_ids import COLOR_SCHEME_STORE
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -40,6 +32,8 @@ server = app.server  # Explicit server reference for Gunicorn
 
 debug = os.environ.get("DEBUG", "true").lower() == "true"
 should_preload = init_cache(app, debug)
+
+dmc.add_figure_templates(default="mantine_light")
 
 
 def preload_data_async():
@@ -68,8 +62,88 @@ if (not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true") and should_prelo
     thread.start()
 
 
-app.layout = create_app_shell()
+app.layout = dmc.MantineProvider(
+    [
+        dcc.Location(id="url", refresh=False),
+        dcc.Store(id="window-dimensions", data={"width": None, "height": None}),
+        dcc.Store(id=COLOR_SCHEME_STORE, data="light", storage_type="local"),
+        dcc.Store(id="error-notify", data=None),
+        dmc.NotificationProvider(position="bottom-left"),
+        create_app_shell(),
+        html.Div(id="notifications-container"),
+    ],
+    theme={
+        "primaryColor": "indigo",
+        "fontFamily": "'Inter', sans-serif",
+        "components": {
+            "Select": {
+                "styles": {
+                    "input": {
+                        "fontWeight": 500,
+                        "color": "light-dark(var(--mantine-color-indigo-9), var(--mantine-color-indigo-2))",
+                    },
+                },
+            }
+        },
+        "colors": {
+            "title": [
+                "#eff2ff",
+                "#dfe2f2",
+                "#bdc2de",
+                "#99a0ca",
+                "#7a84b9",
+                "#6672af",
+                "#5c69ac",
+                "#4c5897",
+                "#424e88",
+                "#36437a",
+            ],
+        },
+    },
+)
 
+
+# Show error notification if it exists
+@app.callback(
+    Output("notifications-container", "children"),
+    Output("error-notify", "data", allow_duplicate=True),
+    Input("error-notify", "data"),
+    prevent_initial_call=True,
+)
+def show_error_notification(data: str | dict | None):
+    """Show error notification if data is provided."""
+    if not data:
+        return no_update, None
+
+    if isinstance(data, dict):
+        title = data.get("title", "Error")
+        message = data.get("message")
+    else:
+        title = "Error"
+        message = data
+
+    return dmc.Notification(
+        title=title,
+        message=message,
+        action="show",
+        icon=DashIconify(icon="icon-park-twotone:error"),
+        color="red",
+    ), None
+
+
+# Client-side callback to update window dimensions
+clientside_callback(
+    """
+    function(trigger) {
+        return {
+            width: window.innerWidth,
+            height: window.innerHeight
+        };
+    }
+    """,
+    Output("window-dimensions", "data"),
+    Input("window-dimensions", "id"),
+)
 
 if __name__ == "__main__":
     app.run(debug=debug, port=8052, host="0.0.0.0")

@@ -24,10 +24,6 @@
     align-items: center;
 }
 
-.solution-summary:hover {
-    background-color: #f8fafc;
-}
-
 .solution-summary::after {
     content: '▼';
     margin-left: auto;
@@ -242,15 +238,5 @@ span.move-count.se {
 
     .route-vertices {
         font-size: 12px;
-    }
-}
-
-/* Touch Device Optimizations */
-@media (hover: none) {
-
-    .solution-summary,
-    .route-item,
-    .moves-group li {
-        padding-block: 12px;
     }
 }

@@ -8,7 +8,7 @@
     },
     "solutions": [
         {
-            "iteration": 1,
+            "algo": "ILS",
             "time": 36052000,
             "solution": {
                 "cost": 1968.3642064808344,

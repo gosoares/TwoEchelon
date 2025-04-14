@@ -1,6 +1,6 @@
 """Solution data models for the 2EVRP problem."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Self
 from models.instance import Instance
 
@@ -111,7 +111,7 @@ class MoveStatistics:
 class SolutionHistoryItem:
     """A solution improvement found during ILS."""
 
-    iteration: int
+    algo: str  # which algorithm produced the solution
     time: int  # in milliseconds
     solution: Solution
     fe_move_stats: MoveStatistics
@@ -119,23 +119,14 @@ class SolutionHistoryItem:
 
     def from_sp(self) -> bool:
         """Check if the solution is from the SP algorithm."""
-        return self.iteration == -1
-
-    @staticmethod
-    def select_min_cost(solutions: list[Self]) -> Self:
-        """Get the solution with the minimum cost."""
-        sol = solutions[0]
-        for s in solutions:
-            if s.solution.cost < sol.solution.cost - 1e-6:
-                sol = s
-        return sol
+        return self.algo == "SP"
 
     @staticmethod
     def from_dict(data: dict) -> Self:
         """Create an SolutionHistoryItem instance from a dictionary."""
         move_stats = data.get("move_statistics", {})
         return SolutionHistoryItem(
-            iteration=data["iteration"],
+            algo=data["algo"],
             time=data["time"],
             solution=Solution.from_dict(data["solution"]),
             fe_move_stats=MoveStatistics.from_dict(move_stats.get("fe", None)),
@@ -146,7 +137,7 @@ class SolutionHistoryItem:
         """Convert the solution history item to a dictionary."""
 
         data = {
-            "iteration": self.iteration,
+            "algo": self.algo,
             "time": self.time,
             "solution": self.solution.to_dict(),
         }
@@ -234,18 +225,36 @@ class SolutionData:
     inter_move_names: list[str] | None
     solutions: list[SolutionHistoryItem]
 
-    # only solutions that improved all previous ones
-    only_improved: list[SolutionHistoryItem] = field(init=False)
-
-    def __post_init__(self):
-        self.only_improved = [self.solutions[0]]
-        for s in self.solutions:
-            if s.solution.cost < self.only_improved[-1].solution.cost - 1e-6:
-                self.only_improved.append(s)
+    def get_only_improved(self) -> dict[int, SolutionHistoryItem]:
+        """Get only improved solutions."""
+        best_cost = float("inf")
+        only_improved = {}
+        for i, s in enumerate(self.solutions):
+            if s.solution.cost < best_cost - 1e-6:
+                only_improved[i] = s
+                best_cost = s.solution.cost
+        return only_improved
 
     def get_min_cost_solution(self) -> Solution:
         """Get the solution with the minimum cost."""
         return min(self.solutions, key=lambda s: s.solution.cost).solution
+
+    def get_best_sol_index(self) -> int:
+        """Get the index of the best solution."""
+        index = 0
+        for i, s in enumerate(self.solutions):
+            if s.solution.cost < self.solutions[index].solution.cost - 1e-6:
+                index = i
+        return index
+
+    @staticmethod
+    def get_best_index(only_improved: dict[int, SolutionHistoryItem]) -> int:
+        """Get the index of the best solution from a dictionary."""
+        index = 0
+        for i, s in only_improved.items():
+            if s.solution.cost < only_improved[index].solution.cost - 1e-6:
+                index = i
+        return index
 
     def to_dict(self) -> dict:
         """Convert the solution data to a dictionary."""

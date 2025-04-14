@@ -5,13 +5,9 @@ from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution, SolutionData
-from models.solution_identifier import SolutionIdentifier
+from models.selected_instance import SelectedInstance
 
-from ..store_ids import (
-    SELECTED_INSTANCE_STORE,
-    SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_ID_VALUE,
-)
+from store_ids import SELECTED_INSTANCE_STORE, SELECTED_SOLUTION_INDEX_STORE
 from .instance_graph import FE_ROUTES_COLORS, SE_ROUTES_COLORS
 
 
@@ -98,7 +94,9 @@ class SolutionDetailsView(html.Details):
 
         return counts
 
-    def _calculate_echelon_total(self, routes: list[Route], instance: Instance) -> float:
+    def _calculate_echelon_total(
+        self, routes: list[Route], instance: Instance
+    ) -> float:
         """Calculate total cost for an echelon's routes."""
         return sum(route.get_cost(instance) for route in routes)
 
@@ -121,18 +119,17 @@ class SolutionDetailsView(html.Details):
                                     [
                                         "Total Cost: ",
                                         html.Span(
-                                            f"{fe_total:.2f}",
-                                            className="total-value"
-                                        )
+                                            f"{fe_total:.2f}", className="total-value"
+                                        ),
                                     ],
-                                    className="echelon-total"
+                                    className="echelon-total",
                                 ),
                                 *self._create_route_elements(
                                     solution.fe_routes,
                                     instance,
                                     FE_ROUTES_COLORS,
                                     is_first_echelon=True,
-                                )
+                                ),
                             ],
                             className="routes-list",
                         ),
@@ -143,18 +140,17 @@ class SolutionDetailsView(html.Details):
                                     [
                                         "Total Cost: ",
                                         html.Span(
-                                            f"{se_total:.2f}",
-                                            className="total-value"
-                                        )
+                                            f"{se_total:.2f}", className="total-value"
+                                        ),
                                     ],
-                                    className="echelon-total"
+                                    className="echelon-total",
                                 ),
                                 *self._create_route_elements(
                                     solution.se_routes,
                                     instance,
                                     SE_ROUTES_COLORS,
                                     is_first_echelon=False,
-                                )
+                                ),
                             ],
                             className="routes-list",
                         ),
@@ -323,12 +319,11 @@ class SolutionDetailsView(html.Details):
                                         html.Span(f"Route {i}"),
                                         html.Span(
                                             f"Cost: {route.get_cost(instance):.2f}",
-                                            className="route-cost"
+                                            className="route-cost",
                                         ),
                                         html.Span(
-                                            f"Load: {load}",
-                                            className="route-load"
-                                        )
+                                            f"Load: {load}", className="route-load"
+                                        ),
                                     ],
                                     className="route-header",
                                 ),
@@ -348,20 +343,19 @@ class SolutionDetailsView(html.Details):
     Output("solutions-details", "hidden"),
     Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
     State(SELECTED_INSTANCE_STORE, "data"),
-    State(SOLUTION_DATA_ID_VALUE, "value"),
     prevent_initial_call=True,
 )
 def update_solution_details(
     selected_solution_index: int | None,
-    instance_id: dict | None,
-    solution_id: str | None,
+    selected_instance: dict | None,
 ):
     """Update the solution details based on the selected solution."""
-    if selected_solution_index is None or instance_id is None or solution_id is None:
+    if selected_solution_index is None:
         return None, True  # Not enough info
 
-    instance = InstanceRepository.get(instance_id["set"], instance_id["name"])
-    solution_data = SolutionDataRepository.get(instance.set, instance.name, solution_id)
+    selected_instance = SelectedInstance.from_dict(selected_instance)
+    instance = InstanceRepository.get(selected_instance.set, selected_instance.name)
+    solution_data = SolutionDataRepository.get_selected(selected_instance)
 
     solution = solution_data.solutions[selected_solution_index].solution
 

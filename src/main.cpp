@@ -106,7 +106,7 @@ void run(const Data& data, const ExecutionParameters& params) {
 
     SolutionHistory& solutionHistory = ils.solutionHistory;
     if (spResult.solution != nullptr) {
-        solutionHistory.emplace_back(*spResult.solution, nullptr, SolutionHistory::SP_IT, execTime);
+        solutionHistory.emplace_back(*spResult.solution, nullptr, "SP", execTime);
     }
 
     for (int s = 0; s < solutionHistory.size(); s++) {

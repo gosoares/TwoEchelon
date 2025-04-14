@@ -6,13 +6,15 @@ from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 from models.instance import Instance
 from models.solution_data import Route, Solution
-from models.solution_identifier import SolutionIdentifier
 from plotly import graph_objects as go
+import dash_mantine_components as dmc
 
-from ..store_ids import (
+from models.selected_instance import SelectedInstance
+
+from store_ids import (
     SELECTED_INSTANCE_STORE,
     SELECTED_SOLUTION_INDEX_STORE,
-    SOLUTION_DATA_ID_VALUE,
+    COLOR_SCHEME_STORE,
 )
 
 FE_ROUTES_COLORS = [
@@ -56,63 +58,119 @@ SE_ROUTES_COLORS = [
 ]
 
 
-class InstanceGraph(html.Div):
+class InstanceGraph(dmc.Card):
     """Visualizes the instance graph for the 2EVRP problem."""
+
+    class ids:
+        instance_graph = {
+            "type": "graph",
+            "index": "InstanceGraph",
+        }
 
     def __init__(self):
         super().__init__(
-            [
-                dcc.Loading(
-                    type="circle",
-                    children=[
+            withBorder=True,
+            p=0,
+            children=[
+                html.Div(
+                    [
+                        dmc.LoadingOverlay(
+                            visible=False,
+                            id="instance-graph-loading",
+                            overlayProps={"blur": 4},
+                            zIndex=10,
+                        ),
+                        dcc.Graph(
+                            id=self.ids.instance_graph,
+                            config={
+                                "displayModeBar": True,
+                                "scrollZoom": False,
+                                "modeBarButtonsToAdd": [
+                                    "drawopenpath",
+                                    "eraseshape",
+                                ],
+                            },
+                            style={"width": "100%", "height": "100%"},
+                        ),
                         html.Div(
-                            [
-                                dcc.Graph(
-                                    id="instance-graph",
-                                    config={
-                                        "displayModeBar": True,
-                                        "scrollZoom": False,
-                                        "modeBarButtonsToAdd": [
-                                            "drawopenpath",
-                                            "eraseshape",
-                                        ],
-                                    },
-                                    style={
-                                        "width": "100%",
-                                        "height": "min(calc(100vw * 0.8), 600px)",
-                                    },
-                                ),
-                                html.Div(
-                                    id="solution-toggle-container",
-                                    hidden=True,
-                                    children=dcc.Checklist(
-                                        id="solution-toggle",
-                                        options=[
-                                            {"label": " Solution", "value": "show"}
-                                        ],
-                                        value=["show"],
-                                        persistence=True,
-                                        persistence_type="session",
-                                        className="checkbox-container custom-checklist",
-                                    ),
-                                    style={
-                                        "position": "absolute",
-                                        "bottom": "10px",
-                                        "right": "10px",
-                                        "z-index": 1000,
-                                    },
-                                ),
-                            ],
-                            id="instance-graph-div",
-                            className="graph-wrapper",
-                            style={"position": "relative"},
+                            id="solution-toggle-container",
                             hidden=True,
+                            children=dmc.CheckboxCard(
+                                id="solution-toggle",
+                                px="xs",
+                                py=3,
+                                w="auto",
+                                checked=True,
+                                children=dmc.Group(
+                                    gap="xs",
+                                    children=[
+                                        dmc.CheckboxIndicator(size="xs"),
+                                        dmc.Text("Solution", c="indigo", size="sm"),
+                                    ],
+                                ),
+                            ),
+                            style={
+                                "position": "absolute",
+                                "bottom": "10px",
+                                "right": "10px",
+                                "z-index": 1000,
+                            },
                         ),
                     ],
-                    overlay_style={"visibility": "visible"},
+                    id="instance-graph-div",
+                    style={
+                        "position": "relative",
+                        "width": "100%",
+                        "height": "min(calc(100vw * 0.8), 600px)",
+                    },
                 ),
             ],
-            className="graph-section",
+        )
+
+    @callback(
+        Output(ids.instance_graph, "figure"),
+        Output("instance-graph-div", "hidden"),
+        Output("solution-toggle-container", "hidden"),
+        Output("instance-graph-loading", "overlayProps"),
+        Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
+        Input("solution-toggle", "checked"),
+        Input("window-dimensions", "data"),
+        State(SELECTED_INSTANCE_STORE, "data"),
+        State(COLOR_SCHEME_STORE, "data"),
+        running=[(Output("instance-graph-loading", "visible"), True, False)],
+        prevent_initial_call=True,
+    )
+    def update_selected_info(
+        solution_index: int | None,
+        show_solution: bool,
+        window_dimensions: dict,
+        instance_data: dict,
+        color_scheme: str,
+    ):
+        """Update the instance graph based on the selected solution identifier and index."""
+        selected_instance = SelectedInstance.from_dict(instance_data)
+
+        instance = InstanceRepository.get(selected_instance.set, selected_instance.name)
+
+        solution = None
+        if selected_instance.solution_data is not None and solution_index is not None:
+            solution_data = SolutionDataRepository.get_selected(selected_instance)
+            solution = solution_data.solutions[solution_index].solution
+
+        # Generate the graph figure
+        instance_graph = InstanceGraphFig(
+            instance,
+            solution if show_solution else None,
+            color_scheme,
+            window_dimensions=window_dimensions,
+        )
+        overlay_props = {"opacity": 0}  # no blurring after the first load
+
+        return (
+            instance_graph,
+            False,
+            (selected_instance.solution_data is None),
+            overlay_props,
         )
 
 
@@ -123,6 +181,7 @@ class InstanceGraphFig(go.Figure):
         self,
         instance: Instance,
         solution: Solution | None = None,
+        color_scheme: str | None = None,
         window_dimensions: dict | None = None,
     ):
         super().__init__()
@@ -166,20 +225,14 @@ class InstanceGraphFig(go.Figure):
             },
             xaxis={
                 "showgrid": True,
-                "gridcolor": "#EEEEEE",
-                "zerolinecolor": "#EEEEEE",
                 "zerolinewidth": 3,
                 "dtick": dtick,
             },
             yaxis={
                 "showgrid": True,
-                "gridcolor": "#EEEEEE",
-                "zerolinecolor": "#EEEEEE",
                 "zerolinewidth": 3,
                 "dtick": dtick,
             },
-            plot_bgcolor="#f8fafc",
-            paper_bgcolor="#f8fafc",
             autosize=True,
             showlegend=showlegend,
             legend={
@@ -190,6 +243,7 @@ class InstanceGraphFig(go.Figure):
                 "x": 1,
             },
             margin=margin,
+            template="mantine_light" if color_scheme == "light" else "mantine_dark",
         )
 
     @staticmethod
@@ -337,7 +391,7 @@ class InstanceGraphFig(go.Figure):
     STYLE = {
         "first_echelon": {"color": "#ff0000", "width": 3},
         "second_echelon": {"color": "#0000ff", "width": 1},
-        "depot": {"symbol": "star", "size": 15, "color": "#000000"},
+        "depot": {"symbol": "star", "size": 15, "color": "cadetblue"},
         "satellite": {"symbol": "square", "size": 12, "color": "#ff8c00"},
         "customer": {"symbol": "circle", "size": 8, "color": "#4169e1"},
     }
@@ -348,50 +402,3 @@ class InstanceGraphFig(go.Figure):
         "selected": {"width": 4, "dash": None},
         "unselected": {"width": 1, "dash": "dot"},
     }
-
-
-@callback(
-    Output("instance-graph", "figure"),
-    Output("instance-graph-div", "hidden"),
-    Output("solution-toggle-container", "hidden"),
-    Input(SELECTED_SOLUTION_INDEX_STORE, "data"),
-    Input("window-dimensions", "data"),
-    State(SELECTED_INSTANCE_STORE, "data"),
-    State(SOLUTION_DATA_ID_VALUE, "value"),
-    prevent_initial_call=True,
-)
-def update_selected_info(
-    solution_index: int | None,
-    window_dimensions: dict,
-    instance_data: dict | None,
-    solution_id: str | None,
-):
-    """Update the instance graph based on the selected solution identifier and index."""
-    # Basic validation
-    if not instance_data or solution_index is None or solution_id is None:
-        return go.Figure(), True, True  # Return empty figure, hide graph and toggle
-
-    instance_set = instance_data["set"]
-    instance_name = instance_data["name"]
-
-    # Check if instance exists (though should be guaranteed by selector)
-    if not InstanceRepository.exists(instance_set, instance_name):
-        return go.Figure(), True, True
-
-    instance = InstanceRepository.get(instance_set, instance_name)
-
-    solution = None
-    if solution_id is not None:
-        solution_data = SolutionDataRepository.get(
-            instance_set, instance_name, solution_id
-        )
-        solution = solution_data.solutions[solution_index].solution
-
-    # Generate the graph figure
-    instance_graph = InstanceGraphFig(
-        instance,
-        solution,
-        window_dimensions=window_dimensions,
-    )
-
-    return instance_graph, False, (solution_id is None)

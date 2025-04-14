@@ -63,8 +63,7 @@ struct fmt::formatter<Solution> : fmt::ostream_formatter {};
 // #### SolutionHistoryItem
 inline std::ostream& operator<<(std::ostream& os, const SolutionHistoryItem& s) {
     os << fmt::format(
-        "IT: {:>3}  C: {:8.2f}{}  T: {:6} ms",
-        s.iteration,
+        "C: {:8.2f}{}  T: {:6} ms",
         s.solution.costViol.cost,
         s.solution.isFeasible() ? "" : fmt::format("({} viol)", s.solution.costViol.violation),
         s.time

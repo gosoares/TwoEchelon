@@ -4,4 +4,3 @@ __pycache__/
 .venv/
 /viz/solutions/heuristic
 /viz/solutions/uploaded/
-/viz/solutions/**/summary.json

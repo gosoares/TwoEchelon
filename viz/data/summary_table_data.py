@@ -1,6 +1,7 @@
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
 import json
+from pathlib import Path
 
 
 def get_summary_table_data() -> list[dict]:
@@ -285,8 +286,7 @@ def get_bks_sol_set_summary(
     """Get summary data for all solution sets."""
 
     # Check if summary file already exists
-    sol_set_folder = SolutionDataRepository.bks.get_set_path(sol_set)
-    summary_file = sol_set_folder / "summary.json"
+    summary_file = get_summary_file(sol_set)
     if summary_file.exists():
         data = json.loads(summary_file.read_text())
         return {_instance_str_to_tuple(k): v for k, v in data.items()}
@@ -322,8 +322,7 @@ def get_heu_summary_data(
     bks_data: dict[tuple[str, str], float],
 ) -> dict[tuple[str, str], dict]:
     # Check if summary file already exists
-    sol_set_folder = SolutionDataRepository.heuristics.get_set_path(sol_set)
-    summary_file = sol_set_folder / "summary.json"
+    summary_file = get_summary_file(sol_set)
     if summary_file.exists():
         data = json.loads(summary_file.read_text())
         return {_instance_str_to_tuple(k): v for k, v in data.items()}
@@ -416,6 +415,16 @@ def header_icon(icon_class: str) -> str:
         </div>
     </div>
     """
+
+
+summaries_folder = Path(__file__).parent.parent.parent / "out" / "viz_summaries"
+if not summaries_folder.exists():
+    summaries_folder.mkdir(parents=True)
+
+
+def get_summary_file(sol_set: str) -> str:
+    """Get the summary file path for a given solution set."""
+    return summaries_folder / f"{sol_set}.json"
 
 
 def _instance_str_to_tuple(instance_str: str) -> tuple[str, str]:

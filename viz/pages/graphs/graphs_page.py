@@ -44,7 +44,7 @@ def layout(
         sol_data = SolutionDataRepository.get_selected(selected_instance)
         selected_solution_index = sol_data.get_best_sol_index()
 
-    return html.Div(
+    return dmc.Container(
         [
             dcc.Store(
                 id=SELECTED_INSTANCE_STORE,
@@ -82,7 +82,7 @@ def layout(
                 ),
             ),
         ],
-        style={"padding": "0px 15px"},
+        # style={"padding": "0px 15px"},
     )
 
 

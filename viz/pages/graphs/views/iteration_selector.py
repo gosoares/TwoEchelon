@@ -172,14 +172,14 @@ class IterationSelector(html.Div):
         Input("prev-solution-btn", "n_clicks"),
         Input("next-solution-btn", "n_clicks"),
         State(ids.slider, "value"),
-        State(ids.slider, "min"),
-        State(ids.slider, "max"),
+        State(ids.slider, "marks"),
         prevent_initial_call=True,
     )
-    def handle_navigation(_, __, current_value: int, min_value: int, max_value: int):
+    def handle_navigation(_, __, current_value: int, marks: list[dict]):
+        idx = next(i for i, m in enumerate(marks) if m["value"] == current_value)
         if ctx.triggered_id == "prev-solution-btn":
-            return current_value - 1 if current_value > min_value else no_update
+            return marks[idx - 1]["value"] if idx > 0 else no_update
         elif ctx.triggered_id == "next-solution-btn":
-            return current_value + 1 if current_value < max_value else no_update
+            return marks[idx + 1]["value"] if idx < len(marks) - 1 else no_update
         else:
             return no_update

@@ -1,39 +1,45 @@
-from data.cache import cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
-from models.solution_identifier import SolutionCategory, SolutionIdentifier
+import json
 
 
-@cache.cached(key_prefix="summary_table")
-def get_summary_table_data() -> tuple[list[dict], list[dict]]:
+def get_summary_table_data() -> list[dict]:
     # Get heuristic sets directly from the repository
     extra_sol_sets = SolutionDataRepository.heuristics.sol_sets()
 
-    column_defs = get_column_defs(extra_sol_sets)
+    all_instances = [
+        (set_name, instance_name)
+        for set_name in InstanceRepository.set_names()
+        for instance_name in InstanceRepository.instance_names(set_name)
+    ]
+    bks_data = get_bks_data(all_instances)
+    heu_data = {
+        sol_set: get_heu_summary_data(all_instances, sol_set, bks_data)
+        for sol_set in extra_sol_sets
+    }
 
     # Add data
     data = []
-    for set_name in InstanceRepository.set_names():
-        for instance_name in InstanceRepository.instance_names(set_name):
-            bks_info = get_bks_information(set_name, instance_name)
-            instance_data = {
-                "id": f"/s/{set_name}/{instance_name}",
-                "Instance": get_instance_information(set_name, instance_name),
-                "BKS": bks_info,
-            }
+    for set_name, instance_name in all_instances:
+        instance_data = {
+            "id": f"/s/{set_name}/{instance_name}",
+            "Instance": get_instance_information(set_name, instance_name),
+            "BKS": bks_data.get((set_name, instance_name), {}),
+        }
+        # Calculate info for each heuristic set defined in columns
+        for sol_set in extra_sol_sets:
+            instance_data[sol_set] = heu_data[sol_set].get(
+                (set_name, instance_name), {}
+            )
 
-            # Calculate info for each heuristic set defined in columns
-            for sol_set in extra_sol_sets:
-                instance_data[sol_set] = get_heu_information(
-                    set_name, instance_name, sol_set, bks_info.get("value")
-                )
+        data.append(instance_data)
 
-            data.append(instance_data)
-
-    return column_defs, data
+    return data
 
 
-def get_column_defs(extra_sol_sets: list[str]) -> list[dict]:
+def get_summary_table_col_defs() -> list[dict]:
+    extra_sol_sets = SolutionDataRepository.heuristics.sol_sets()
+
     column_defs = [
         dict(
             headerName="",
@@ -154,89 +160,84 @@ def get_column_defs(extra_sol_sets: list[str]) -> list[dict]:
     ]
 
     for sol_set in extra_sol_sets:
-        column_defs.extend(
-            (
-                dict(
-                    headerName=f"{sol_set} Average Result",
-                    headerTooltip="Average result of all executions",
-                    children=[
-                        dict(
-                            field=f"{sol_set}.Avg.cost",
-                            headerName="Cost",
-                            headerTooltip="Average Solution Cost",
-                            cellDataType="cost",
-                        ),
-                        dict(
-                            field=f"{sol_set}.Avg.gap",
-                            headerName="GAP",
-                            headerTooltip="GAP from average cost to BKS",
-                            cellDataType="gap",
-                        ),
-                        dict(
-                            field=f"{sol_set}.Avg.total_time",
-                            headerName="Total",
-                            headerComponentParams=dict(
-                                template=header_icon("fa fa-stopwatch")
-                            ),
-                            headerTooltip="Averages of Total Execution Time",
-                            cellDataType="execution_time",
-                        ),
-                    ],
-                ),
-                dict(
-                    headerName=f"{sol_set} Best Result",
-                    children=[
-                        dict(
-                            field=f"{sol_set}.Best.cost",
-                            headerName="Cost",
-                            headerTooltip="Cost of the Best Solution",
-                            cellDataType="cost",
-                        ),
-                        dict(
-                            field=f"{sol_set}.Best.gap",
-                            headerName="GAP",
-                            headerTooltip="GAP from best cost to BKS",
-                            cellDataType="gap",
-                        ),
-                        dict(
-                            field=f"{sol_set}.Best.total_time",
-                            headerName="Total",
-                            headerComponentParams=dict(
-                                template=header_icon("fa fa-stopwatch")
-                            ),
-                            headerTooltip="Total Execution Time",
-                            cellDataType="execution_time",
-                        ),
-                        dict(
-                            field=f"{sol_set}.Best.fe_routes",
-                            headerName="",
-                            headerComponentParams=dict(
-                                template=header_icon("fa fa-truck-moving")
-                            ),
-                            headerTooltip="Number of First Echelon Routes in the Best Solution",
-                            columnGroupShow="open",
-                            width=75,
-                            headerClass="center-aligned-header",
-                            cellClass="center-aligned-cell",
-                        ),
-                        dict(
-                            field=f"{sol_set}.Best.se_routes",
-                            headerName="",
-                            headerComponentParams=dict(
-                                template=header_icon("fa fa-car-side")
-                            ),
-                            headerTooltip="Number of Second Echelon Routes in the Best Solution",
-                            columnGroupShow="open",
-                            width=75,
-                            headerClass="center-aligned-header",
-                            cellClass="center-aligned-cell",
-                        ),
-                    ],
-                ),
-            )
-        )
-
+        column_defs.extend(get_heuristic_set_headers(sol_set))
     return column_defs
+
+
+def get_heuristic_set_headers(sol_set: str) -> list[dict]:
+    return [
+        dict(
+            headerName=f"{sol_set} Average Result",
+            headerTooltip="Average result of all executions",
+            children=[
+                dict(
+                    field=f"{sol_set}.Avg.cost",
+                    headerName="Cost",
+                    headerTooltip="Average Solution Cost",
+                    cellDataType="cost",
+                ),
+                dict(
+                    field=f"{sol_set}.Avg.gap",
+                    headerName="GAP",
+                    headerTooltip="GAP from average cost to BKS",
+                    cellDataType="gap",
+                ),
+                dict(
+                    field=f"{sol_set}.Avg.total_time",
+                    headerName="Total",
+                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
+                    headerTooltip="Averages of Total Execution Time",
+                    cellDataType="execution_time",
+                ),
+            ],
+        ),
+        dict(
+            headerName=f"{sol_set} Best Result",
+            children=[
+                dict(
+                    field=f"{sol_set}.Best.cost",
+                    headerName="Cost",
+                    headerTooltip="Cost of the Best Solution",
+                    cellDataType="cost",
+                ),
+                dict(
+                    field=f"{sol_set}.Best.gap",
+                    headerName="GAP",
+                    headerTooltip="GAP from best cost to BKS",
+                    cellDataType="gap",
+                ),
+                dict(
+                    field=f"{sol_set}.Best.total_time",
+                    headerName="Total",
+                    headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
+                    headerTooltip="Total Execution Time",
+                    cellDataType="execution_time",
+                ),
+                dict(
+                    field=f"{sol_set}.Best.fe_routes",
+                    headerName="",
+                    headerComponentParams=dict(
+                        template=header_icon("fa fa-truck-moving")
+                    ),
+                    headerTooltip="Number of First Echelon Routes in the Best Solution",
+                    columnGroupShow="open",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
+                ),
+                dict(
+                    field=f"{sol_set}.Best.se_routes",
+                    headerName="",
+                    headerComponentParams=dict(template=header_icon("fa fa-car-side")),
+                    headerTooltip="Number of Second Echelon Routes in the Best Solution",
+                    columnGroupShow="open",
+                    width=75,
+                    headerClass="center-aligned-header",
+                    cellClass="center-aligned-cell",
+                ),
+            ],
+        ),
+    ]
 
 
 def get_instance_information(set_name: str, instance_name: str) -> dict:
@@ -259,30 +260,99 @@ def get_instance_information(set_name: str, instance_name: str) -> dict:
     }
 
 
-def get_bks_information(set_name: str, instance_name: str) -> dict:
+def get_bks_data(instances: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
     """Get Best Known Solution information"""
-    sol_ids = SolutionDataRepository.bks.ids(set_name, instance_name)
-    if not sol_ids:
-        return {}
 
-    sol_id = sol_ids[0]
-    solution_data = SolutionDataRepository.get(set_name, instance_name, sol_id)
-    solution = solution_data.get_min_cost_solution()
-    solution = solution_data.get_min_cost_solution()
-
-    return {
-        "value": solution.cost,
-        "optimal": sol_id.set_name == "Optimal",
-        "fe_routes": len(solution.fe_routes),
-        "se_routes": len(solution.se_routes),
+    sol_sets = SolutionDataRepository.bks.sol_sets()
+    data = {
+        sol_set: get_bks_sol_set_summary(instances, sol_set) for sol_set in sol_sets
     }
+
+    bks_data: dict[tuple[str, str], dict] = {}
+    for set_name, instance_name in instances:
+        for sol_set in sol_sets:
+            if (set_name, instance_name) in data[sol_set]:
+                bks_data[(set_name, instance_name)] = data[sol_set][
+                    (set_name, instance_name)
+                ]
+            break  # get only the solution from the first set
+    return bks_data
+
+
+def get_bks_sol_set_summary(
+    instances: list[tuple[str, str]], sol_set: str
+) -> dict[tuple[str, str], dict]:
+    """Get summary data for all solution sets."""
+
+    # Check if summary file already exists
+    sol_set_folder = SolutionDataRepository.bks.get_set_path(sol_set)
+    summary_file = sol_set_folder / "summary.json"
+    if summary_file.exists():
+        data = json.loads(summary_file.read_text())
+        return {_instance_str_to_tuple(k): v for k, v in data.items()}
+
+    # If not, calculate summary data
+    data = {}
+    for set_name, instance_name in instances:
+        sol_ids = SolutionDataRepository.bks.sol_ids(set_name, instance_name, sol_set)
+        if not sol_ids:
+            continue
+
+        sol_id = sol_ids[0]  # bks should have only one solution
+        solution_data = SolutionDataRepository.get(set_name, instance_name, sol_id)
+        solution = solution_data.get_min_cost_solution()
+
+        data[(set_name, instance_name)] = {
+            "value": solution.cost,
+            "optimal": sol_id.set_name == "Optimal",
+            "fe_routes": len(solution.fe_routes),
+            "se_routes": len(solution.se_routes),
+        }
+
+    # Save summary data to file
+    summary_file.write_text(
+        json.dumps({_instance_tuple_to_str(k): v for k, v in data.items()}, indent=4)
+    )
+    return data
+
+
+def get_heu_summary_data(
+    instances: list[tuple[str, str]],
+    sol_set: str,
+    bks_data: dict[tuple[str, str], float],
+) -> dict[tuple[str, str], dict]:
+    # Check if summary file already exists
+    sol_set_folder = SolutionDataRepository.heuristics.get_set_path(sol_set)
+    summary_file = sol_set_folder / "summary.json"
+    if summary_file.exists():
+        data = json.loads(summary_file.read_text())
+        return {_instance_str_to_tuple(k): v for k, v in data.items()}
+
+    # If not, calculate summary data
+    summary_data = {}
+    for set_name, instance_name in instances:
+        summary_data[(set_name, instance_name)] = get_heu_information(
+            set_name,
+            instance_name,
+            sol_set,
+            bks_data.get((set_name, instance_name), {}).get("value"),
+        )
+
+    # Save summary data to file
+    summary_file.write_text(
+        json.dumps(
+            {_instance_tuple_to_str(k): v for k, v in summary_data.items()}, indent=4
+        )
+    )
+    return summary_data
 
 
 def get_heu_information(
     set_name: str, instance_name: str, sol_set: str, bks_value: float | None
 ) -> dict:
     """Calculate Best/Avg stats for a specific heuristic solution set."""
-    sol_ids = SolutionDataRepository.heuristics.set_ids(
+
+    sol_ids = SolutionDataRepository.heuristics.sol_ids(
         set_name, instance_name, sol_set
     )
     if not sol_ids:
@@ -346,3 +416,16 @@ def header_icon(icon_class: str) -> str:
         </div>
     </div>
     """
+
+
+def _instance_str_to_tuple(instance_str: str) -> tuple[str, str]:
+    """Convert instance string to tuple of set name and instance name."""
+    parts = instance_str.split("/")
+    if len(parts) != 2:
+        raise ValueError(f"Invalid instance string format: {instance_str}")
+    return parts[0], parts[1]
+
+
+def _instance_tuple_to_str(instance_tuple: tuple[str, str]) -> str:
+    """Convert instance tuple to string format."""
+    return f"{instance_tuple[0]}/{instance_tuple[1]}"

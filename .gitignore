@@ -1,7 +1,7 @@
 out/
 __pycache__/
+.DS_Store
 .venv/
-.roo/
 /viz/solutions/heuristic
 /viz/solutions/uploaded/
-.DS_Store
+/viz/solutions/**/summary.json

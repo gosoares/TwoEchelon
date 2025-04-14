@@ -1,10 +1,11 @@
 from dash import dcc, html, register_page
 import dash_ag_grid as dag
-from data.summary_table_data import get_summary_table_data
+from data.summary_table_data import get_summary_table_data, get_summary_table_col_defs
 
 
 def layout():
-    columnDefs, data = get_summary_table_data()
+    columnDefs = get_summary_table_col_defs()
+    data = get_summary_table_data()
 
     return dcc.Loading(
         html.Div(

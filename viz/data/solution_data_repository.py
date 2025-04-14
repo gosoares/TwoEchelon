@@ -32,7 +32,7 @@ class CategoryManager:
         """Get all solution identifiers for a given instance set and instance."""
         return self.cached_ids(self.category, instance_set, instance)
 
-    def set_ids(
+    def sol_ids(
         self, instance_set: str, instance: str, sol_set: str
     ) -> list[SolutionIdentifier]:
         """Get all solution identifiers for a given instance set, instance, and solution set."""
@@ -49,6 +49,10 @@ class CategoryManager:
     ) -> float:
         """Get the cost of the best solution for a given instance."""
         return self.cached_best_sol_cost(instance_set, instance, identifier)
+
+    def get_set_path(self, sol_set: str) -> Path:
+        """Get the path to a specific solution set folder."""
+        return self.get_category_folder(self.category) / sol_set
 
     @classmethod
     @cache.memoize()

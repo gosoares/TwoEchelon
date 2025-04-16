@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any, Self
 from pathlib import Path
 
@@ -6,10 +6,9 @@ import numpy as np
 
 
 @dataclass
-class Depot:  # depot or satellite
+class Vertex:
     x: float
     y: float
-    handling_cost: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -20,17 +19,18 @@ class Depot:  # depot or satellite
 
 
 @dataclass
-class Customer:
-    x: float
-    y: float
+class Depot(Vertex):
+    pass
+
+
+@dataclass
+class Satellite(Vertex):
+    handling_cost: float = 0.0
+
+
+@dataclass
+class Customer(Vertex):
     demand: int
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        return cls(**data)
 
 
 @dataclass
@@ -57,11 +57,35 @@ class Instance:
     name: str
 
     depot: Depot
-    satellites: dict[int, Depot]
+    satellites: dict[int, Satellite]
     customers: dict[int, Customer]
 
     trucks: VehicleSpecs
     city_freighters: VehicleSpecs
+
+    distances: np.ndarray = field(init=False, repr=False)
+
+    def __post_init__(self):
+        """Calculate the distance matrix after instance initialization."""
+        size = self.nb_vertices()
+        self.distances = np.zeros((size, size))
+
+        for i in range(size):
+            for j in range(i + 1, size):
+                # if i is depot and j is customer (or vice-versa),
+                # distance is infinity
+                if (i == 0 and j > len(self.satellites)) or (
+                    j == 0 and i > len(self.satellites)
+                ):
+                    dist = float("inf")
+                else:
+                    # Calculate Euclidean distance
+                    x1, y1 = self[i].x, self[i].y
+                    x2, y2 = self[j].x, self[j].y
+                    dist = np.sqrt((x1 - x2) ** 2 + (y1 - y2) ** 2)
+
+                self.distances[i, j] = dist
+                self.distances[j, i] = dist
 
     def __getitem__(self, index: int) -> Customer:
         """Get a customer by its index."""
@@ -77,28 +101,6 @@ class Instance:
     def nb_vertices(self) -> int:
         """Return the number of vertices in the instance."""
         return 1 + len(self.satellites) + len(self.customers)
-
-    def get_distance_matrix(self) -> np.ndarray:
-        """Calculate the euclidean distance matrix between all vertices.
-        Distance between depot 0 and customers is set to infinity.
-        """
-        size = self.nb_vertices()
-        matrix = np.zeros((size, size))
-
-        for i in range(size):
-            for j in range(i + 1, size):
-                # if i is depot and j is customer (or vice-versa),
-                # distance is infinity
-                if (i == 0 and j > len(self.satellites)) or (
-                    j == 0 and i > len(self.satellites)
-                ):
-                    dist = float("inf")
-                else:
-                    dist = self.get_distance(i, j)
-                matrix[i, j] = dist
-                matrix[j, i] = dist
-
-        return matrix
 
     @staticmethod
     def _parse_truck_line(line: str) -> VehicleSpecs:
@@ -144,7 +146,7 @@ class Instance:
             name=data["name"],
             depot=Depot.from_dict(data["depot"]),
             satellites={
-                int(k): Depot.from_dict(v) for k, v in data["satellites"].items()
+                int(k): Satellite.from_dict(v) for k, v in data["satellites"].items()
             },
             customers={
                 int(k): Customer.from_dict(v) for k, v in data["customers"].items()
@@ -152,14 +154,6 @@ class Instance:
             trucks=VehicleSpecs.from_dict(data["trucks"]),
             city_freighters=VehicleSpecs.from_dict(data["city_freighters"]),
         )
-
-    def get_distance(self, from_idx: int, to_idx: int) -> float:
-        """Calculate Euclidean distance between two vertices."""
-        from_vertex = self[from_idx]
-        to_vertex = self[to_idx]
-        return (
-            (from_vertex.x - to_vertex.x) ** 2 + (from_vertex.y - to_vertex.y) ** 2
-        ) ** 0.5
 
     @classmethod
     def from_file(cls, set_name: str, instance_name: str, path: str | Path) -> Self:
@@ -187,17 +181,15 @@ class Instance:
         for coord_pair in lines[2].strip().split():
             coords = coord_pair.strip().split(",")
             if len(coords) == 2:
-                locations.append(Depot(float(coords[0]), float(coords[1])))
+                locations.append((float(coords[0]), float(coords[1])))
             elif len(coords) == 3:
-                locations.append(
-                    Depot(float(coords[0]), float(coords[1]), float(coords[2]))
-                )
+                locations.append((float(coords[0]), float(coords[1]), float(coords[2])))
             else:
                 raise ValueError(
                     f"Invalid coordinate format: {coord_pair}. Expected 'x,y' or 'x,y,handling_cost'"
                 )
-        depot = locations[0]
-        satellites = {i: s for i, s in enumerate(locations[1:], 1)}
+        depot = Depot(locations[0][0], locations[0][1])
+        satellites = {i: Satellite(*s) for i, s in enumerate(locations[1:], 1)}
 
         # Parse customers
         customer_data = [c.strip().split(",") for c in lines[3].strip().split()]

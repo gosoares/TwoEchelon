@@ -12,8 +12,8 @@ from store_ids import SELECTED_INSTANCE_STORE, SELECTED_SOLUTION_INDEX_STORE
 from .views.instance_graph import InstanceGraph
 from .views.instance_selector import InstanceSelector
 from .views.iteration_selector import IterationSelector
-from .views.solution_details import SolutionDetails
 from .views.solution_history_graph import SolutionHistoryGraph
+from .views.solution_details_display import SolutionDetailsView
 import dash_mantine_components as dmc
 
 
@@ -77,12 +77,12 @@ def layout(
                         IterationSelector(selected_instance),
                         InstanceGraph(),
                         SolutionHistoryGraph(),
-                        SolutionDetails(),
+                        SolutionDetailsView(),
                     ],
                 ),
             ),
         ],
-        # style={"padding": "0px 15px"},
+        pb="xl",
     )
 
 

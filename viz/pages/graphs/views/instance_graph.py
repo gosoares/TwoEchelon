@@ -17,46 +17,6 @@ from store_ids import (
     COLOR_SCHEME_STORE,
 )
 
-FE_ROUTES_COLORS = [
-    "#1f77b4",
-    "#d62728",
-    "#2ca02c",
-    "#9467bd",
-    "#8c564b",
-    "#e377c2",
-    "#7f7f7f",
-    "#bcbd22",
-    "#17becf",
-    "#ff7f0e",
-]
-
-SE_ROUTES_COLORS = [
-    "#4e79a7",
-    "#f28e2c",
-    "#59a14f",
-    "#e15759",
-    "#76b7b2",
-    "#edc949",
-    "#af7aa1",
-    "#ff9da7",
-    "#9c755f",
-    "#bab0ab",
-    "#22577a",
-    "#38a3a5",
-    "#57cc99",
-    "#80ed99",
-    "#c7f9cc",
-    "#e63946",
-    "#a8dadc",
-    "#457b9d",
-    "#1d3557",
-    "#006466",
-    "#065a60",
-    "#0b525b",
-    "#144552",
-    "#1b3a4b",
-]
-
 
 class InstanceGraph(dmc.Card):
     """Visualizes the instance graph for the 2EVRP problem."""
@@ -173,6 +133,72 @@ class InstanceGraph(dmc.Card):
             overlay_props,
         )
 
+    class marker_styles:
+        depot = dict(
+            color="#00bfff",
+            size=15,
+            symbol="star",
+        )
+
+        satellite = dict(
+            color="#ff8c00",
+            size=12,
+            symbol="square",
+        )
+
+        customer = dict(
+            color="#4169e1",
+            size=8,
+            symbol="circle",
+        )
+
+    class route_styles:
+        class fe:
+            width = 3
+            dash = "dash"
+            colors = [
+                "#1f77b4",
+                "#d62728",
+                "#2ca02c",
+                "#9467bd",
+                "#8c564b",
+                "#e377c2",
+                "#7f7f7f",
+                "#bcbd22",
+                "#17becf",
+                "#ff7f0e",
+            ]
+
+        class se:
+            width = 2
+            dash = "solid"
+            colors = [
+                "#4e79a7",
+                "#f28e2c",
+                "#59a14f",
+                "#e15759",
+                "#76b7b2",
+                "#edc949",
+                "#af7aa1",
+                "#ff9da7",
+                "#9c755f",
+                "#bab0ab",
+                "#22577a",
+                "#38a3a5",
+                "#57cc99",
+                "#80ed99",
+                "#c7f9cc",
+                "#e63946",
+                "#a8dadc",
+                "#457b9d",
+                "#1d3557",
+                "#006466",
+                "#065a60",
+                "#0b525b",
+                "#144552",
+                "#1b3a4b",
+            ]
+
 
 class InstanceGraphFig(go.Figure):
     """Visualizes the instance graph for the 2EVRP problem."""
@@ -205,6 +231,7 @@ class InstanceGraphFig(go.Figure):
 
         # Adjust margins and legend visibility based on screen width
         margin = {"t": 50, "b": 20, "l": 20, "r": 20}
+        showlegend = True
         showlegend = True
 
         if window_dimensions and window_dimensions.get("width"):
@@ -275,7 +302,7 @@ class InstanceGraphFig(go.Figure):
                 legendgrouptitle_text="Locations",
                 legendrank=3,  # Show after satellites in legend
                 marker={
-                    **self.STYLE["customer"],
+                    **InstanceGraph.marker_styles.customer,
                     "size": [demand * 0.005 + 8 for demand in demands],
                 },
                 hovertemplate=(
@@ -300,7 +327,7 @@ class InstanceGraphFig(go.Figure):
                 y=list(y_coords),
                 mode="markers",
                 name="Satellites",
-                marker=self.STYLE["satellite"],
+                marker=InstanceGraph.marker_styles.satellite,
                 opacity=0.6,
                 legendgroup="vertices",
                 legendgrouptitle_text="Locations",
@@ -323,17 +350,21 @@ class InstanceGraphFig(go.Figure):
                 legendgroup="vertices",
                 legendgrouptitle_text="Locations",
                 legendrank=1,  # Show first in legend
-                marker=self.STYLE["depot"],
+                marker=InstanceGraph.marker_styles.depot,
                 hovertemplate="Depot (0)<br>x: %{x}<br>y: %{y}<extra></extra>",
             )
         )
 
     def _add_first_echelon_routes(self, routes: list[Route]):
         """Add first echelon routes to the visualization."""
+        styles = InstanceGraph.route_styles.fe
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
-            color = FE_ROUTES_COLORS[i % len(FE_ROUTES_COLORS)]
-            style = {**self.ROUTE_STYLE["first_echelon"], "color": color}
+            style = {
+                "width": styles.width,
+                "dash": styles.dash,
+                "color": styles.colors[i % len(styles.colors)],
+            }
 
             self.add_trace(
                 go.Scatter(
@@ -350,10 +381,14 @@ class InstanceGraphFig(go.Figure):
 
     def _add_second_echelon_routes(self, routes: list[Route]):
         """Add second echelon routes to the visualization."""
+        styles = InstanceGraph.route_styles.se
         for i, route in enumerate(routes, 1):
             x_coords, y_coords = zip(*self._get_route_points(route))
-            color = SE_ROUTES_COLORS[i % len(SE_ROUTES_COLORS)]
-            style = {**self.ROUTE_STYLE["second_echelon"], "color": color}
+            style = {
+                "width": styles.width,
+                "dash": styles.dash,
+                "color": styles.colors[i % len(styles.colors)],
+            }
 
             self.add_trace(
                 go.Scatter(
@@ -387,18 +422,3 @@ class InstanceGraphFig(go.Figure):
         )
         x_coords, y_coords = zip(*[(loc.x, loc.y) for loc in locations])
         return min(x_coords), max(x_coords), min(y_coords), max(y_coords)
-
-    STYLE = {
-        "first_echelon": {"color": "#ff0000", "width": 3},
-        "second_echelon": {"color": "#0000ff", "width": 1},
-        "depot": {"symbol": "star", "size": 15, "color": "cadetblue"},
-        "satellite": {"symbol": "square", "size": 12, "color": "#ff8c00"},
-        "customer": {"symbol": "circle", "size": 8, "color": "#4169e1"},
-    }
-
-    ROUTE_STYLE = {
-        "first_echelon": {"width": 3, "dash": "dash"},
-        "second_echelon": {"width": 2, "dash": "solid"},
-        "selected": {"width": 4, "dash": None},
-        "unselected": {"width": 1, "dash": "dot"},
-    }

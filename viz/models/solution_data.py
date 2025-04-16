@@ -11,9 +11,9 @@ class Route:
 
     source: int
     vertices: list[int]
-    demands: (
-        list[int] | None
-    )  # Demands delivered for each satellite (first echelon only)
+
+    # Demands delivered for each satellite (first echelon only)
+    demands: list[int] | None
 
     @staticmethod
     def from_dict(data: dict) -> Self:
@@ -41,9 +41,9 @@ class Route:
         cost = 0
         prev = self.source
         for v in self.vertices:
-            cost += instance.get_distance(prev, v)
+            cost += instance.distances[prev, v]
             prev = v
-        cost += instance.get_distance(prev, self.source)  # Return to source
+        cost += instance.distances[prev, self.source]  # Return to source
         return cost
 
     def get_sequence_str(self) -> str:

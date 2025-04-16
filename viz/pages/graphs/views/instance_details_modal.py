@@ -220,12 +220,11 @@ class InstanceDetailsModal(dmc.Modal):
             + [f"S{i}" for i in sorted(instance.satellites.keys())]
             + [f"C{i}" for i in sorted(instance.customers.keys())]
         )
-        distance_matrix = instance.get_distance_matrix()
 
         # Create heatmap
         fig = go.Figure(
             data=go.Heatmap(
-                z=distance_matrix,
+                z=instance.distances,
                 x=vertices,
                 y=vertices,
                 hoverongaps=False,
@@ -241,7 +240,7 @@ class InstanceDetailsModal(dmc.Modal):
         )
 
         # Handle inf values in colorscale
-        max_finite = np.max(distance_matrix[np.isfinite(distance_matrix)])
+        max_finite = np.max(instance.distances[np.isfinite(instance.distances)])
         fig.data[0].zmax = max_finite
         fig.data[0].zmid = max_finite / 2
 

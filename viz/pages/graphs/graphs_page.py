@@ -60,29 +60,35 @@ def layout(
                 id="solution-upload",
                 disable_click=True,
                 multiple=False,
-                children=dmc.Stack(
-                    gap="md",
+                children=dmc.SimpleGrid(
+                    cols={"base": 1, "xxl": 2},
                     children=[
-                        html.Div(
-                            [
-                                InstanceSelector(
-                                    set_names,
-                                    instance_names,
-                                    sol_ids,
-                                    selected_instance,
+                        dmc.Stack(
+                            gap="md",
+                            children=[
+                                html.Div(
+                                    [
+                                        InstanceSelector(
+                                            set_names,
+                                            instance_names,
+                                            sol_ids,
+                                            selected_instance,
+                                        ),
+                                        dmc.Divider(),
+                                    ]
                                 ),
-                                dmc.Divider(),
-                            ]
+                                IterationSelector(selected_instance),
+                                InstanceGraph(),
+                                SolutionHistoryGraph(),
+                            ],
                         ),
-                        IterationSelector(selected_instance),
-                        InstanceGraph(),
-                        SolutionHistoryGraph(),
-                        SolutionDetailsView(),
+                        dmc.Box(SolutionDetailsView(), pt={"base": 0, "xxl": "xs"}),
                     ],
                 ),
             ),
         ],
         pb="xl",
+        maw=2000,
     )
 
 

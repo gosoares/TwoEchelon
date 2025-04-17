@@ -225,6 +225,11 @@ class SolutionData:
     inter_move_names: list[str] | None
     solutions: list[SolutionHistoryItem]
 
+    def __post_init__(self):
+        for s in self.solutions:
+            s.solution.fe_routes.sort(key=self._get_route_sort_key)
+            s.solution.se_routes.sort(key=self._get_route_sort_key)
+
     def get_only_improved(self) -> dict[int, SolutionHistoryItem]:
         """Get only improved solutions."""
         best_cost = float("inf")
@@ -255,6 +260,20 @@ class SolutionData:
             if s.solution.cost < only_improved[index].solution.cost - 1e-6:
                 index = i
         return index
+
+    @staticmethod
+    def _get_route_sort_key(route: Route) -> tuple:
+        """Get a sort key for consistent route ordering."""
+        vertices = route.vertices
+        if len(route.vertices) > 2:
+            # In instances with customer at a satellite location, it is equivalent to have it in the first or last position
+            # So we remove the first and last vertices for sorting  to ensure consistent coloring
+            vertices = vertices[1:-1]
+
+        if vertices[0] < vertices[-1]:
+            return route.source, tuple(vertices)
+        else:
+            return route.source, tuple(reversed(vertices))
 
     def to_dict(self) -> dict:
         """Convert the solution data to a dictionary."""

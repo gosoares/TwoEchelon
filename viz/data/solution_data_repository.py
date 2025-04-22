@@ -10,10 +10,10 @@ from util import sort_with_priority
 from models.selected_instance import SelectedInstance
 
 
-class CategoryManager:
+class _CategoryManager:
     """Manager for solution categories."""
 
-    _solutions_folder = Path(__file__).parent.parent / "solutions"
+    solutions_folder = Path(__file__).parent.parent / "solutions"
 
     _sets_priority = {
         SolutionCategory.Uploaded: ["Uploaded"],
@@ -127,11 +127,11 @@ class CategoryManager:
     @classmethod
     def get_category_folder(cls, category: SolutionCategory) -> Path:
         """Get the folder path for a specific solution category."""
-        return cls._solutions_folder / category.name.lower()
+        return cls.solutions_folder / category.name.lower()
 
 
 # Ensure the uploaded category folder exists
-CategoryManager.get_category_folder(SolutionCategory.Uploaded).mkdir(
+_CategoryManager.get_category_folder(SolutionCategory.Uploaded).mkdir(
     parents=True, exist_ok=True
 )
 
@@ -139,9 +139,9 @@ CategoryManager.get_category_folder(SolutionCategory.Uploaded).mkdir(
 class SolutionDataRepository:
     """Repository for managing solution data files and their parsing."""
 
-    bks = CategoryManager(SolutionCategory.BKS)
-    heuristics = CategoryManager(SolutionCategory.Heuristic)
-    uploaded = CategoryManager(SolutionCategory.Uploaded)
+    bks = _CategoryManager(SolutionCategory.BKS)
+    heuristics = _CategoryManager(SolutionCategory.Heuristic)
+    uploaded = _CategoryManager(SolutionCategory.Uploaded)
 
     _managers = {
         SolutionCategory.Uploaded: uploaded,
@@ -163,7 +163,7 @@ class SolutionDataRepository:
         cls, instance_set: str, instance: str, identifier: SolutionIdentifier | str
     ) -> SolutionData:
         """Load solution data for a given instance and identifier."""
-        return CategoryManager.cached_get(instance_set, instance, identifier)
+        return _CategoryManager.cached_get(instance_set, instance, identifier)
 
     @classmethod
     def get_selected(cls, selected_instance: SelectedInstance) -> SolutionData:
@@ -178,7 +178,12 @@ class SolutionDataRepository:
         cls, instance_set: str, instance: str, identifier: SolutionIdentifier | str
     ) -> float:
         """Get the cost of the best solution for a given instance and identifier."""
-        return CategoryManager.cached_best_sol_cost(instance_set, instance, identifier)
+        return _CategoryManager.cached_best_sol_cost(instance_set, instance, identifier)
+
+    @staticmethod
+    def get_solutions_folder() -> Path:
+        """Get the folder path for the solutions."""
+        return _CategoryManager.solutions_folder
 
     @classmethod
     def upload(cls, solution_data: SolutionData) -> None:
@@ -187,7 +192,7 @@ class SolutionDataRepository:
         in the 'uploaded/Uploaded' directory.
         """
         target_path = (
-            CategoryManager.get_category_folder(SolutionCategory.Uploaded)
+            _CategoryManager.get_category_folder(SolutionCategory.Uploaded)
             / "Uploaded"
             / solution_data.set
             / f"{solution_data.name}.json"
@@ -215,7 +220,7 @@ class SolutionDataRepository:
     def remove_uploaded(cls, set_name: str, instance_name: str):
         """Remove uploaded solution data file."""
         file_path = (
-            CategoryManager.get_category_folder(SolutionCategory.Uploaded)
+            _CategoryManager.get_category_folder(SolutionCategory.Uploaded)
             / "Uploaded"
             / set_name
             / f"{instance_name}.json"
@@ -251,22 +256,22 @@ class SolutionDataRepository:
         This is used when a file is deleted or modified.
         """
         cache.delete_memoized(
-            CategoryManager.cached_ids,
-            CategoryManager,
+            _CategoryManager.cached_ids,
+            _CategoryManager,
             identifier.category,
             set_name,
             instance_name,
         )
         cache.delete_memoized(
-            CategoryManager.cached_get,
-            CategoryManager,
+            _CategoryManager.cached_get,
+            _CategoryManager,
             set_name,
             instance_name,
             identifier,
         )
         cache.delete_memoized(
-            CategoryManager.cached_best_sol_cost,
-            CategoryManager,
+            _CategoryManager.cached_best_sol_cost,
+            _CategoryManager,
             set_name,
             instance_name,
             identifier,

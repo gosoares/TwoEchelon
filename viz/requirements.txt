@@ -1,4 +1,4 @@
-dash==3.0.1
+dash>=3.0.3
 dash-ag-grid>=31.0.0
 dash-iconify>=0.1.2
 dash-mantine-components>=1.0.0

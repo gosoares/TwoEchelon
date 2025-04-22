@@ -1,6 +1,10 @@
 from dash import dcc, html, register_page
 import dash_ag_grid as dag
-from data.summary_table_data import get_summary_table_data, get_summary_table_col_defs
+from data.summary_table_data import (
+    get_summary_table_data,
+    get_summary_table_col_defs,
+    data_type_definitions,
+)
 
 
 def layout():
@@ -10,7 +14,6 @@ def layout():
     return dcc.Loading(
         html.Div(
             [
-                dcc.Location(id="url-summary-table", refresh=True),
                 dag.AgGrid(
                     id={"type": "AgGrid", "index": "SummaryTable"},
                     rowData=data,
@@ -55,38 +58,6 @@ register_page(
     path="/summary",
     title="Two Echelon Vehicle Routing Problem",
     layout=layout,
-    order=10,
+    order=5,
     drawer_icon="material-symbols:table",
 )
-
-
-def data_type_definitions():
-    return {
-        "number": {
-            "baseDataType": "number",
-            "extendsDataType": "number",
-            "columnTypes": "rightAligned",
-            "appendColumnTypes": True,
-        },
-        "cost": {
-            "extendsDataType": "number",
-            "baseDataType": "number",
-            "valueFormatter": {
-                "function": "params.value == null ? '' : d3.format('.2f')(params.value)"
-            },
-        },
-        "gap": {
-            "extendsDataType": "number",
-            "baseDataType": "number",
-            "valueFormatter": {
-                "function": "params.value == null  ? '' :  d3.format('+.2%')(params.value)"
-            },
-        },
-        "execution_time": {
-            "extendsDataType": "number",
-            "baseDataType": "number",
-            "valueFormatter": {
-                "function": "params.value == null ? '' : (params.value < 1000 ? params.value + ' ms' : params.value < 60000 ? d3.format('.2~g')(params.value / 1000) + ' s ' : d3.format('.2~g')(params.value / 60000) + ' m ')"
-            },
-        },
-    }

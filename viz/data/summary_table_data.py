@@ -241,6 +241,38 @@ def get_heuristic_set_headers(sol_set: str) -> list[dict]:
     ]
 
 
+def data_type_definitions():
+    return {
+        "number": {
+            "baseDataType": "number",
+            "extendsDataType": "number",
+            "columnTypes": "rightAligned",
+            "appendColumnTypes": True,
+        },
+        "cost": {
+            "extendsDataType": "number",
+            "baseDataType": "number",
+            "valueFormatter": {
+                "function": "params.value == null ? '' : d3.format('.2f')(params.value)"
+            },
+        },
+        "gap": {
+            "extendsDataType": "number",
+            "baseDataType": "number",
+            "valueFormatter": {
+                "function": "params.value == null  ? '' :  d3.format('+.2%')(params.value)"
+            },
+        },
+        "execution_time": {
+            "extendsDataType": "number",
+            "baseDataType": "number",
+            "valueFormatter": {
+                "function": "params.value == null ? '' : (params.value < 1000 ? params.value + ' ms' : params.value < 60000 ? d3.format('.2~g')(params.value / 1000) + ' s ' : d3.format('.2~g')(params.value / 60000) + ' m ')"
+            },
+        },
+    }
+
+
 def get_instance_information(set_name: str, instance_name: str) -> dict:
     """Get instance information for a given set and instance name."""
     instance = InstanceRepository.get(set_name, instance_name)
@@ -364,6 +396,7 @@ def get_heu_information(
         "Avg": {
             "cost": 0.0,
             "total_time": 0.0,
+            "time_best": 0.0,
         },
     }
 
@@ -374,6 +407,7 @@ def get_heu_information(
 
         data["Avg"]["cost"] += best_solution.cost
         data["Avg"]["total_time"] += solution_data.execution_time
+        data["Avg"]["time_best"] += best_solution_it.time
 
         if best_solution.cost < data["Best"]["cost"]:
             data["Best"]["cost"] = best_solution.cost
@@ -384,6 +418,7 @@ def get_heu_information(
     # Calculate averages
     data["Avg"]["cost"] /= len(sol_ids)
     data["Avg"]["total_time"] /= len(sol_ids)
+    data["Avg"]["time_best"] /= len(sol_ids)
 
     # Calculate gap if we have a valid BKS
     if bks_value and abs(bks_value) > 1e-9:
@@ -438,3 +473,169 @@ def _instance_str_to_tuple(instance_str: str) -> tuple[str, str]:
 def _instance_tuple_to_str(instance_tuple: tuple[str, str]) -> str:
     """Convert instance tuple to string format."""
     return f"{instance_tuple[0]}/{instance_tuple[1]}"
+
+
+def get_lit_execution_results() -> tuple[list, dict[tuple[str, str], dict]]:
+    """Get the execution results for the literature."""
+
+    file = get_summary_file("lit")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    if file.exists():
+        cached_data = json.loads(file.read_text())
+        return cached_data["papers"], {
+            _instance_str_to_tuple(k): v for k, v in cached_data["data"].items()
+        }
+
+    with (SolutionDataRepository.get_solutions_folder() / "lit.json").open("r") as f:
+        data = json.load(f)
+
+    papers = {
+        k: set() for k in data.keys()
+    }  # paper: set of columns with data for at least one instance
+
+    processed_data = {}
+    for paper, paper_data in data.items():
+        for instance, results in paper_data.items():
+            for k in results.keys():
+                papers[paper].add(k)
+
+            if instance not in processed_data:
+                processed_data[instance] = {}
+            if "time_best" in results:
+                results["time_best"] *= 1000
+            if "time_total" in results:
+                results["time_total"] *= 1000
+            processed_data[instance][paper] = results
+
+    to_cache = {
+        "papers": {p: list(s) for p, s in papers.items()},
+        "data": processed_data,
+    }
+    file.write_text(json.dumps(to_cache, indent=2))
+    return papers, {_instance_str_to_tuple(k): v for k, v in processed_data.items()}
+
+
+def get_lit_table_data() -> tuple[list[dict], list[dict]]:
+    """Get the literature table data."""
+    all_instances = [
+        (set_name, instance_name)
+        for set_name in InstanceRepository.set_names()
+        for instance_name in InstanceRepository.instance_names(set_name)
+    ]
+    papers, lit_data = get_lit_execution_results()
+    bks_data = get_bks_data(all_instances)
+    heu_data = get_heu_summary_data(all_instances, "Heuristic", bks_data)
+
+    data = []
+    for set_name, instance_name in all_instances:
+        heu = heu_data.get((set_name, instance_name), {})
+        heu_d = {
+            "best": heu.get("Best", {}).get("cost"),
+            "avg": heu.get("Avg", {}).get("cost"),
+            "time_best": heu.get("Avg", {}).get("time_best"),
+            "time_total": heu.get("Avg", {}).get("total_time"),
+        }
+
+        instance_data = {
+            "id": f"/s/{set_name}/{instance_name}",
+            "Instance": {"set": set_name, "name": instance_name},
+            "BKS": bks_data.get((set_name, instance_name), {}),
+            "Heuristic": heu_d,
+            **lit_data.get((set_name, instance_name), {}),
+        }
+        data.append(instance_data)
+
+    col_defs = get_lit_table_col_defs(papers)
+    return col_defs, data
+
+
+def get_lit_table_col_defs(papers: list[str]) -> list[dict]:
+    """Get the column definitions for the literature table."""
+    column_defs = [
+        dict(
+            headerName="",
+            field="id",
+            cellRenderer="InstanceGraphLink",
+            resizable=False,
+            sortable=False,
+            filter=False,
+            maxWidth=35,
+        ),
+        dict(
+            headerName="Instance Info",
+            children=[
+                dict(field="Instance.set", headerName="Set"),
+                dict(field="Instance.name", headerName="Name"),
+                dict(
+                    headerName="BKS",
+                    headerTooltip="Best Known Solution Value",
+                    field="BKS.value",
+                    valueFormatter={
+                        "function": "params.value == null ? '' : (d3.format('.2f')(params.value) + (params.data.BKS.optimal ? ' ' : '*'))"
+                    },
+                    type="rightAligned",
+                ),
+            ],
+        ),
+    ]
+
+    column_defs.extend(
+        get_lit_paper_headers("Heuristic", ["best", "avg", "time_best", "time_total"])
+    )
+    for paper_name, columns in papers.items():
+        column_defs.extend(get_lit_paper_headers(paper_name, columns))
+    return column_defs
+
+
+def get_lit_paper_headers(paper: str, columns: list[str]) -> list[dict]:
+    """Get the column definitions for a specific paper."""
+    cols = []
+
+    if "best" in columns:
+        cols.append(
+            dict(
+                field=f"{paper}.best",
+                headerName="Best",
+                headerTooltip="Best Solution Cost",
+                cellDataType="cost",
+            )
+        )
+
+    if "avg" in columns:
+        cols.append(
+            dict(
+                field=f"{paper}.avg",
+                headerName="Avg",
+                headerTooltip="Average Solution Cost",
+                cellDataType="cost",
+            )
+        )
+
+    if "time_best" in columns:
+        cols.append(
+            dict(
+                field=f"{paper}.time_best",
+                headerName="Best",
+                headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
+                headerTooltip="Average time to find the best solution",
+                cellDataType="execution_time",
+            )
+        )
+
+    if "time_total" in columns:
+        cols.append(
+            dict(
+                field=f"{paper}.time_total",
+                headerName="Total",
+                headerComponentParams=dict(template=header_icon("fa fa-stopwatch")),
+                headerTooltip="Average total execution time",
+                cellDataType="execution_time",
+            )
+        )
+
+    return [
+        dict(
+            headerName=paper,
+            children=cols,
+        )
+    ]

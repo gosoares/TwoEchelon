@@ -276,14 +276,14 @@ def get_bks_data(instances: list[tuple[str, str]]) -> dict[tuple[str, str], dict
                 bks_data[(set_name, instance_name)] = data[sol_set][
                     (set_name, instance_name)
                 ]
-            break  # get only the solution from the first set
+                break  # get only the solution from the first set
     return bks_data
 
 
 def get_bks_sol_set_summary(
     instances: list[tuple[str, str]], sol_set: str
 ) -> dict[tuple[str, str], dict]:
-    """Get summary data for all solution sets."""
+    """Get Best Known Solution information for a specific solution set."""
 
     # Check if summary file already exists
     summary_file = get_summary_file(sol_set)

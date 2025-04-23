@@ -597,6 +597,7 @@ def get_lit_paper_headers(paper: str, columns: list[str]) -> list[dict]:
                 field=f"{paper}.best",
                 headerName="Best",
                 headerTooltip="Best Solution Cost",
+                cellRenderer="CostComparison",
                 cellDataType="cost",
             )
         )
@@ -607,6 +608,7 @@ def get_lit_paper_headers(paper: str, columns: list[str]) -> list[dict]:
                 field=f"{paper}.avg",
                 headerName="Avg",
                 headerTooltip="Average Solution Cost",
+                cellRenderer="CostComparison",
                 cellDataType="cost",
             )
         )

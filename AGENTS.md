@@ -1,8 +1,9 @@
 # AGENTS.md
 
 Guidance for AI coding agents working in this repository. Read `README.md` for the human-facing
-overview. If `research-loop/HANDOFF.md` exists (local-only, not committed), read it **first** — it
-holds the current project state, running experiments, and decisions.
+overview. If the research knowledge base is present, read its state document **first** — it holds
+the current project state, running experiments, and decisions: typically
+`~/2evrp_research/project-state.md` (Basic Memory project `2ecvrp`; local-only, not committed).
 
 ## What this is
 
@@ -20,11 +21,11 @@ its `home` note (`bm_read('home')`): `papers/` is the literature library (PDFs +
 SOURCES.md; papers from literature sweeps go there), `lit/` per-paper memos, `log/` the experiment
 journal, `decisions/` ADRs, `proposals/` method hypotheses, `data/` derived data artifacts.
 
-Session protocol: (1) start by reading `research-loop/HANDOFF.md` (if present — it holds current
-project state) and `bm_search` for the task's topic; (2) write reusable knowledge (experiment
-results, paper syntheses, decisions) to the KB as you produce it — raw outputs stay in `out/`,
-the KB holds syntheses and pointers; (3) end by updating the HANDOFF changelog and, for substantive
-work, a `log/` note.
+Session protocol: (1) start by reading the project state document (`~/2evrp_research/project-state.md`
+if present — it holds current project state) and `bm_search` for the task's topic; (2) write
+reusable knowledge (experiment results, paper syntheses, decisions) to the KB as you produce it —
+raw outputs stay in `out/`, the KB holds syntheses and pointers; (3) end by updating the state
+document's changelog and, for substantive work, a `log/` note.
 
 ## Commands
 

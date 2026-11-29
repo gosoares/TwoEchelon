@@ -1,0 +1,69 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository. Read `README.md` for the human-facing
+overview. If `research-loop/HANDOFF.md` exists (local-only, not committed), read it **first** — it
+holds the current project state, running experiments, and decisions.
+
+## What this is
+
+A C++23 research solver for the 2E-CVRP (two-echelon vehicle routing): ILS with SISR-style
+destroy/repair + RVND local search, followed by a CPLEX set-partitioning phase over collected
+routes. Benchmarked against `instances/bks.csv` (best-known solutions from Marques et al. 2020,
+final published values). See `src/main.cpp` for the exact wiring.
+
+## Commands
+
+```bash
+# build (g++-14 is forced by CMakeLists on Linux; CPLEX required)
+cmake --preset release && cmake --build --preset release    # -> out/build/release/2ECVRP
+
+# full test suite (debug config, ASan/UBSan)
+cmake --workflow --preset test
+
+# solver
+./out/build/release/2ECVRP -t 60 -s 42 -o out.json instances/Set2a/E-n22-k4-s6-17.dat
+
+# benchmark batch (resumable: skips existing outputs; Set6b excluded by design)
+python3 scripts/executor.py <out_folder> <n_threads> [-e <executions>]
+
+# viz dashboard (uv project; Python managed by uv, never system python)
+cd viz && uv run viz      # http://localhost:8052
+```
+
+**Long jobs (minutes+): never run as children of your session/terminal.** Detach with
+`setsid nohup <cmd> > <log> 2>&1 < /dev/null &` and monitor via the log/output files — the batch
+runner and the viz app are resumable/restartable by design.
+
+## Critical conventions
+
+- **Vertex indexing** (everywhere: distances, demands, routes):
+  depot = `0`; satellites = `1..nbSatellites`; customers = `nbSatellites+1..`.
+- **Two vertex types**: `int` (second echelon, plain vertex id) and `FeVertex{id, demand}`
+  (first echelon, supports split satellite deliveries). Use `VertexTraits<V>` for uniform access.
+  `FeVertex` has no implicit int conversion (deleted on purpose) and equality compares id+demand.
+- **Objective = `CostViol`** (lexicographic: minimize violation first, then cost).
+- **Feasible-only route pool**: `RoutePools` stores routes by hash; SP selects among them.
+- **SearchContext** tracks closed/available satellites and grace-period counters; destroy/repair
+  operators must respect `isSourceAvailable<V>()` and `inGracePeriod()`.
+- Naming: `camelCase` functions/variables, `PascalCase` types, `UPPER_SNAKE_CASE` constants.
+- **New source files must be added to the CMake target lists** in `CMakeLists.txt` (`DATA`,
+  `ALGORITHMS`, `MOVES`, `NEIGHBORHOODS`, `UTILS`) and to the matching test target when applicable —
+  otherwise they are silently not built.
+
+## Constraints and gotchas
+
+- CPLEX is required at configure time. Expected at `/opt/ibm/ILOG/CPLEX_Studio*` (auto-detected)
+  or via `CPLEX_HOME`/`CPLEX_DIR`. The installed academic build is unrestricted (do not "fix"
+  license errors — there are none).
+- Release builds define `VALIDATE_SOLUTIONS`: every solution in the output history passes through
+  `Validators::validateSolution` — code paths that produce solutions must keep it green.
+- **Set6b is excluded from all runs** on purpose: those instances have satellite handling costs
+  (3-column coordinates) which the data parser does not support (`Data.cpp` asserts 2 values per
+  coordinate). Do not "fix" this by parsing the third column without implementing handling costs in
+  the cost model.
+- `instances/bks.csv` is a literature reference (Marques et al. 2020 final values). Never update it
+  from solver runs; only from published results.
+- Tests mirror `src/` structure; when changing solver APIs (signatures taking `SearchContext`,
+  `EchelonSolution::newRoute`, etc.), update the test call sites in the same change.
+- `viz/` is an independent uv project (`uv run viz`); never use system Python or pip there.
+  Redis is only required in the Docker deployment; local runs use the built-in SimpleCache.

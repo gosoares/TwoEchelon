@@ -11,6 +11,21 @@ destroy/repair + RVND local search, followed by a CPLEX set-partitioning phase o
 routes. Benchmarked against `instances/bks.csv` (best-known solutions from Marques et al. 2020,
 final published values). See `src/main.cpp` for the exact wiring.
 
+## Knowledge base (when the basic-memory MCP server is available)
+
+The research knowledge base lives **outside the repo**, at `~/2evrp_research` (Basic Memory project
+`2ecvrp`). Access it only through the MCP tools (`bm_search`, `bm_read`, `bm_write`, `bm_edit`,
+`bm_context`) — never by editing its files directly. Structure and full conventions are defined in
+its `home` note (`bm_read('home')`): `papers/` is the literature library (PDFs + provenance in
+SOURCES.md; papers from literature sweeps go there), `lit/` per-paper memos, `log/` the experiment
+journal, `decisions/` ADRs, `proposals/` method hypotheses, `data/` derived data artifacts.
+
+Session protocol: (1) start by reading `research-loop/HANDOFF.md` (if present — it holds current
+project state) and `bm_search` for the task's topic; (2) write reusable knowledge (experiment
+results, paper syntheses, decisions) to the KB as you produce it — raw outputs stay in `out/`,
+the KB holds syntheses and pointers; (3) end by updating the HANDOFF changelog and, for substantive
+work, a `log/` note.
+
 ## Commands
 
 ```bash

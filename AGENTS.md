@@ -24,9 +24,10 @@ files on disk, with no exceptions (including the state document). Discover it wi
 journal, `decisions/` ADRs, `proposals/` method hypotheses. The state document (note "Estado do
 Projeto — 2E-VRP Research Loop") holds consolidated project state.
 
-Literature PDFs and their text extractions are **sources, not notes**: they live in a plain
-folder outside the knowledge base and outside this repo (`~/2evrp_papers`, with provenance in
-`SOURCES.md`); new papers from literature sweeps go there, with a corresponding memo in `lit/`.
+Literature PDFs and their text extractions are **sources, not notes**: they live inside this
+repository in the untracked `papers/` folder (git-ignored; provenance in `papers/SOURCES.md`,
+findings in `papers/lit-update-notes.md`); new papers from literature sweeps go there, with a
+corresponding memo (summary, findings, project-relevant numbers) in the KB's `lit/` notes.
 
 Session protocol: (1) start by `bm_read` of the state document and `bm_search` for the task's
 topic; (2) write reusable knowledge (experiment results, paper syntheses, decisions) to the KB

@@ -4,6 +4,8 @@ import logging
 from pathlib import Path
 
 from dash import Dash, dcc, Input, Output, clientside_callback, no_update, html
+from dash import _dash_renderer
+from dash_ag_grid import themes as ag_themes
 from data.cache import init_cache
 from data.instance_repository import InstanceRepository
 from data.solution_data_repository import SolutionDataRepository
@@ -12,6 +14,9 @@ import dash_mantine_components as dmc
 from components.appshell import create_app_shell
 from dash_iconify import DashIconify
 from store_ids import COLOR_SCHEME_STORE
+
+# DMC v3 (Mantine v9) requires React 19; dash>=4.5 still defaults to React 18.3.1.
+_dash_renderer._set_react_version("19.2.4")
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -25,7 +30,14 @@ app = Dash(
     external_scripts=[
         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js"
     ],
-    external_stylesheets=dmc.styles.ALL,
+    external_stylesheets=[
+        *dmc.styles.ALL,
+        # dash-ag-grid>=33 no longer injects legacy (CSS-only) themes from the
+        # JS bundle; the app uses ag-theme-quartz / ag-theme-alpine(-dark).
+        ag_themes.BASE,
+        ag_themes.QUARTZ,
+        ag_themes.ALPINE,
+    ],
     suppress_callback_exceptions=True,
 )
 server = app.server  # Explicit server reference for Gunicorn

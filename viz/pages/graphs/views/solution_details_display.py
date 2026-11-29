@@ -429,7 +429,7 @@ class NeighborhoodMovesCard(dmc.Box):
                             ta="center",
                         ),
                     ],
-                    gutter="xs",
+                    gap="xs",
                     p="xs",
                 )
             )

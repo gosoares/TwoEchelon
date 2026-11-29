@@ -31,10 +31,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dash", specifier = ">=3.0.3" },
-    { name = "dash-ag-grid", specifier = ">=31.0.0" },
+    { name = "dash", specifier = ">=4.5" },
+    { name = "dash-ag-grid", specifier = ">=33.3.3" },
     { name = "dash-iconify", specifier = ">=0.1.2" },
-    { name = "dash-mantine-components", specifier = ">=1.0.0" },
+    { name = "dash-mantine-components", specifier = ">=3.0" },
     { name = "flask-caching", specifier = ">=2.0.0" },
     { name = "gunicorn", specifier = ">=22.0.0" },
     { name = "pandas", specifier = ">=2.0.0" },

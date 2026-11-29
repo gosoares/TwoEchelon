@@ -1,9 +1,11 @@
 # AGENTS.md
 
 Guidance for AI coding agents working in this repository. Read `README.md` for the human-facing
-overview. If the research knowledge base is present, read its state document **first** — it holds
-the current project state, running experiments, and decisions: typically
-`~/2evrp_research/project-state.md` (Basic Memory project `2ecvrp`; local-only, not committed).
+overview. If the basic-memory MCP server is available, the project's research knowledge base is
+reachable only through it: discover the project with `bm_project(command='list')` (project
+`2ecvrp`) and read the state document **first** — it holds the current project state, running
+experiments, and decisions (note title: "Estado do Projeto — 2E-VRP Research Loop", permalink
+`2ecvrp/project-state`).
 
 ## What this is
 
@@ -14,18 +16,23 @@ final published values). See `src/main.cpp` for the exact wiring.
 
 ## Knowledge base (when the basic-memory MCP server is available)
 
-The research knowledge base lives **outside the repo**, at `~/2evrp_research` (Basic Memory project
-`2ecvrp`). Access it only through the MCP tools (`bm_search`, `bm_read`, `bm_write`, `bm_edit`,
-`bm_context`) — never by editing its files directly. Structure and full conventions are defined in
-its `home` note (`bm_read('home')`): `papers/` is the literature library (PDFs + provenance in
-SOURCES.md; papers from literature sweeps go there), `lit/` per-paper memos, `log/` the experiment
-journal, `decisions/` ADRs, `proposals/` method hypotheses, `data/` derived data artifacts.
+The research knowledge base is a Basic Memory project reachable **only through the MCP tools**
+(`bm_search`, `bm_read`, `bm_write`, `bm_edit`, `bm_context`) — never by reading or editing its
+files on disk, with no exceptions (including the state document). Discover it with
+`bm_project(command='list')` (project `2ecvrp`); conventions live in its `home` note:
+`lit/` per-paper memos (the retrievable unit of literature knowledge), `log/` the experiment
+journal, `decisions/` ADRs, `proposals/` method hypotheses. The state document (note "Estado do
+Projeto — 2E-VRP Research Loop") holds consolidated project state.
 
-Session protocol: (1) start by reading the project state document (`~/2evrp_research/project-state.md`
-if present — it holds current project state) and `bm_search` for the task's topic; (2) write
-reusable knowledge (experiment results, paper syntheses, decisions) to the KB as you produce it —
-raw outputs stay in `out/`, the KB holds syntheses and pointers; (3) end by updating the state
-document's changelog and, for substantive work, a `log/` note.
+Literature PDFs and their text extractions are **sources, not notes**: they live in a plain
+folder outside the knowledge base and outside this repo (`~/2evrp_papers`, with provenance in
+`SOURCES.md`); new papers from literature sweeps go there, with a corresponding memo in `lit/`.
+
+Session protocol: (1) start by `bm_read` of the state document and `bm_search` for the task's
+topic; (2) write reusable knowledge (experiment results, paper syntheses, decisions) to the KB
+via `bm_write` as you produce it — raw outputs stay in `out/`, the KB holds syntheses and
+pointers; (3) end by updating the state document's changelog via `bm_edit` and, for substantive
+work, a `log/` note.
 
 ## Commands
 

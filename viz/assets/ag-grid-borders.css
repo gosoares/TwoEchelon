@@ -1,0 +1,12 @@
+/* Restore visible cell/column borders across AG Grid themes.
+   ag-theme-quartz (light mode) ships with minimal borders by default,
+   which makes column limits hard to distinguish in dense tables. */
+.ag-theme-quartz,
+.ag-theme-quartz-dark,
+.ag-theme-alpine,
+.ag-theme-alpine-dark {
+    --ag-borders: solid 1px;
+    --ag-row-border: solid 1px;
+    --ag-header-column-border: solid 1px;
+    --ag-cell-horizontal-border: solid 1px;
+}

@@ -85,12 +85,13 @@ runner and the viz app are resumable/restartable by design.
   (3-column coordinates) which the data parser does not support (`Data.cpp` asserts 2 values per
   coordinate). Do not "fix" this by parsing the third column without implementing handling costs in
   the cost model.
-- `instances/bks.csv` holds the **best-known solutions** (living table, `source` column tracks
-  provenance): published values (Marques et al. 2020 final; Zamal et al. 2025 supp. for the Set7
-  instances Marques' BCP could not solve) plus our own solutions when they beat the published best —
-  unpublished entries must be marked `ours ... (unpublished)` in `source`. Update as better
-  solutions are discovered; when the paywalled MF 2021 / VFFK 2022 per-instance values become
-  available, cross-check and update.
+- `instances/bks.csv` holds the **best-known solutions from the literature only** — published
+  values (Marques et al. 2020 final; Zamal et al. 2025 supp. for the Set7 instances Marques' BCP
+  could not solve), with the `source` column tracking which publication each value came from.
+  **Never add our own solver results to bks.csv** (they live in `out/` and appear in the viz as
+  the heuristic category); when a paper publishes a better value, update the row and its source.
+  When the paywalled MF 2021 / VFFK 2022 per-instance values become available, cross-check and
+  update.
 - Tests mirror `src/` structure; when changing solver APIs (signatures taking `SearchContext`,
   `EchelonSolution::newRoute`, etc.), update the test call sites in the same change.
 - `viz/` is an independent uv project (`uv run viz`); never use system Python or pip there.

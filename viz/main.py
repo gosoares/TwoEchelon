@@ -153,5 +153,9 @@ clientside_callback(
     Input("window-dimensions", "id"),
 )
 
-if __name__ == "__main__":
+def main() -> None:
     app.run(debug=debug, port=8052, host="0.0.0.0")
+
+
+if __name__ == "__main__":
+    main()

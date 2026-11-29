@@ -1,0 +1,27 @@
+[project]
+name = "2ecvrp-viz"
+version = "0.1.0"
+description = "Visualization dashboard for the Two-Echelon VRP solver results"
+requires-python = ">=3.13"
+dependencies = [
+    "dash>=3.0.3",
+    "dash-ag-grid>=31.0.0",
+    "dash-iconify>=0.1.2",
+    "dash-mantine-components>=1.0.0",
+    "Flask-Caching>=2.0.0",
+    "gunicorn>=22.0.0",
+    "pandas>=2.0.0",
+    "plotly>=6.0.0",
+    "redis>=5.0.0",
+]
+
+[project.scripts]
+viz = "main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["main.py", "data", "models", "components", "pages", "store_ids.py", "util.py", "assets"]
+sources = ["."]

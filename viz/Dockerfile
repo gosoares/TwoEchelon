@@ -8,6 +8,9 @@ ENV REDIS_HOST=redis
 
 WORKDIR /app
 
+# uv for dependency management
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
 # Create non-root user
 ARG UID=10001
 RUN adduser \
@@ -19,19 +22,21 @@ RUN adduser \
     --uid "${UID}" \
     appuser
 
-RUN --mount=type=cache,target=/root/.cache/pip \
-    --mount=type=bind,source=requirements.txt,target=requirements.txt \
-    python -m pip install -r requirements.txt gunicorn
+# Dependencies (cached layer)
+COPY --chown=appuser:appuser pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project
 
-
-# Copy application files
+# Application files
 COPY --chown=appuser:appuser . .
 RUN mv ./instances / && \
     mkdir -p /out && \
     chown appuser:appuser /out
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen
 
 USER appuser
 
 EXPOSE 8052
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8052", "--workers", "4", "main:server"]
+CMD ["uv", "run", "--frozen", "gunicorn", "--bind", "0.0.0.0:8052", "--workers", "4", "main:server"]

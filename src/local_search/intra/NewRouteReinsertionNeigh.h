@@ -9,6 +9,7 @@
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "local_search/intra/IntraNeighborhood.h"
+#include "local_search/inter/InterNeighborhood.h"  // INVALID_INDEX
 #include "local_search/intra_moves/NewRouteReinsertionMove.h"
 #include "util/Logger.h"
 

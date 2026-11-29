@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "IntraNeighborhood.h"
+#include "local_search/inter/InterNeighborhood.h"  // INVALID_INDEX
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Solution.h"

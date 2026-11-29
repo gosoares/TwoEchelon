@@ -9,6 +9,7 @@ struct FeVertex {
     int id;
     int demand;
     operator int() const = delete;  // Prevent implicit conversion to int
+    bool operator==(const FeVertex&) const = default;  // Compares id and demand
 };
 
 /**

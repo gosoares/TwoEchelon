@@ -13,23 +13,23 @@ include(GoogleTest)
 
 # Data test
 add_executable(DataTest data/DataTest.cpp ../src/data/Data.cpp)
-target_link_libraries(DataTest GTest::gtest_main GTest::gtest)
+target_link_libraries(DataTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(DataTest)
 
 # CostViol test
 add_executable(CostViolTest data/CostViolTest.cpp)
-target_link_libraries(CostViolTest GTest::gtest_main GTest::gtest)
+target_link_libraries(CostViolTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(CostViolTest)
 
 # Route test
 add_executable(RouteTest data/RouteTest.cpp)
-target_link_libraries(RouteTest GTest::gtest_main GTest::gtest)
+target_link_libraries(RouteTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RouteTest)
 
 # RNG test
 add_executable(RNGTest util/RNGTest.cpp ../src/util/RNG.cpp)
 target_include_directories(RNGTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(RNGTest GTest::gtest_main GTest::gtest)
+target_link_libraries(RNGTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RNGTest)
 
 # RestrictedCandidateList test
@@ -38,18 +38,19 @@ add_executable(RestrictedCandidateListTest
     ../src/util/RNG.cpp
 )
 target_include_directories(RestrictedCandidateListTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(RestrictedCandidateListTest GTest::gtest_main GTest::gtest)
+target_link_libraries(RestrictedCandidateListTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RestrictedCandidateListTest)
 
 # CheapestInsertionRepair test
 add_executable(CheapestInsertionRepairTest
     algos/repair/CheapestInsertionRepairTest.cpp
     ../src/util/RNG.cpp
+    ../src/util/Validators.cpp
     ../src/data/Data.cpp
     ../src/algos/repair/IRepairAlgo.cpp
 )
 target_include_directories(CheapestInsertionRepairTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(CheapestInsertionRepairTest GTest::gtest_main GTest::gtest)
+target_link_libraries(CheapestInsertionRepairTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(CheapestInsertionRepairTest)
 
 # Validators test
@@ -68,7 +69,7 @@ add_executable(RandomRouteRemovalTest
     ../src/util/RNG.cpp
 )
 target_include_directories(RandomRouteRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(RandomRouteRemovalTest GTest::gtest_main GTest::gtest)
+target_link_libraries(RandomRouteRemovalTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RandomRouteRemovalTest)
 
 # RelatedVertexRemoval test
@@ -78,7 +79,7 @@ add_executable(RelatedVertexRemovalTest
     ../src/data/Data.cpp
 )
 target_include_directories(RelatedVertexRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(RelatedVertexRemovalTest GTest::gtest_main GTest::gtest)
+target_link_libraries(RelatedVertexRemovalTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RelatedVertexRemovalTest)
 
 # BiasedVertexRemoval test
@@ -88,7 +89,7 @@ add_executable(BiasedVertexRemovalTest
     ../src/data/Data.cpp
 )
 target_include_directories(BiasedVertexRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(BiasedVertexRemovalTest GTest::gtest_main GTest::gtest)
+target_link_libraries(BiasedVertexRemovalTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(BiasedVertexRemovalTest)
 
 # MultiDestroyAlgo test
@@ -98,13 +99,14 @@ add_executable(MultiDestroyAlgoTest
     ../src/data/Data.cpp
 )
 target_include_directories(MultiDestroyAlgoTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(MultiDestroyAlgoTest GTest::gtest_main GTest::gtest)
+target_link_libraries(MultiDestroyAlgoTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(MultiDestroyAlgoTest)
 
 # DestroyAndRepair test
 add_executable(DestroyAndRepairAlgoTest
     algos/perturbation/DestroyAndRepairAlgoTest.cpp
     ../src/util/RNG.cpp
+    ../src/util/Validators.cpp
     ../src/data/Data.cpp
     ../src/algos/repair/IRepairAlgo.cpp
 )

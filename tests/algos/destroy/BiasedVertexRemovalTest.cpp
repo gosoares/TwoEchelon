@@ -2,6 +2,7 @@
 
 #include "algos/destroy/BiasedVertexRemoval.h"
 #include "data/Data.h"
+#include "data/SearchContext.h"
 #include "util/RNG.h"
 
 class BiasedVertexRemovalTest : public ::testing::Test {
@@ -9,7 +10,8 @@ class BiasedVertexRemovalTest : public ::testing::Test {
     // Initialize test data in the constructor
     BiasedVertexRemovalTest()
         : data(initData())
-        , rng(42) {}  // Fixed seed for reproducibility
+        , rng(42)  // Fixed seed for reproducibility
+        , context(std::ranges::iota_view{1, 3}, 50) {}
 
     static EchelonData initData() {
         // Setup a small problem with:
@@ -58,6 +60,7 @@ class BiasedVertexRemovalTest : public ::testing::Test {
 
     const EchelonData data;
     RNG rng;
+    SearchContext context;
 };
 
 TEST_F(BiasedVertexRemovalTest, ConstructorValidation) {
@@ -72,7 +75,7 @@ TEST_F(BiasedVertexRemovalTest, EmptySolution) {
     BiasedVertexRemoval algo(rng, 0.4);  // Should try to remove up to 40% of vertices
     EchelonSolution<int> solution;
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
     EXPECT_TRUE(removed.empty());
     EXPECT_TRUE(solution.empty());
 }
@@ -90,7 +93,7 @@ TEST_F(BiasedVertexRemovalTest, BiasedRemoval) {
     routes.push_back(std::move(route));
     EchelonSolution<int> solution(std::move(routes));
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
 
     // Should prefer to remove vertex 4 as it has highest removal cost
     EXPECT_FALSE(removed.empty());
@@ -123,7 +126,7 @@ TEST_F(BiasedVertexRemovalTest, EmptyRoutesRemoval) {
     EchelonSolution<int> solution(std::move(routes));
     auto initialRoutes = solution.size();
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
 
     // All vertices might be removed
     if (!solution.empty()) {
@@ -147,7 +150,7 @@ TEST_F(BiasedVertexRemovalTest, FirstEchelonRemoval) {
     routes.push_back(std::move(route));
     EchelonSolution<FeVertex> solution(std::move(routes));
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
 
     // Verify removal
     EXPECT_LE(removed.size(), 2);  // Should remove up to 2 vertices

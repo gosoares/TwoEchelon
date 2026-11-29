@@ -7,6 +7,7 @@
 #include "data/Data.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "util/RNG.h"
 
@@ -16,6 +17,7 @@ class CheapestInsertionRepairTest : public ::testing::Test {
     const EchelonData feData;
     const EchelonData seData;
     Data data;
+    SearchContext context;
 
     CheapestInsertionRepairTest()
         : rng(42)  // Fixed seed for reproducibility
@@ -54,12 +56,13 @@ class CheapestInsertionRepairTest : public ::testing::Test {
               std::ranges::iota_view{1, 3},        // sources (satellites 1-2)
               std::ranges::iota_view{3, 6}         // destinations (customers 3-5)
           )
-        , data(feData, seData) {}
+        , data(feData, seData)
+        , context(std::ranges::iota_view{1, 3}, 50) {}
 };
 
 TEST_F(CheapestInsertionRepairTest, ConstructEmptySolution) {
     CheapestInsertionRepair repair(this->rng);
-    Solution solution = repair.construct(this->data);
+    Solution solution = repair.construct(this->data, this->context);
 
     // All customers should be visited
     std::vector<bool> visited(6, false);
@@ -79,8 +82,8 @@ TEST_F(CheapestInsertionRepairTest, RepairSecondEchelon) {
     Solution solution(this->data.nbSatellites);
 
     // Create one route with customer 3 missing
-    solution.se.emplace_back(1, std::vector<int>{4, 5});  // Route from satellite 1
-    repair.completeRepair(solution, this->data);
+    solution.se.newRoute(1, {4, 5});  // Route from satellite 1
+    repair.completeRepair(solution, this->data, this->context);
 
     // All customers should be visited
     std::vector<bool> visited(6, false);
@@ -97,7 +100,7 @@ TEST_F(CheapestInsertionRepairTest, RepairSecondEchelon) {
 
 TEST_F(CheapestInsertionRepairTest, RespectVehicleCapacity) {
     CheapestInsertionRepair repair(this->rng);
-    Solution solution = repair.construct(this->data);
+    Solution solution = repair.construct(this->data, this->context);
 
     // Check that no route exceeds vehicle capacity
     for (const auto& route : solution.se) {
@@ -113,7 +116,7 @@ TEST_F(CheapestInsertionRepairTest, RespectVehicleCapacity) {
 
 TEST_F(CheapestInsertionRepairTest, RespectVehicleLimits) {
     CheapestInsertionRepair repair(this->rng);
-    Solution solution = repair.construct(this->data);
+    Solution solution = repair.construct(this->data, this->context);
 
     // Check the number of routes per echelon
     EXPECT_LE(solution.se.size(), this->seData.nbVehicles) << "Number of second echelon routes exceeds limit";
@@ -139,7 +142,7 @@ TEST_F(CheapestInsertionRepairTest, RespectVehicleLimits) {
 
 TEST_F(CheapestInsertionRepairTest, SyncSatelliteDemands) {
     CheapestInsertionRepair repair(this->rng);
-    Solution solution = repair.construct(this->data);
+    Solution solution = repair.construct(this->data, this->context);
 
     // Calculate expected satellite demands from second echelon routes
     std::vector<int> expectedDemands(this->data.nbSatellites, 0);
@@ -166,14 +169,14 @@ TEST_F(CheapestInsertionRepairTest, UnvisitedInFirstEchelonBasedOnDemand) {
     Solution solution(this->data.nbSatellites);
 
     // Create first echelon route that only partially satisfies satellite 1's demand
-    solution.se.emplace_back(1, std::vector<int>{4});  // Route from satellite 1 with demand 1
+    solution.se.newRoute(1, {4});  // Route from satellite 1 with demand 1
     solution.se.back().syncStats(this->data.se);
-    solution.se.emplace_back(1, std::vector<int>{5});  // Another route from satellite 1 with demand 2
+    solution.se.newRoute(1, {5});  // Another route from satellite 1 with demand 2
     solution.se.back().syncStats(this->data.se);
     solution.syncSatelliteDemands();  // Total demand for satellite 1 is now 3
 
-    solution.fe.emplace_back(0, std::vector<FeVertex>{FeVertex(1, 2)});  // Only deliver 2 units
-    repair.reconstructFirstEchelon(solution, this->data);
+    solution.fe.newRoute(0, {FeVertex{1, 2}});  // Only deliver 2 units
+    repair.reconstructFirstEchelon(solution, this->data, this->context);
 
     // Check that first echelon routes now satisfy the full demand
     int totalDeliveredToSat1 = 0;
@@ -192,8 +195,8 @@ TEST_F(CheapestInsertionRepairTest, UnvisitedInSecondEchelonBasedOnMissingVertic
     Solution solution(this->data.nbSatellites);
 
     // Create second echelon route missing customer 4
-    solution.se.emplace_back(1, std::vector<int>{3, 5});  // Route from satellite 1
-    repair.repair(solution.se, this->seData, this->seData.demands);
+    solution.se.newRoute(1, {3, 5});  // Route from satellite 1
+    repair.repair(solution.se, this->seData, this->context, this->seData.demands);
 
     // All customers should be visited
     std::vector<bool> visited(6, false);

@@ -36,7 +36,10 @@ class NewRouteReinsertionNeighTest : public ::testing::Test {
               std::vector<int>(6, 10),  // demands (including depot at index 0)
               std::views::iota(1, 3),   // sources are satellites {1,2}
               std::views::iota(3, 6)    // destinations are customers {3,4,5}
-          ) {}
+          )
+        , context(std::ranges::iota_view{1, 3}, 50) {}
+
+    SearchContext context;
 
     // Helper method to create a solution with a single route
     EchelonSolution<int> createSolutionWithRoute(int source, const std::vector<int>& vertices) {
@@ -62,7 +65,7 @@ TEST_F(NewRouteReinsertionNeighTest, SingleCustomerRoute) {
     solution[0].syncStats(data);
 
     NewRouteReinsertionNeigh<1> neigh;
-    bool improved = neigh.explore(data, solution, 0);
+    bool improved = neigh.explore(data, context, solution, 0);
 
     EXPECT_FALSE(improved);  // Should not improve single customer route
     EXPECT_EQ(solution.size(), 1);
@@ -74,7 +77,7 @@ TEST_F(NewRouteReinsertionNeighTest, EmptyRoute) {
     solution[0].syncStats(data);
 
     NewRouteReinsertionNeigh<1> neigh;
-    bool improved = neigh.explore(data, solution, 0);
+    bool improved = neigh.explore(data, context, solution, 0);
 
     EXPECT_FALSE(improved);
     EXPECT_EQ(solution.size(), 1);
@@ -92,7 +95,7 @@ TEST_F(NewRouteReinsertionNeighTest, MaxVehiclesReached) {
     route3.syncStats(data);
 
     NewRouteReinsertionNeigh<1> neigh;
-    bool improved = neigh.explore(data, solution, 0);
+    bool improved = neigh.explore(data, context, solution, 0);
 
     EXPECT_FALSE(improved);
     EXPECT_EQ(solution.size(), 3);

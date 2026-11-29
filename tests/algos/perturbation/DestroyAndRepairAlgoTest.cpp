@@ -4,10 +4,12 @@
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
 #include "algos/repair/IRepairAlgo.h"
 #include "data/Data.h"
+#include "data/SearchContext.h"
 
 // Mock classes
 struct MockDestroyAlgo : public DestroyAlgo {
-    std::vector<int> destroy(const EchelonData& data, EchelonSolution<int>& solution) override {
+    std::vector<int> destroy(const EchelonData& data, SearchContext& context, EchelonSolution<int>& solution
+    ) override {
         // Record call
         lastCalledEchelon = "SE";
         lastData = &data;
@@ -17,7 +19,9 @@ struct MockDestroyAlgo : public DestroyAlgo {
         return seVerticesToReturn;
     }
 
-    std::vector<FeVertex> destroy(const EchelonData& data, EchelonSolution<FeVertex>& solution) override {
+    std::vector<FeVertex> destroy(
+        const EchelonData& data, SearchContext& context, EchelonSolution<FeVertex>& solution
+    ) override {
         // Record call
         lastCalledEchelon = "FE";
         lastData = &data;
@@ -40,7 +44,10 @@ struct MockDestroyAlgo : public DestroyAlgo {
 
 struct MockRepairAlgo : public IRepairAlgo {
     void repair(
-        EchelonSolution<FeVertex>& solution, const EchelonData& data, const std::vector<int>& demands
+        EchelonSolution<FeVertex>& solution,
+        const EchelonData& data,
+        const SearchContext& context,
+        const std::vector<int>& demands
     ) override {
         // Record call
         lastCalledEchelon = "FE";
@@ -49,7 +56,12 @@ struct MockRepairAlgo : public IRepairAlgo {
         lastDemands = demands;  // Store copy of demands
     }
 
-    void repair(EchelonSolution<int>& solution, const EchelonData& data, const std::vector<int>& demands) override {
+    void repair(
+        EchelonSolution<int>& solution,
+        const EchelonData& data,
+        const SearchContext& context,
+        const std::vector<int>& demands
+    ) override {
         // Record call
         lastCalledEchelon = "SE";
         lastSeSolution = &solution;
@@ -58,9 +70,9 @@ struct MockRepairAlgo : public IRepairAlgo {
     }
 
     // Required stub implementations (not virtual)
-    Solution construct(const Data&) { return Solution(1); }
-    void completeRepair(Solution&, const Data&) {}
-    void reconstructFirstEchelon(Solution&, const Data&) {}
+    Solution construct(const Data&, const SearchContext&) { return Solution(1); }
+    void completeRepair(Solution&, const Data&, const SearchContext&) {}
+    void reconstructFirstEchelon(Solution&, const Data&, const SearchContext&) {}
 
     // Inspection members
     std::string lastCalledEchelon;
@@ -85,6 +97,7 @@ class DestroyAndRepairAlgoTest : public ::testing::Test {
     MockDestroyAlgo destroyAlgo;
     MockRepairAlgo repairAlgo;
     DestroyAndRepairAlgo perturbAlgo;
+    SearchContext context;
     const EchelonData data;
     EchelonSolution<FeVertex> feSolution;
     EchelonSolution<int> seSolution;
@@ -93,6 +106,7 @@ class DestroyAndRepairAlgoTest : public ::testing::Test {
         : destroyAlgo()
         , repairAlgo()
         , perturbAlgo(destroyAlgo, repairAlgo)
+        , context(std::ranges::iota_view{1, 2}, 50)
         , data(createSimpleData())
         , feSolution()
         , seSolution() {}
@@ -103,7 +117,7 @@ TEST_F(DestroyAndRepairAlgoTest, FirstEchelonPerturbationPassesCorrectDemands) {
     destroyAlgo.feVerticesToReturn = {FeVertex(1, 15)};  // Vertex 1 with demand 15
 
     // Execute perturbation
-    perturbAlgo.perturb(feSolution, data);
+    perturbAlgo.perturb(feSolution, context, data);
 
     // Verify destroy was called with right arguments
     EXPECT_EQ(destroyAlgo.lastCalledEchelon, "FE");
@@ -125,7 +139,7 @@ TEST_F(DestroyAndRepairAlgoTest, SecondEchelonPerturbationPassesCorrectDemands) 
     destroyAlgo.seVerticesToReturn = {1};  // Remove vertex 1
 
     // Execute perturbation
-    perturbAlgo.perturb(seSolution, data);
+    perturbAlgo.perturb(seSolution, context, data);
 
     // Verify destroy was called with right arguments
     EXPECT_EQ(destroyAlgo.lastCalledEchelon, "SE");

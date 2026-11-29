@@ -3,6 +3,7 @@
 #include "algos/destroy/RandomRouteRemoval.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"
 #include "util/RNG.h"
@@ -34,11 +35,12 @@ TEST(RandomRouteRemoval, RemovesFirstEchelonRoutes) {
 
     // Create solution with first echelon routes
     auto solution = EchelonSolution<FeVertex>();
-    solution.push_back(Route<FeVertex>(0, {FeVertex{1, 4}}));
-    solution.push_back(Route<FeVertex>(0, {FeVertex{2, 6}}));
-    solution.push_back(Route<FeVertex>(0, {FeVertex{1, 2}, FeVertex{2, 2}}));
+    solution.newRoute(0, {FeVertex{1, 4}});
+    solution.newRoute(0, {FeVertex{2, 6}});
+    solution.newRoute(0, {FeVertex{1, 2}, FeVertex{2, 2}});
 
-    remover.destroy(data, solution);
+    SearchContext context(std::ranges::iota_view{1, 3}, 50);
+    remover.destroy(data, context, solution);
 
     // Should remove 1 route (0.5 * minNbRoutes = 1)
     EXPECT_EQ(solution.size(), 2);
@@ -64,11 +66,12 @@ TEST(RandomRouteRemoval, RemovesSecondEchelonRoutes) {
 
     // Create solution with second echelon routes
     auto solution = EchelonSolution<int>();
-    solution.push_back(Route<int>(1, {3}));
-    solution.push_back(Route<int>(2, {4}));
-    solution.push_back(Route<int>(1, {3, 4}));
+    solution.newRoute(1, {3});
+    solution.newRoute(2, {4});
+    solution.newRoute(1, {3, 4});
 
-    remover.destroy(data, solution);
+    SearchContext context(std::ranges::iota_view{1, 3}, 50);
+    remover.destroy(data, context, solution);
 
     // Should remove 1 route (1.0 * minNbRoutes = 1)
     EXPECT_EQ(solution.size(), 2);
@@ -80,12 +83,13 @@ TEST(RandomRouteRemoval, HandlesEdgeCases) {
 
     // Empty solution
     auto emptySolution = EchelonSolution<int>();
-    RandomRouteRemoval(rng, 0.5).destroy(data, emptySolution);
+    SearchContext context(std::ranges::iota_view{1, 2}, 50);
+    RandomRouteRemoval(rng, 0.5).destroy(data, context, emptySolution);
     EXPECT_EQ(emptySolution.size(), 0);
 
     // Zero routes to remove
     auto zeroRemoval = EchelonSolution<int>();
-    zeroRemoval.push_back(Route<int>(0, {1}));
-    RandomRouteRemoval(rng, 0.0).destroy(data, zeroRemoval);
+    zeroRemoval.newRoute(0, {1});
+    RandomRouteRemoval(rng, 0.0).destroy(data, context, zeroRemoval);
     EXPECT_EQ(zeroRemoval.size(), 1);
 }

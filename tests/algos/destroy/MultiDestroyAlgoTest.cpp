@@ -15,13 +15,18 @@ struct MockDestroyAlgo : public DestroyAlgo {
         : seResult(std::move(seResult))
         , feResult(std::move(feResult)) {}
 
-    std::vector<int> destroy([[maybe_unused]] const EchelonData& data, [[maybe_unused]] EchelonSolution<int>& solution)
-        override {
+    std::vector<int> destroy(
+        [[maybe_unused]] const EchelonData& data,
+        [[maybe_unused]] SearchContext& context,
+        [[maybe_unused]] EchelonSolution<int>& solution
+    ) override {
         return seResult;
     }
 
     std::vector<FeVertex> destroy(
-        [[maybe_unused]] const EchelonData& data, [[maybe_unused]] EchelonSolution<FeVertex>& solution
+        [[maybe_unused]] const EchelonData& data,
+        [[maybe_unused]] SearchContext& context,
+        [[maybe_unused]] EchelonSolution<FeVertex>& solution
     ) override {
         return feResult;
     }
@@ -31,7 +36,8 @@ class MultiDestroyAlgoTest : public ::testing::Test {
    protected:
     // Initialize test data in the constructor
     MultiDestroyAlgoTest()
-        : data(initData()) {}
+        : data(initData())
+        , context(std::ranges::iota_view{1, 6}, 50) {}
 
     static EchelonData initData() {
         // Simple data with 1 depot (0), 2 satellites (1-2), and 3 customers (3-5)
@@ -62,6 +68,7 @@ class MultiDestroyAlgoTest : public ::testing::Test {
     }
 
     const EchelonData data;
+    SearchContext context;
 };
 
 TEST_F(MultiDestroyAlgoTest, EmptySolution) {
@@ -74,7 +81,7 @@ TEST_F(MultiDestroyAlgoTest, EmptySolution) {
 
     EchelonSolution<int> solution;
 
-    auto removed = multiDestroy.destroy(data, solution);
+    auto removed = multiDestroy.destroy(data, context, solution);
     EXPECT_TRUE(removed.empty());
 }
 
@@ -88,7 +95,7 @@ TEST_F(MultiDestroyAlgoTest, CombinesResults) {
     MultiDestroyAlgo multiDestroy(std::move(algos));
 
     EchelonSolution<int> solution;
-    auto removed = multiDestroy.destroy(data, solution);
+    auto removed = multiDestroy.destroy(data, context, solution);
 
     // Should combine results from both algorithms
     EXPECT_EQ(removed.size(), 4);
@@ -114,13 +121,13 @@ TEST_F(MultiDestroyAlgoTest, AppliesInOrder) {
     EchelonSolution<int> solution;
 
     // Results should preserve the order of operations
-    auto removed1 = multiDestroy1.destroy(data, solution);
+    auto removed1 = multiDestroy1.destroy(data, context, solution);
     ASSERT_EQ(removed1.size(), 3);
     EXPECT_EQ(removed1[0], 1);  // First algo's result
     EXPECT_EQ(removed1[1], 2);  // Second algo's result
     EXPECT_EQ(removed1[2], 3);  // Third algo's result
 
-    auto removed2 = multiDestroy2.destroy(data, solution);
+    auto removed2 = multiDestroy2.destroy(data, context, solution);
     ASSERT_EQ(removed2.size(), 3);
     EXPECT_EQ(removed2[0], 3);  // First algo's result
     EXPECT_EQ(removed2[1], 2);  // Second algo's result
@@ -136,7 +143,7 @@ TEST_F(MultiDestroyAlgoTest, FirstEchelonDestroy) {
     MultiDestroyAlgo multiDestroy(std::move(algos));
 
     EchelonSolution<FeVertex> solution;
-    auto removed = multiDestroy.destroy(data, solution);
+    auto removed = multiDestroy.destroy(data, context, solution);
 
     ASSERT_EQ(removed.size(), 3);
     EXPECT_EQ(removed[0].id, 1);

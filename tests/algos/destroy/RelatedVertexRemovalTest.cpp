@@ -3,6 +3,7 @@
 #include "algos/destroy/RelatedVertexRemoval.h"
 #include "data/Data.h"
 #include "data/Route.h"
+#include "data/SearchContext.h"
 #include "util/RNG.h"
 
 class RelatedVertexRemovalTest : public ::testing::Test {
@@ -10,7 +11,8 @@ class RelatedVertexRemovalTest : public ::testing::Test {
     // Initialize test data in the constructor
     RelatedVertexRemovalTest()
         : data(initData())
-        , rng(42) {}  // Fixed seed for reproducibility
+        , rng(42)  // Fixed seed for reproducibility
+        , context(std::ranges::iota_view{1, 3}, 50) {}
 
     static EchelonData initData() {
         // Setup a small problem with 1 depot (0), 2 satellites (1-2), and 3 customers (3-5)
@@ -54,6 +56,7 @@ class RelatedVertexRemovalTest : public ::testing::Test {
 
     const EchelonData data;
     RNG rng;
+    SearchContext context;
 };
 
 TEST_F(RelatedVertexRemovalTest, ConstructorValidation) {
@@ -68,7 +71,7 @@ TEST_F(RelatedVertexRemovalTest, EmptySolution) {
     RelatedVertexRemoval algo(rng, 0.4);  // Should try to remove 2 vertices (ceil(0.4 * 5))
     EchelonSolution<int> solution;
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
     EXPECT_TRUE(removed.empty());
     EXPECT_TRUE(solution.empty());
 }
@@ -96,7 +99,7 @@ TEST_F(RelatedVertexRemovalTest, RemoveVerticesFromSolution) {
     auto initialSize1 = solution[0].size();
     auto initialSize2 = solution[1].size();
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
 
     // Verify that we removed vertices that were in the solution
     EXPECT_FALSE(removed.empty());
@@ -133,7 +136,7 @@ TEST_F(RelatedVertexRemovalTest, SkipVerticesNotInSolution) {
 
     EchelonSolution<int> solution(std::move(routes));
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
 
     // Verify that we only removed vertices that were in the solution
     for (int v : removed) {
@@ -160,7 +163,7 @@ TEST_F(RelatedVertexRemovalTest, EmptyRoutesRemoval) {
 
     EchelonSolution<int> solution(std::move(routes));
 
-    auto removed = algo.destroy(data, solution);
+    auto removed = algo.destroy(data, context, solution);
 
     // If all vertices from a route were removed, that route should be removed from the solution
     for (const auto& route : solution) {

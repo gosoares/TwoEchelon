@@ -44,8 +44,9 @@ set(SPDLOG_INSTALL OFF CACHE BOOL "Don't install spdlog")
 
 # Declare all dependencies
 FetchContent_Declare(
-    argparse 
+    argparse
     GIT_REPOSITORY https://github.com/p-ranav/argparse.git
+    GIT_TAG v3.2
 )
 FetchContent_Declare(
     nlohmann_json

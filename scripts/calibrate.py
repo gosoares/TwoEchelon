@@ -70,9 +70,13 @@ def run_phase(phase: str, binary: Path, workers: int | None) -> dict[str, dict]:
 def load_phase(phase: str) -> dict[str, dict]:
     out = {}
     for name, _ in VARIANTS:
-        f = CALIB_DIR / f"calib_{phase}_{name}.json"
-        if f.exists():
-            out[name] = json.loads(f.read_text())
+        # prefer multi-seed runs (mean over seeds) when available; fall back
+        # to the single-seed files
+        for fname in (f"calib_{phase}_multi_{name}.json", f"calib_{phase}_{name}.json"):
+            f = CALIB_DIR / fname
+            if f.exists():
+                out[name] = json.loads(f.read_text())
+                break
     return out
 
 

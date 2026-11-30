@@ -90,17 +90,24 @@ void run(const Data& data, const ExecutionParameters& params) {
     RoutePools routePools;
     IteratedLocalSearchAlgo ils(rng, repair, interRVND, perturbation, routePools, context, params);
 
-    // Run ILS
-    const auto ilsTimeLimit = params.timeLimit * 0.8;  // at least 20% of time for SP
+    // Run ILS (full time budget when SP is disabled)
+    const auto ilsTimeLimit = params.runSp ? params.timeLimit * 0.8 : params.timeLimit;  // at least 20% of time for SP
     auto ilsSolution = ils.run(data, ilsTimeLimit);
     auto ilsTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);
 
-    // Run set partitioning
-    const int spTimeLimit = std::max(0, params.timeLimit - static_cast<int>(ilsTime)) / 1000;
-    SPDLOG_LOGGER_INFO(Logger::algo(), "SpTimeLimit: {} s", spTimeLimit);
-    SetPartitioning setPartitioning(data, routePools.se, ils);
-    auto spResult = setPartitioning.run(ilsSolution, spTimeLimit);
+    // Run set partitioning (optional; --no-sp skips the phase entirely)
+    SPResult spResult;
+    if (params.runSp) {
+        const int spTimeLimit = std::max(0, params.timeLimit - static_cast<int>(ilsTime)) / 1000;
+        SPDLOG_LOGGER_INFO(Logger::algo(), "SpTimeLimit: {} s", spTimeLimit);
+        SetPartitioning setPartitioning(data, routePools.se, ils);
+        spResult = setPartitioning.run(ilsSolution, spTimeLimit);
+    } else {
+        SPDLOG_LOGGER_INFO(Logger::algo(), "Skipping set partitioning (--no-sp)");
+        spResult.terminationStatus = "not_run";
+        spResult.executionTime = 0;
+    }
     auto execTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "Total Time: {} ms", execTime);
 

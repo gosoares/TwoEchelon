@@ -24,6 +24,8 @@ struct ExecutionParameters {
 
     int gracePeriodThreshold;
 
+    bool runSp = true;  ///< whether to run the set partitioning phase (--no-sp disables it)
+
     spdlog::level::level_enum logLevel;
 
     static ExecutionParameters fromArgs(int argc, const char* argv[]) {
@@ -55,6 +57,11 @@ struct ExecutionParameters {
             .default_value(50)
             .nargs(1)
             .scan<'i', int>();
+
+        program.add_argument("--no-sp")
+            .help("skip the set partitioning phase (ILS only; ILS gets the full time budget)")
+            .default_value(false)
+            .implicit_value(true);
 
         program.add_argument("--close-prob")
             .help("probability to attempt close satellite when not in grace period")
@@ -116,6 +123,7 @@ struct ExecutionParameters {
             .biasedVertexRatio = program.get<double>("--biased-ratio"),
             .closeSatelliteProbability = program.get<double>("--close-prob"),
             .gracePeriodThreshold = program.get<int>("--grace-threshold"),
+            .runSp = !program.get<bool>("--no-sp"),
             .logLevel = spdlog::level::from_str(program.get<std::string>("log-level"))
         };
     }

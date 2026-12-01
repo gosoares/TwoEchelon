@@ -17,12 +17,17 @@ class IntraTwoOptMoveTest : public ::testing::Test {
               1,      // maxVehiclesPerSource
               100,    // vehicleCapacity
               []() {  // Initialize distances with a lambda
+                  // Uniform distances among the satellite and its customers: every route
+                  // permutation has the same cost, so the two-opt moves exercised below
+                  // are cost-neutral and pass the MOVES_CHECKS guard in IMove::apply
+                  // (debug), which rejects worsening moves. These tests target move
+                  // mechanics (sequence, load, reversibility), not optimization behavior.
                   std::vector<std::vector<double>> dist(6, std::vector<double>(6, 1000.0));
-                  // Route distances (1->2->3->4)
-                  dist[1][2] = dist[2][1] = 5.0;  // s1 <-> c1
-                  dist[2][3] = dist[3][2] = 8.0;  // c1 <-> c2
-                  dist[3][4] = dist[4][3] = 6.0;  // c2 <-> c3
-                  dist[2][4] = dist[4][2] = 7.0;  // c1 <-> c3 (better than through c2)
+                  for (const auto v : {1, 2, 3, 4}) {
+                      for (const auto w : {1, 2, 3, 4}) {
+                          if (v != w) dist[v][w] = 10.0;  // s1 <-> customers
+                      }
+                  }
                   return dist;
               }(),
               std::vector<int>(6, 10),  // demands

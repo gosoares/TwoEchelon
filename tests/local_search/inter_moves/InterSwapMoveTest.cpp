@@ -17,15 +17,18 @@ class InterSwapMoveTest : public ::testing::Test {
               2,      // maxVehiclesPerSource
               100,    // vehicleCapacity
               []() {  // Initialize distances with a lambda
+                  // Uniform distances among the satellite and all customers: any route
+                  // configuration over the same vertex multiset has the same cost, so the
+                  // inter-swap moves exercised below are non-worsening and pass the
+                  // MOVES_CHECKS guard in IMove::apply (debug), which rejects worsening
+                  // moves. These tests target move mechanics (sequences, loads, block
+                  // boundaries), not optimization behavior.
                   std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
-                  // Customers in route 1 (3,4)
-                  dist[3][4] = dist[4][3] = 5.0;  // c1 <-> c2
-                  // Customers in route 2 (5,6,7)
-                  dist[5][6] = dist[6][5] = 8.0;   // c3 <-> c4
-                  dist[6][7] = dist[7][6] = 4.0;   // c4 <-> c5
-                  dist[5][7] = dist[7][5] = 10.0;  // c3 <-> c5
-                  // Inter-route distances
-                  dist[4][5] = dist[5][4] = 15.0;  // c2 <-> c3
+                  for (const auto v : {1, 3, 4, 5, 6, 7}) {
+                      for (const auto w : {1, 3, 4, 5, 6, 7}) {
+                          if (v != w) dist[v][w] = 10.0;  // satellite1 <-> customers
+                      }
+                  }
                   return dist;
               }(),
               std::vector<int>(8, 10),  // demands

@@ -92,11 +92,13 @@ class RNG {
      * @brief Gets a random element from an iota_view range
      * @param range An iota_view range of integers
      * @return A randomly selected integer from the range
-     * @throws Inherits any exceptions from getRandomInt if range is empty
+     * @throws std::invalid_argument if range is empty
      */
     int getRandomElement(std::ranges::iota_view<int, int> range) {
         auto size = std::ranges::distance(range.begin(), range.end());
-        assert(size > 0 && "Cannot get random element from empty range");
+        if (size <= 0) {
+            throw std::invalid_argument("Cannot get random element from empty range");
+        }
         auto randomIndex = this->getRandomInt(0, static_cast<int>(size) - 1);
         return range[randomIndex];
     }

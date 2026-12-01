@@ -17,10 +17,17 @@ class IntraSwapMoveTest : public ::testing::Test {
               2,      // maxVehiclesPerSource
               100,    // vehicleCapacity
               []() {  // Initialize distances with a lambda
+                  // Uniform distances among the satellite and its customers: every route
+                  // permutation has the same cost, so the swap moves exercised below are
+                  // cost-neutral and pass the MOVES_CHECKS guard in IMove::apply (debug),
+                  // which rejects worsening moves. These tests target move mechanics
+                  // (sequence, load, block handling), not optimization behavior.
                   std::vector<std::vector<double>> dist(6, std::vector<double>(6, 1000.0));
-                  dist[3][4] = dist[4][3] = 5.0;   // customer1 <-> customer2
-                  dist[4][5] = dist[5][4] = 8.0;   // customer2 <-> customer3
-                  dist[3][5] = dist[5][3] = 15.0;  // customer1 <-> customer3
+                  for (const auto v : {1, 3, 4, 5}) {
+                      for (const auto w : {1, 3, 4, 5}) {
+                          if (v != w) dist[v][w] = 10.0;  // satellite1 <-> customers
+                      }
+                  }
                   return dist;
               }(),
               std::vector<int>(6, 10),  // demands

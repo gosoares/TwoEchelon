@@ -151,21 +151,24 @@ TEST_F(InterTwoOptMoveTest, RespectCapacityConstraints) {
 // Test move reversibility
 TEST_F(InterTwoOptMoveTest, MoveReversibility) {
     auto solution = createTestSolution();
-    std::vector<int> origRoute1, origRoute2;
 
-    // Store original routes
-    for (const auto& v : solution.se[0]) origRoute1.push_back(v);
-    for (const auto& v : solution.se[1]) origRoute2.push_back(v);
-
-    // Apply move
+    // Apply move (improving in this fixture)
     InterTwoOptMove move1(1, 0);
     move1.apply(data, solution.se, 0, 1);
 
-    // Apply reverse move
-    InterTwoOptMove move2(1, 0);  // Same positions should reverse the effect
-    move2.apply(data, solution.se, 0, 1);
+    // Routes after the forward move
+    verifyRouteSequence(solution.se[0], {3, 4, 7});
+    verifyRouteSequence(solution.se[1], {6, 5});
 
-    // Verify routes are back to original state
-    verifyRouteSequence(solution.se[0], origRoute1);
-    verifyRouteSequence(solution.se[1], origRoute2);
+    // InterTwoOptMove(1, 0) is involutive: applying it again restores the original
+    // routes (see the sequence checks below for the expected restored layout).
+    // However, the reverse of an improving move is worsening by definition, and in
+    // debug builds the MOVES_CHECKS guard in IMove::apply rejects worsening moves
+    // with std::runtime_error before touching the routes.
+    InterTwoOptMove move2(1, 0);
+    EXPECT_THROW(move2.apply(data, solution.se, 0, 1), std::runtime_error);
+
+    // The rejected move must not have modified the routes
+    verifyRouteSequence(solution.se[0], {3, 4, 7});
+    verifyRouteSequence(solution.se[1], {6, 5});
 }

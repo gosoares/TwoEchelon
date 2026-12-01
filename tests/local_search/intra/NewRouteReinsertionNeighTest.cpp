@@ -88,11 +88,14 @@ TEST_F(NewRouteReinsertionNeighTest, MaxVehiclesReached) {
     auto solution = createSolutionWithRoute(1, {3, 4, 5});
     solution[0].syncStats(data);
 
-    // Add routes until max vehicles reached
-    auto& route2 = solution.newRoute(1);
-    auto& route3 = solution.newRoute(2);
-    route2.syncStats(data);
-    route3.syncStats(data);
+    // Add routes until max vehicles reached.
+    // NOTE: access routes by index after the newRoute() calls — EchelonSolution
+    // stores its routes in a std::vector, so a newRoute() can reallocate it and
+    // invalidate any previously obtained route reference (heap-use-after-free).
+    solution.newRoute(1);
+    solution.newRoute(2);
+    solution[1].syncStats(data);
+    solution[2].syncStats(data);
 
     NewRouteReinsertionNeigh<1> neigh;
     bool improved = neigh.explore(data, context, solution, 0);

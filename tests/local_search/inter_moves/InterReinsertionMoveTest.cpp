@@ -17,16 +17,19 @@ class InterReinsertionMoveTest : public ::testing::Test {
               2,      // maxVehiclesPerSource
               100,    // vehicleCapacity
               []() {  // Initialize distances with a lambda
+                  // Uniform distances among the satellite and all customers: any route
+                  // configuration over the same vertex multiset has the same cost, so the
+                  // reinsertion moves exercised below are cost-neutral and pass the
+                  // MOVES_CHECKS guard in IMove::apply (debug), which rejects worsening
+                  // moves. This also lets the reversibility test apply the reverse move
+                  // (which restores the original, cost-equal routes). These tests target
+                  // move mechanics (sequences, loads), not optimization behavior.
                   std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
-                  // Route 1: 3->4->5
-                  dist[3][4] = dist[4][3] = 5.0;   // c1 <-> c2
-                  dist[4][5] = dist[5][4] = 8.0;   // c2 <-> c3
-                  dist[3][5] = dist[5][3] = 15.0;  // c1 <-> c3 (worse than going through c2)
-                  // Route 2: 6->7
-                  dist[6][7] = dist[7][6] = 4.0;  // c4 <-> c5
-                  // Inter-route distances
-                  dist[5][6] = dist[6][5] = 3.0;  // c3 <-> c4 (good connection)
-                  dist[4][7] = dist[7][4] = 7.0;  // c2 <-> c5
+                  for (const auto v : {1, 3, 4, 5, 6, 7}) {
+                      for (const auto w : {1, 3, 4, 5, 6, 7}) {
+                          if (v != w) dist[v][w] = 10.0;  // satellite1 <-> customers
+                      }
+                  }
                   return dist;
               }(),
               std::vector<int>(8, 10),  // demands

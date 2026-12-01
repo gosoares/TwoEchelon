@@ -22,6 +22,11 @@ class NewRouteReinsertionMoveTest : public ::testing::Test {
               100,    // vehicleCapacity
               []() {  // Initialize distances with a lambda
                   std::vector<std::vector<double>> dist(6, std::vector<double>(6, 1000.0));
+                  // Real distance matrices have a zero diagonal; the block covering the
+                  // whole route leaves a residual closing edge d(source, source) in
+                  // NewRouteReinsertionMove::evaluateImpl, so it must be zero here too.
+                  dist[1][1] = 0.0;
+                  dist[2][2] = 0.0;
                   // Index 0 is depot (unused in second echelon)
                   // Satellites (1,2) to customers (3,4,5) distances
                   dist[1][3] = dist[3][1] = 15.0;  // sat1 <-> cust3

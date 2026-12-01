@@ -59,7 +59,9 @@ SCREENING: list[tuple[str, str, float]] = [
 ]
 LARGE_SETS = {"Set5", "Set6a", "Set7"}  # standard limit 900s, others 60s
 SANITY_SETS = {"Set2a", "Set2b", "Set2c", "Set3"}
-SANITY_GATE_GAP = 0.5  # % — flag if a sanity instance regresses beyond this
+SANITY_GATE_GAP = 3.0  # % — flag if a sanity instance regresses beyond this
+# (raised from 0.5% on 2026-11-30: short Tier H runs (m=3) leave 0.7-2.4% gaps
+# on sanity instances, so the old gate flagged every variant regardless)
 FAILED_GAP = 25.0     # % — gap assigned to crashed/invalid/timeout instances
 
 PROFILES = {
@@ -277,7 +279,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--level", choices=PROFILES.keys(), default="H")
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
-    parser.add_argument("--seed", type=int, nargs="+", default=[42])
+    parser.add_argument("--seed", type=int, nargs="+", default=None,
+                        help="seeds; default: [1..10] for level H (multi-seed is part of the "
+                             "Tier contract — single-seed scores are noise-dominated, "
+                             "measured 2026-11-30), [42] otherwise")
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "out" / "fitness")
     parser.add_argument("--run-id", default=None)
@@ -288,6 +293,10 @@ def main():
     # strip any leading "--" separator if present
     if variant_args and variant_args[0] == "--":
         variant_args = variant_args[1:]
+
+    seeds = args.seed if args.seed is not None else (
+        list(range(1, 11)) if args.level == "H" else [42]
+    )
 
     run_id = args.run_id or f"{args.level}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     evaluate(args.binary, args.level, variant_args, args.seed,

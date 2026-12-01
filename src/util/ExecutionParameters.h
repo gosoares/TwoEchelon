@@ -26,6 +26,12 @@ struct ExecutionParameters {
 
     bool runSp = true;  ///< whether to run the set partitioning phase (--no-sp disables it)
 
+    // Wiring switches for the (previously unwired) destroy operators.
+    // Default OFF: the default destroy mix is unchanged (see
+    // decisions/bug-destroy-ops-nao-wired in the research KB).
+    bool useRelatedDestroy = false;
+    bool useBiasedDestroy = false;
+
     spdlog::level::level_enum logLevel;
 
     static ExecutionParameters fromArgs(int argc, const char* argv[]) {
@@ -103,6 +109,16 @@ struct ExecutionParameters {
             .nargs(1)
             .scan<'g', double>();
 
+        program.add_argument("--use-related-destroy")
+            .help("wire RelatedVertexRemoval into the destroy mix (off by default)")
+            .default_value(false)
+            .implicit_value(true);
+
+        program.add_argument("--use-biased-destroy")
+            .help("wire BiasedVertexRemoval into the destroy mix (off by default)")
+            .default_value(false)
+            .implicit_value(true);
+
         try {
             program.parse_args(argc, argv);
         } catch (const std::runtime_error& err) {
@@ -124,6 +140,8 @@ struct ExecutionParameters {
             .closeSatelliteProbability = program.get<double>("--close-prob"),
             .gracePeriodThreshold = program.get<int>("--grace-threshold"),
             .runSp = !program.get<bool>("--no-sp"),
+            .useRelatedDestroy = program.get<bool>("--use-related-destroy"),
+            .useBiasedDestroy = program.get<bool>("--use-biased-destroy"),
             .logLevel = spdlog::level::from_str(program.get<std::string>("log-level"))
         };
     }

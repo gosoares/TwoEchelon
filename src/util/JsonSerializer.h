@@ -53,7 +53,9 @@ struct JsonSerializer {
             {"random_route_ratio", params.randomRouteRatio},
             {"biased_vertex_ratio", params.biasedVertexRatio},
             {"close_satellite_probability", params.closeSatelliteProbability},
-            {"grace_period_threshold", params.gracePeriodThreshold}
+            {"grace_period_threshold", params.gracePeriodThreshold},
+            {"use_related_destroy", params.useRelatedDestroy},
+            {"use_biased_destroy", params.useBiasedDestroy}
         };
 
         j["sp_result"] = {

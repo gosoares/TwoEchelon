@@ -34,11 +34,15 @@ CALIB_DIR = fitness.PROJECT_ROOT / "out" / "fitness" / "calibration"
 
 # Variants must alter search behavior WITHOUT touching profile knobs (-t/-m/-n):
 # those define the evaluation profile itself and would confound the comparison.
+# NOTE (2026-11-30): --biased-ratio and --related-ratio are parsed but NOT wired
+# into the destroy mix (src/main.cpp builds only {randomRouteRemoval,
+# closeSatellite, openSatellites, adjacentStringRemoval}) — testing them measures
+# a no-op. Variants below use only wired knobs.
 VARIANTS = [
     ("default", []),
-    ("biased-ratio-05", ["--biased-ratio", "0.5"]),
+    ("random-route-05", ["--random-route-ratio", "0.5"]),
     ("close-prob-05", ["--close-prob", "0.5"]),
-    ("destroy-mix", ["--related-ratio", "0.4", "--random-route-ratio", "0.5"]),
+    ("close-prob-01", ["--close-prob", "0.1"]),
 ]
 
 

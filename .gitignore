@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 /viz/solutions/heuristic
 /viz/solutions/uploaded/
+
+.agents/
+skills-lock.json
+opencode.json

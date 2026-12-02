@@ -299,7 +299,7 @@ def main():
     )
 
     run_id = args.run_id or f"{args.level}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    evaluate(args.binary, args.level, variant_args, args.seed,
+    evaluate(args.binary, args.level, variant_args, seeds,
              args.workers, args.out, run_id)
 
 

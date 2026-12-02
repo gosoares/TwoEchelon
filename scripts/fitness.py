@@ -59,9 +59,13 @@ SCREENING: list[tuple[str, str, float]] = [
 ]
 LARGE_SETS = {"Set5", "Set6a", "Set7"}  # standard limit 900s, others 60s
 SANITY_SETS = {"Set2a", "Set2b", "Set2c", "Set3"}
-SANITY_GATE_GAP = 3.0  # % — flag if a sanity instance regresses beyond this
-# (raised from 0.5% on 2026-11-30: short Tier H runs (m=3) leave 0.7-2.4% gaps
-# on sanity instances, so the old gate flagged every variant regardless)
+SANITY_GATE_GAP = 3.0  # % — flag if a sanity instance's MEAN gap regresses beyond this
+SANITY_GATE_MAX_SEED = 6.0  # % — catastrophic guard: any single seed beyond this flags
+# (v3, 2026-12-02: per-seed 3.0% was a hair-trigger — Set3/E-n51-k5-s40-41 sits at
+# ~2.3% mean at Tier H with seeds near 3.0%, so the per-seed rule rejected 6/6
+# improving mutations in the Shinka pilot's first batch on seed noise alone.
+# Mean-based gate keeps genuine regressions and catastrophic seeds flagged.
+# History: raised from 0.5% on 2026-11-30; per-seed 3.0% until 2026-12-02.)
 FAILED_GAP = 25.0     # % — gap assigned to crashed/invalid/timeout instances
 
 PROFILES = {
@@ -233,8 +237,12 @@ def evaluate(
     score = weighted_sum / weight_total
 
     sanity_regression = [
-        (r.sol_set, r.name) for r in results
-        if r.sol_set in SANITY_SETS and not r.failed and r.gap > SANITY_GATE_GAP
+        (sol_set, name)
+        for (sol_set, name), info in per_instance.items()
+        if sol_set in SANITY_SETS
+        and not info["failed"]
+        and (sum(info["gaps"]) / len(info["gaps"]) > SANITY_GATE_GAP
+             or max(info["gaps"]) > SANITY_GATE_MAX_SEED)
     ]
     failed = [asdict(r) for r in results if r.failed]
     peak_rss = max((r.peak_rss_mb or 0) for r in results)

@@ -56,9 +56,8 @@ struct AdjacentStringRemoval : public DestroyAlgo {
         int nbStrings = rng.getRandomInt(minNbStrings, std::floor(maxNbStrings + 1));
 
         // 3. Pre calculate each vertex route and position in route
-        std::vector<int> vertexRoute(data.destinations.back() + 1);
-        std::vector<int> vertexPos(data.destinations.back() + 1);  // vertex position in route
-        for (auto v : data.destinations) vertexRoute[v] = -1;
+        std::vector<int> vertexRoute(data.destinations.back() + 1, -1);
+        std::vector<int> vertexPos(data.destinations.back() + 1, -1);  // vertex position in route
         for (size_t r = 0; r < solution.size(); r++) {
             for (size_t pos = 0; pos < solution[r].size(); pos++) {
                 vertexRoute[solution[r].id(pos)] = static_cast<int>(r);
@@ -66,8 +65,103 @@ struct AdjacentStringRemoval : public DestroyAlgo {
             }
         }
 
-        // 4. Select a random seed vertex
-        const int seedVertex = rng.getRandomElement(data.destinations);
+        // 4. Select a seed vertex: half uniform, half detour + cross-satellite/cross-route boundary roulette
+        int seedVertex;
+        if (rng.draw(0.5)) {
+            seedVertex = rng.getRandomElement(data.destinations);
+        } else {
+            const int nD = static_cast<int>(data.destinations.size());
+            std::vector<long long> iw(std::max(1, nD), 1);
+            long long tot = 0;
+            const int vRouteSize = static_cast<int>(vertexRoute.size());
+            for (int i = 0; i < nD; i++) {
+                const int v = static_cast<int>(data.destinations[i]);
+                const int r = vertexRoute[v];
+                double w = 1.0;
+                if (r >= 0) {
+                    const int pos = vertexPos[v];
+                    // Intra-route detour including endpoint/singleton stem connections via route.source.
+                    const int p = static_cast<int>(solution[r].getPrevId(pos));
+                    const int q = static_cast<int>(solution[r].getNextId(pos));
+                    const double det = static_cast<double>(data.distances[p][v])
+                                     + static_cast<double>(data.distances[v][q])
+                                     - static_cast<double>(data.distances[p][q]);
+                    if (det > 0.0) w += std::min(det, 100.0);
+
+                    // Boundary boost: find closest routed neighbor nn != v.
+                    const auto& nbs = data.neighborsByDistance[v];
+                    const int maxScan = std::min(static_cast<int>(nbs.size()), 8);
+                    for (int k = 0; k < maxScan; k++) {
+                        const int nn = nbs[k];
+                        if (nn == v || nn < 0 || nn >= vRouteSize) continue;
+                        const int rn = vertexRoute[nn];
+                        if (rn < 0) continue;
+                        if (rn != r) {
+                            if (solution[rn].source != solution[r].source) {
+                                w *= 2.0;
+                            } else {
+                                w *= 1.4;
+                            }
+                        }
+                        break;
+                    }
+                }
+                long long wi = static_cast<long long>(w * 100.0);
+                if (wi < 1) wi = 1;
+                iw[i] = wi;
+                tot += wi;
+            }
+            if (tot <= 0) {
+                seedVertex = rng.getRandomElement(data.destinations);
+            } else {
+                const int pick = rng.getRandomInt(0, static_cast<int>(tot - 1));
+                long long acc = 0;
+                seedVertex = static_cast<int>(data.destinations[nD - 1]);
+                for (int i = 0; i < nD; i++) {
+                    acc += iw[i];
+                    if (static_cast<long long>(pick) < acc) {
+                        seedVertex = static_cast<int>(data.destinations[i]);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 4b. Occasionally perform adjacent whole-route removal (1 or 2 routes)
+        // to free full vehicle capacity and enable cross-satellite reassignment.
+        if (solution.size() >= 2 && rng.draw(0.15)) {
+            const int nbRoutesToRemove = (solution.size() >= 4 && rng.draw(0.30)) ? 2 : 1;
+            int nbRoutesRemoved = 0;
+            int lastCandidate = -1;  // dedupe consecutive candidates from the neighbor walk
+            for (int v : data.neighborsByDistance[seedVertex]) {
+                const int r = vertexRoute[v];
+                if (r == -1 || routeRuined[r] || r == lastCandidate) continue;
+
+                // Size-biased tournament: compare against the previous candidate and
+                // prefer the smaller (lower-utilization, easier-to-repair) route.
+                int chosen = r;
+                if (lastCandidate >= 0 &&
+                    solution[lastCandidate].size() <= solution[r].size()) {
+                    chosen = lastCandidate;
+                }
+                lastCandidate = r;
+
+                auto& route = solution[chosen];
+                for (size_t i = 0; i < route.size(); i++) {
+                    removedVertices.push_back(route[i]);
+                }
+                route.erase(route.begin(), route.begin() + route.size());
+                routeRuined[chosen] = true;
+                if (++nbRoutesRemoved >= nbRoutesToRemove) break;
+            }
+
+            for (int i = solution.size() - 1; i >= 0; i--) {
+                if (solution[i].empty()) {
+                    solution.removeRoute(i);
+                }
+            }
+            return removedVertices;
+        }
 
         // 5. Remove strings
         int nbRemoved = 0;
@@ -159,6 +253,7 @@ struct AdjacentStringRemoval : public DestroyAlgo {
         }
         return nbPreserve;
     }
+
 
     std::vector<FeVertex> destroy(
         const EchelonData& data, SearchContext&, EchelonSolution<FeVertex>& solution

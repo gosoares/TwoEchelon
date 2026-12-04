@@ -71,7 +71,7 @@ struct ExecutionParameters {
 
         program.add_argument("--close-prob")
             .help("probability to attempt close satellite when not in grace period")
-            .default_value(0.2)
+            .default_value(0.1)
             .nargs(1)
             .scan<'g', double>();
 
@@ -93,7 +93,7 @@ struct ExecutionParameters {
 
         program.add_argument("--related-ratio")
             .help("Ratio of related vertices to remove during perturbation")
-            .default_value(0.2)  // Same as member default
+            .default_value(0.1)  // Same as member default
             .nargs(1)
             .scan<'g', double>();
 

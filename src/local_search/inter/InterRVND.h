@@ -43,47 +43,303 @@ struct InterRVND {
     template <typename V>
     bool improve(const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution) {
         bool foundAnyImprovement = false;
-        bool improved = true;
 
-        // starting with intra rvnd in each route
-        for (size_t r = 0; r < solution.size(); ++r) {
+        // Initial intra-route RVND on every route.
+        for (int r = 0; r < static_cast<int>(solution.size()); ++r) {
             this->intraRVND.improve(data, context, solution, r);
         }
 
-        // Continue until no improvement is found in any neighborhood
-        while (improved) {
-            improved = false;
+        // A route is dirty while it may still participate in an improving move.
+        // The vector is kept in exact index correspondence with solution routes.
+        std::vector<char> dirty(solution.size(), 1);
+        std::vector<int> candidates;
+        std::vector<int> partners;
 
-            // Explore each neighborhood in a random order
-            this->rng.shuffle(this->neighborhoods.begin(), this->neighborhoods.end());
-            for (const auto& neighborhood : this->neighborhoods) {
-                // Shuffle route pairs to explore in a random order
+        // Two-tier partner prioritization. The priority tier is tried before the
+        // fallback tier, but all partners are still considered before a route is
+        // marked clean, so pair coverage is unchanged.
+        std::vector<int> hotPartners;
+        std::vector<int> coldPartners;
+        std::vector<char> prio;
+        std::vector<int> vertexToRoute;
+        bool mapStale = true;
 
-                for (auto [r1, r2] : shuffledRoutePairs(solution, neighborhood->symmetric())) {
-                    if (neighborhood->explore(data, context, solution, r1, r2)) {
-                        if (r1 > r2) std::swap(r1, r2);  // Ensure r1 < r2 for consistency
+        // Route to retry first after a successful move (localized cascade bias).
+        // Consumed at the top of the main loop; -1 means "pick randomly".
+        int forcedRoute = -1;
 
-                        // Delete route if empty after move, else apply intra-route improvement
-                        if (solution[r2].empty()) {
-                            solution.removeRoute(r2);
-                        } else {
-                            this->intraRVND.improve(data, context, solution, r2);
-                        }
+        // Keep dirty-vector bookkeeping aligned if a move inserts new routes.
+        auto syncNewRoutes = [&]() -> bool {
+            bool changed = false;
 
-                        if (solution[r1].empty()) {
-                            solution.removeRoute(r1);
-                        } else {
-                            this->intraRVND.improve(data, context, solution, r1);
-                        }
+            while (dirty.size() < solution.size()) {
+                dirty.push_back(1);
+                changed = true;
+            }
 
-                        improved = true;
-                        foundAnyImprovement = true;
-                        break;
+            if (dirty.size() != solution.size()) {
+                dirty.resize(solution.size(), 1);
+                changed = true;
+            }
+
+            if (changed) {
+                // Route insertion/removal can shift indices. Be conservative and
+                // give all routes one additional look after such a rare event.
+                for (int i = 0; i < static_cast<int>(dirty.size()); ++i) dirty[i] = 1;
+                mapStale = true;
+            }
+
+            return changed;
+        };
+
+        // Apply post-move cleanup and re-dirty the touched routes.
+        // a and b are the two routes affected by the successful inter move.
+        auto cleanupMove = [&](int a, int b) {
+            bool resetAll = syncNewRoutes();
+            mapStale = true;
+            forcedRoute = -1;
+
+            if (a > b) std::swap(a, b);
+
+            if (a == b) {
+                bool removed = false;
+
+                if (a >= 0 && a < static_cast<int>(solution.size())) {
+                    if (solution[a].empty()) {
+                        solution.removeRoute(a);
+                        if (a < static_cast<int>(dirty.size())) dirty.erase(dirty.begin() + a);
+                        removed = true;
+                    } else {
+                        this->intraRVND.improve(data, context, solution, a);
+                        if (a < static_cast<int>(dirty.size())) dirty[a] = 1;
                     }
                 }
 
-                if (improved) break;  // when improvement is found, reshuffle neighborhoods
+                if (dirty.size() != solution.size()) {
+                    dirty.resize(solution.size(), 1);
+                    resetAll = true;
+                }
+
+                if (resetAll) {
+                    for (int i = 0; i < static_cast<int>(dirty.size()); ++i) dirty[i] = 1;
+                } else if (!removed && a >= 0 && a < static_cast<int>(dirty.size()) && dirty[a]) {
+                    // Cascade: retry this route first if it is still a live candidate.
+                    forcedRoute = a;
+                }
+                return;
             }
+
+            bool removedB = false;
+            bool removedA = false;
+
+            // Remove/repair the higher-index route first so the lower index stays valid.
+            if (b >= 0 && b < static_cast<int>(solution.size())) {
+                if (solution[b].empty()) {
+                    solution.removeRoute(b);
+                    if (b < static_cast<int>(dirty.size())) dirty.erase(dirty.begin() + b);
+                    removedB = true;
+                } else {
+                    this->intraRVND.improve(data, context, solution, b);
+                }
+            }
+
+            if (a >= 0 && a < static_cast<int>(solution.size())) {
+                if (solution[a].empty()) {
+                    solution.removeRoute(a);
+                    if (a < static_cast<int>(dirty.size())) dirty.erase(dirty.begin() + a);
+                    removedA = true;
+                } else {
+                    this->intraRVND.improve(data, context, solution, a);
+                }
+            }
+
+            // Mark surviving touched routes dirty. If a lower route disappeared,
+            // the higher route's index has shifted down by one.
+            if (!removedA && a >= 0 && a < static_cast<int>(dirty.size())) dirty[a] = 1;
+            if (!removedB) {
+                int bIdx = b - (removedA ? 1 : 0);
+                if (bIdx >= 0 && bIdx < static_cast<int>(dirty.size())) dirty[bIdx] = 1;
+            }
+
+            if (dirty.size() != solution.size()) {
+                dirty.resize(solution.size(), 1);
+                resetAll = true;
+            }
+
+            if (resetAll) {
+                for (int i = 0; i < static_cast<int>(dirty.size()); ++i) dirty[i] = 1;
+            } else {
+                // Cascade: retry the surviving touched route first (prefer the
+                // lower index, which just received intra polish).
+                if (!removedA && a >= 0 && a < static_cast<int>(dirty.size()) && dirty[a]) {
+                    forcedRoute = a;
+                } else if (!removedB) {
+                    int bIdx = b - (removedA ? 1 : 0);
+                    if (bIdx >= 0 && bIdx < static_cast<int>(dirty.size()) && dirty[bIdx]) {
+                        forcedRoute = bIdx;
+                    }
+                }
+            }
+        };
+
+        while (true) {
+            if (syncNewRoutes()) forcedRoute = -1;
+
+            // Choose a random dirty route.
+            candidates.clear();
+            const int R = static_cast<int>(solution.size());
+            for (int i = 0; i < R; ++i) {
+                if (i < static_cast<int>(dirty.size()) && dirty[i] && !solution[i].empty()) {
+                    candidates.push_back(i);
+                }
+            }
+            if (candidates.empty()) break;
+
+            // Prefer the forced cascade route when it is still dirty; this
+            // exploits freshly freed slack/geometry right after a move.
+            int r;
+            if (forcedRoute >= 0 &&
+                forcedRoute < R &&
+                forcedRoute < static_cast<int>(dirty.size()) &&
+                dirty[forcedRoute] &&
+                !solution[forcedRoute].empty()) {
+                r = forcedRoute;
+            } else {
+                this->rng.shuffle(candidates.begin(), candidates.end());
+                r = candidates.front();
+            }
+            forcedRoute = -1;
+
+            // Two-tier partner prioritization for many-route solutions: partners
+            // that share r's source, are infeasible, or hold one of r's closest
+            // vertices are tried before the remaining fallback partners. Small
+            // solutions skip this entirely. The fallback tier is always explored
+            // before r is marked clean, so pairwise coverage is unchanged.
+            const bool useTiers = R > 8;
+            if (useTiers) {
+                if (mapStale) {
+                    // Rebuild the vertex -> route index map (lazily sized by vertex id).
+                    for (size_t i = 0; i < vertexToRoute.size(); ++i) vertexToRoute[i] = -1;
+                    for (int ri = 0; ri < R; ++ri) {
+                        const int len = static_cast<int>(solution[ri].size());
+                        for (int i = 0; i < len; ++i) {
+                            const int vid = solution[ri].id(i);
+                            if (vid < 0) continue;
+                            if (vid >= static_cast<int>(vertexToRoute.size())) {
+                                vertexToRoute.resize(static_cast<size_t>(vid) + 1, -1);
+                            }
+                            vertexToRoute[static_cast<size_t>(vid)] = ri;
+                        }
+                    }
+                    mapStale = false;
+                }
+
+                prio.assign(static_cast<size_t>(R), 0);
+                const bool rInfeasible = !solution[r].isFeasible();
+                for (int p = 0; p < R; ++p) {
+                    if (p == r) continue;
+                    if (rInfeasible || !solution[p].isFeasible() || solution[p].source == solution[r].source) {
+                        prio[p] = 1;
+                    }
+                }
+
+                // Granular closeness: flag partners containing one of r's nearest vertices.
+                const int rLen = static_cast<int>(solution[r].size());
+                const int nbrTables = static_cast<int>(data.neighborsByDistance.size());
+                for (int i = 0; i < rLen; ++i) {
+                    const int vid = solution[r].id(i);
+                    if (vid < 0 || vid >= nbrTables) continue;
+                    const auto& nbrs = data.neighborsByDistance[static_cast<size_t>(vid)];
+                    size_t lim = nbrs.size();
+                    if (lim > 12) lim = 12;
+                    for (size_t k = 0; k < lim; ++k) {
+                        const int nv = static_cast<int>(nbrs[k]);
+                        if (nv < 0 || nv >= static_cast<int>(vertexToRoute.size())) continue;
+                        const int pr = vertexToRoute[static_cast<size_t>(nv)];
+                        if (pr >= 0 && pr < R && pr != r) prio[pr] = 1;
+                    }
+                }
+            }
+
+            bool routeImproved = false;
+            int touchedA = -1;
+            int touchedB = -1;
+
+            // Randomize neighborhood order for this route.
+            this->rng.shuffle(this->neighborhoods.begin(), this->neighborhoods.end());
+
+            for (const auto& neighborhood : this->neighborhoods) {
+                partners.clear();
+                const int Rnow = static_cast<int>(solution.size());
+
+                // Only clean partners must be checked here. If a partner is still
+                // dirty, it will test this route when it is processed. This avoids
+                // checking the same route pair twice in the same descent phase.
+                for (int p = 0; p < Rnow; ++p) {
+                    if (p == r) continue;
+                    if (p < static_cast<int>(dirty.size()) && dirty[p]) continue;
+                    if (solution[p].empty()) continue;
+                    partners.push_back(p);
+                }
+
+                if (partners.empty()) continue;
+
+                if (useTiers) {
+                    // Split into a priority tier and a fallback tier, shuffle each
+                    // on its own, and try the priority tier first.
+                    hotPartners.clear();
+                    coldPartners.clear();
+                    for (int p : partners) {
+                        if (p >= 0 && p < static_cast<int>(prio.size()) && prio[p]) {
+                            hotPartners.push_back(p);
+                        } else {
+                            coldPartners.push_back(p);
+                        }
+                    }
+
+                    if (!hotPartners.empty()) this->rng.shuffle(hotPartners.begin(), hotPartners.end());
+                    if (!coldPartners.empty()) this->rng.shuffle(coldPartners.begin(), coldPartners.end());
+
+                    partners.clear();
+                    partners.insert(partners.end(), hotPartners.begin(), hotPartners.end());
+                    partners.insert(partners.end(), coldPartners.begin(), coldPartners.end());
+                } else {
+                    this->rng.shuffle(partners.begin(), partners.end());
+                }
+
+                for (int p : partners) {
+                    if (r >= static_cast<int>(solution.size()) || p >= static_cast<int>(solution.size())) continue;
+                    if (r == p || solution[r].empty() || solution[p].empty()) continue;
+
+                    if (neighborhood->explore(data, context, solution, r, p)) {
+                        touchedA = r;
+                        touchedB = p;
+                        routeImproved = true;
+                        break;
+                    }
+
+                    if (!neighborhood->symmetric()) {
+                        if (neighborhood->explore(data, context, solution, p, r)) {
+                            touchedA = p;
+                            touchedB = r;
+                            routeImproved = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (routeImproved) break;
+            }
+
+            if (routeImproved) {
+                cleanupMove(touchedA, touchedB);
+                foundAnyImprovement = true;
+                continue;
+            }
+
+            // No improving move involving r exists against currently clean routes.
+            // Any still-dirty partner will initiate the missing pair checks later.
+            if (r >= 0 && r < static_cast<int>(dirty.size())) dirty[r] = 0;
         }
 
         return foundAnyImprovement;

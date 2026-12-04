@@ -20,6 +20,7 @@
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
+#include "local_search/inter/InterSwapStarNeigh.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
 #include "local_search/inter/InterSwapNeigh.h"
 #include "local_search/inter/InterTwoOptNeigh.h"
@@ -86,6 +87,7 @@ void run(const Data& data, const ExecutionParameters& params) {
     interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
     interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<3>>());
     interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
+    interNeighs.emplace_back(std::make_unique<InterSwapStarNeigh>());
 
     IntraRVND intraRVND(rng, intraNeighs);
     InterRVND interRVND(rng, interNeighs, intraRVND);

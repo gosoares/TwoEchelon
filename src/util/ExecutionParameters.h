@@ -71,7 +71,7 @@ struct ExecutionParameters {
 
         program.add_argument("--close-prob")
             .help("probability to attempt close satellite when not in grace period")
-            .default_value(0.2)
+            .default_value(0.1)
             .nargs(1)
             .scan<'g', double>();
 

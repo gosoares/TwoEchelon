@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""One-time proxy calibration for the fitness evaluator (project-state 4.3).
+"""One-time proxy calibration for the fitness evaluator.
 
 Question it answers: does the fast proxy ranking (Tier H) agree with the
-reference ranking (standard limits, SP on)? If yes, the evolutionary loop can
+reference ranking (standard limits, SP on)? If yes, the search can
 trust the proxy to select candidates; if not, the screening profile needs
-adjustment before any campaign starts.
+adjustment before any experiment starts.
 
 Method: run a small set of genuinely different solver variants (parameter
 changes that alter search trajectories, not profile knobs) in both modes and
@@ -134,7 +134,7 @@ def make_report() -> dict:
             + ("Proxy ranking matches the reference ranking: the fast tier is "
                "valid for candidate selection." if rho >= 0.95 else
                "Rankings disagree: adjust screening profile (more instances, "
-               "seeds, or time) and recalibrate before starting campaigns.")
+               "seeds, or time) and recalibrate before starting experiments.")
         ),
     }
     out = CALIB_DIR / "report.json"

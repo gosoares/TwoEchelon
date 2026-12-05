@@ -8,7 +8,7 @@ contract: changing them requires recalibration (see calibrate.py).
 
 Levels:
   H   heuristic-only tier: fast flags + --no-sp (for changes to ILS components)
-  S   SP tier: fast flags with SP enabled (for SP-affecting mutations); adds
+  S   SP tier: fast flags with SP enabled (for SP-affecting changes); adds
       SP status/time and RSS peak to the diagnostics
   ref reference profile: standard literature limits (60s small / 900s large),
       SP on, solver defaults (used by calibration and final validation)

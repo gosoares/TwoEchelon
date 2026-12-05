@@ -21,7 +21,7 @@
  * This skeleton is a CORRECT but deliberately simple implementation:
  * granular partner filter (K nearest), exact simulation of both routes for
  * every candidate (vector copies, full reinsertion scans). Possible
- * speed-ups: (top-3 reinsertion candidates, delta evaluation,
+ * speed-ups (top-3 reinsertion candidates, delta evaluation,
  * polar-sector route filtering).
  */
 struct InterSwapStarNeigh : public InterNeighborhood {

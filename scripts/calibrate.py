@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-time proxy calibration for the fitness evaluator .
+"""One-time proxy calibration for the fitness evaluator.
 
 Question it answers: does the fast proxy ranking (Tier H) agree with the
 reference ranking (standard limits, SP on)? If yes, the search can

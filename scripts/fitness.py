@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Fast fitness evaluator for the 2ECVRP research loop (cascade tiers H/S/ref).
+"""Fast fitness evaluator for the 2ECVRP solver (cascade tiers H/S/ref).
 
 Turns a solver variant into a scalar score plus per-instance diagnostics.
-Deterministic contract (project-state.md section 4.3): fixed screening set,
+Deterministic contract: fixed screening set,
 fixed seeds and flags. The screening list and weights below ARE the Tier
 contract: changing them requires recalibration (see calibrate.py).
 
 Levels:
-  H   heuristic-only tier: fast flags + --no-sp (for mutations to ILS components)
+  H   heuristic-only tier: fast flags + --no-sp (for changes to ILS components)
   S   SP tier: fast flags with SP enabled (for SP-affecting mutations); adds
       SP status/time and RSS peak to the diagnostics
   ref reference profile: standard literature limits (60s small / 900s large),
-      SP on, solver defaults (used by calibration, not by the evolutionary loop)
+      SP on, solver defaults (used by calibration and final validation)
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ SANITY_GATE_GAP = 3.0  # % — flag if a sanity instance's MEAN gap regresses be
 SANITY_GATE_MAX_SEED = 6.0  # % — catastrophic guard: any single seed beyond this flags
 # (v3, 2026-12-02: per-seed 3.0% was a hair-trigger — Set3/E-n51-k5-s40-41 sits at
 # ~2.3% mean at Tier H with seeds near 3.0%, so the per-seed rule rejected 6/6
-# improving mutations in the Shinka pilot's first batch on seed noise alone.
+# improving changes in an early batch on seed noise alone.
 # Mean-based gate keeps genuine regressions and catastrophic seeds flagged.
 # History: raised from 0.5% on 2026-11-30; per-seed 3.0% until 2026-12-02.)
 FAILED_GAP = 25.0     # % — gap assigned to crashed/invalid/timeout instances

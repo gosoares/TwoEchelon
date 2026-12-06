@@ -4,8 +4,8 @@ Guidance for AI coding agents working in this repository. Read `README.md` for t
 overview. If the basic-memory MCP server is available, the project's research knowledge base is
 reachable only through it: discover the project with `bm_project(command='list')` (project
 `2ecvrp`) and read the state document **first** — it holds the current project state, running
-experiments, and decisions (note title: "Estado do Projeto — 2E-VRP Research Loop", permalink
-`2ecvrp/project-state`).
+experiments, and decisions (note title:
+"Project State — 2E-VRP Research Loop", permalink `2ecvrp/project-state`).
 
 ## What this is
 
@@ -21,14 +21,14 @@ The research knowledge base is a Basic Memory project reachable **only through t
 files on disk, with no exceptions (including the state document). Discover it with
 `bm_project(command='list')` (project `2ecvrp`); conventions live in its `home` note:
 `lit/` per-paper memos (the retrievable unit of literature knowledge), `log/` the experiment
-journal, `decisions/` ADRs, `proposals/` method hypotheses. The state document (note "Estado do
-Projeto — 2E-VRP Research Loop") holds consolidated project state.
+journal, `decisions/` ADRs, `proposals/` method hypotheses. The state document (note "Project
+State — 2E-VRP Research Loop") holds consolidated project state.
 
 Session protocol: (1) start by `bm_read` of the state document and `bm_search` for the task's
 topic; (2) write reusable knowledge (experiment results, paper syntheses, decisions) to the KB
 via `bm_write` as you produce it — raw outputs stay in `out/`, the KB holds syntheses and
-pointers; (3) end by updating the state document's changelog via `bm_edit` and, for substantive
-work, a `log/` note.
+pointers; (3) end by appending to the changelog (note `log/project-changelog`) via `bm_edit`, updating the
+state document when the current state changes and, for substantive work, adding a `log/` note.
 
 ## Commands
 

@@ -132,26 +132,16 @@ struct AdjacentStringRemoval : public DestroyAlgo {
         if (solution.size() >= 2 && rng.draw(0.15)) {
             const int nbRoutesToRemove = (solution.size() >= 4 && rng.draw(0.30)) ? 2 : 1;
             int nbRoutesRemoved = 0;
-            int lastCandidate = -1;  // dedupe consecutive candidates from the neighbor walk
             for (int v : data.neighborsByDistance[seedVertex]) {
                 const int r = vertexRoute[v];
-                if (r == -1 || routeRuined[r] || r == lastCandidate) continue;
+                if (r == -1 || routeRuined[r]) continue;
 
-                // Size-biased tournament: compare against the previous candidate and
-                // prefer the smaller (lower-utilization, easier-to-repair) route.
-                int chosen = r;
-                if (lastCandidate >= 0 &&
-                    solution[lastCandidate].size() <= solution[r].size()) {
-                    chosen = lastCandidate;
-                }
-                lastCandidate = r;
-
-                auto& route = solution[chosen];
+                auto& route = solution[r];
                 for (size_t i = 0; i < route.size(); i++) {
                     removedVertices.push_back(route[i]);
                 }
                 route.erase(route.begin(), route.begin() + route.size());
-                routeRuined[chosen] = true;
+                routeRuined[r] = true;
                 if (++nbRoutesRemoved >= nbRoutesToRemove) break;
             }
 

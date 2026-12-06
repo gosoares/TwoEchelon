@@ -64,6 +64,14 @@ target_link_libraries(ValidatorsTest GTest::gtest_main GTest::gtest spdlog::spdl
 gtest_discover_tests(ValidatorsTest)
 
 # RandomRouteRemoval test
+add_executable(AdjacentStringRemovalTest 
+    algos/destroy/AdjacentStringRemovalTest.cpp
+    ../src/util/RNG.cpp
+)
+target_include_directories(AdjacentStringRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(AdjacentStringRemovalTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
+gtest_discover_tests(AdjacentStringRemovalTest)
+
 add_executable(RandomRouteRemovalTest 
     algos/destroy/RandomRouteRemovalTest.cpp
     ../src/util/RNG.cpp

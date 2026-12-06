@@ -42,52 +42,103 @@ Solution IteratedLocalSearchAlgo::run(const Data& data, int timeLimit) {
 Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& currentSolution, int timeLimit) {
     Solution bestSolution = currentSolution;
     SPDLOG_LOGGER_DEBUG(Logger::algo(), "Initial solution: {}", currentSolution.costViol);
-
     // Reset context state at the start of each outer iteration
     this->context.openAllSatellites();
     this->context.iterationsWithoutImprovement = 0;
     this->context.iterationsSinceGraceTrigger = 0;
-
-    while (this->context.iterationsWithoutImprovement < this->maxNoImprovementIterations &&
+    // Acceptance parameters (threshold accepting with geometric, time-driven cooling)
+    const double t0Rel = 4e-3;    // initial temperature relative to the cost scale
+    const double tfRel = 1e-5;    // final temperature relative to the cost scale
+    const double coolExp = 1.3;   // time-curve exponent
+    const int baseResetPeriod = std::max(40, this->maxNoImprovementIterations / 6);  // reset-to-best period
+    int resetPeriod = baseResetPeriod;
+    int sinceReset = 0;
+    int sinceResetTotal = 1000000;  // iterations since the last reset-to-best (large: no reheating at start)
+    bool havePrev = false;
+    Solution incumbent = currentSolution;  // accepted local optimum used for rollback
+    CostViol prevCV = CostViol::infinite();  // cost of the incumbent after the previous local search
+    while (this->context.iterationsWithoutImprovement <
+               static_cast<int>(this->maxNoImprovementIterations *
+                                (1.0 + 6.0 * std::min(1.0, static_cast<double>(data.elapsedTime()) /
+                                                               std::max(1, timeLimit)))) &&
            data.elapsedTime() < timeLimit) {
         // Perform local search on the second echelon routes
         this->localSearchAlgo.improve(data.se, context, currentSolution.se);
-
         // Reconstruct first echelon routes and improve them
         this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
         this->localSearchAlgo.improve(data.fe, context, currentSolution.fe);
         currentSolution.syncStats();
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);
-
         // --- Check for Improvement ---
+        bool newBest = false;
         if (currentSolution.costViol < bestSolution.costViol) {
             SPDLOG_LOGGER_DEBUG(Logger::algo(), "Found better solution: {}", currentSolution.costViol);
             bestSolution = currentSolution;
             context.iterationsWithoutImprovement = 0;  // Reset stagnation counter
-
+            sinceReset = 0;
+            newBest = true;
             routePools.push(bestSolution);  // Store the best solution in the route pools
         } else {
-            // --- No Improvement Found ---
             context.iterationsWithoutImprovement++;  // Increment stagnation counter
-
-            SPDLOG_LOGGER_DEBUG(
-                Logger::algo(),
-                "No improv: {}/{}, Grace counter: {}",
-                context.iterationsWithoutImprovement,
-                this->maxNoImprovementIterations,
-                context.iterationsSinceGraceTrigger
-            );
+            sinceReset++;
         }
-
 #ifdef VALIDATE_SOLUTIONS
         Validators::validateSolution(currentSolution, data);
 #endif
-
         context.iterationsSinceGraceTrigger++;  // Increment grace trigger counter
-
+        bool changed = true;  // whether the incumbent must be refreshed
+        // --- Acceptance: compare the new local optimum with the previous incumbent ---
+        if (!newBest && havePrev) {
+            const CostViol& nv = currentSolution.costViol;
+            bool accept;
+            if (nv.violation != prevCV.violation) {
+                accept = nv.violation < prevCV.violation;
+            } else if (nv.cost <= prevCV.cost + CostViol::EPSILON) {
+                accept = true;
+            } else {
+                double frac = static_cast<double>(data.elapsedTime()) / std::max(1, timeLimit);
+                frac = std::min(1.0, std::max(0.0, frac));
+                double scale = std::max(1.0, bestSolution.costViol.cost);
+                double temp = scale * t0Rel * std::pow(tfRel / t0Rel, std::pow(frac, coolExp));
+                if (sinceResetTotal < 8) {
+                    temp *= 2.0;  // strong reheating right after a reset
+                } else if (sinceResetTotal < 20) {
+                    temp *= 1.5;  // mild reheating
+                }
+                double prob = std::exp(-(nv.cost - prevCV.cost) / temp);
+                accept = this->rng.draw(prob);
+            }
+            if (!accept) {
+                // Roll back to the previous accepted incumbent
+                currentSolution = incumbent;
+                changed = false;
+            } else if (nv.violation == bestSolution.costViol.violation &&
+                       nv.cost <= bestSolution.costViol.cost * 1.003) {
+                // Near-best accepted optimum: keep its routes for the set-partitioning pool
+                routePools.push(currentSolution);
+            }
+        }
+        // Periodic reset of the incumbent to the best solution; period shrinks late in the run (intensification)
+        {
+            double fr = std::min(1.0, static_cast<double>(data.elapsedTime()) / std::max(1, timeLimit));
+            resetPeriod = std::max(25, static_cast<int>(baseResetPeriod * (1.0 - 0.5 * fr)));
+        }
+        sinceResetTotal++;
+        if (sinceReset >= resetPeriod) {
+            currentSolution = bestSolution;
+            sinceReset = 0;
+            sinceResetTotal = 0;
+            context.iterationsSinceGraceTrigger = 0;
+            changed = true;
+        }
+        if (changed) {
+            incumbent = currentSolution;
+        }
+        prevCV = currentSolution.costViol;
+        havePrev = true;
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
         this->perturbationAlgo.perturb(currentSolution.se, context, data.se);
     }
-
     return bestSolution;
 }
+

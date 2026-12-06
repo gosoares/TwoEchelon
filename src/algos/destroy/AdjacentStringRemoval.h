@@ -230,7 +230,6 @@ struct AdjacentStringRemoval : public DestroyAlgo {
                 }
             }
 
-            nbRemoved++;
             if (++nbRemoved >= nbStrings) break;  // stop if enough strings removed
             routeRuined[vertexRoute[v]] = true;   // mark route as ruined before changing vertexRoute
             vertexRoute[v] = -1;                  // mark vertex as removed

@@ -24,20 +24,30 @@ void IRepairAlgo::completeRepair(Solution& solution, const Data& data, const Sea
 void IRepairAlgo::reconstructFirstEchelon(Solution& solution, const Data& data, const SearchContext& context) {
     solution.syncSatelliteDemands();
     solution.fe.clear();
-    // Create back-and-forth full-truckload routes for each satellite that has demand bigger than vehicle capacity
-    std::vector<int> demands = solution.satelliteDemands;
     const auto& feData = data.fe;
-    for (auto satellite : data.satellites) {
-        while (demands[satellite] > feData.vehicleCapacity) {
-            solution.fe.newRoute(0, std::vector<FeVertex>{FeVertex(satellite, feData.vehicleCapacity)});
-            solution.fe.back().syncStats(data.fe);
-            demands[satellite] -= feData.vehicleCapacity;
+
+    long long total = 0;
+    for (const int satellite : data.satellites) total += solution.satelliteDemands[satellite];
+
+    // Fleet too small for the total demand: greedy insertion minimises the violation
+    if (total > static_cast<long long>(feData.vehicleCapacity) * feData.nbVehicles) {
+        std::vector<int> demands = solution.satelliteDemands;
+        for (const int satellite : data.satellites) {
+            // back-and-forth full truckloads for demands above the vehicle capacity
+            while (demands[satellite] > feData.vehicleCapacity) {
+                solution.fe.newRoute(0, std::vector<FeVertex>{FeVertex{satellite, feData.vehicleCapacity}});
+                solution.fe.back().syncStats(feData);
+                demands[satellite] -= feData.vehicleCapacity;
+            }
         }
+        repair(solution.fe, feData, context, demands);
+        return;
     }
 
-    // repair first echelon routes with remaining demand
-    // Pass the calculated remaining demands and a default context
-    repair(solution.fe, data.fe, context, demands);
+    for (const auto& stops : firstEchelonSplit.solve(feData, solution.satelliteDemands)) {
+        solution.fe.newRoute(0, std::vector<FeVertex>(stops));
+        solution.fe.back().syncStats(feData);
+    }
 }
 
 std::vector<FeVertex> IRepairAlgo::getMissingVertices(

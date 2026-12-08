@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "algos/repair/FirstEchelonSplit.h"
 #include "data/Data.h"
 #include "data/EchelonData.h"
 #include "data/SearchContext.h"
@@ -37,19 +38,22 @@ struct IRepairAlgo {
 
     /**
      * @brief Repairs an existing solution by inserting unassigned vertices.
-     * First repairs second echelon routes, then creates full-truckload routes for
-     * satellites with excess demand, and finally repairs first echelon routes.
+     * First repairs second echelon routes, then rebuilds the first echelon.
      */
     void completeRepair(Solution& solution, const Data& data, const SearchContext& context);
 
     /**
-     * @brief Repairs the first echelon routes by first creating full-truckload routes for
-     * satellites with excess demand, them calling the general repair method.
+     * @brief Rebuilds the first echelon routes for the current satellite demands with
+     * FirstEchelonSplit. If the demand exceeds the fleet capacity, falls back to full-truckload
+     * routes plus the general repair method, which minimises the violation.
      * @param solution Solution to be repaired
      * @param data Data specific to the echelon
      * @param context The current search context (e.g., closed satellites)
      */
     void reconstructFirstEchelon(Solution& solution, const Data& data, const SearchContext& context);
+
+   private:
+    FirstEchelonSplit firstEchelonSplit;
 
    protected:
     /**

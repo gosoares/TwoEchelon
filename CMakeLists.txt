@@ -85,6 +85,7 @@ set(ALGORITHMS
     
     src/algos/repair/IRepairAlgo.h src/algos/repair/IRepairAlgo.cpp
     src/algos/repair/CheapestInsertionRepair.h
+    src/algos/repair/FirstEchelonSplit.h
     src/algos/repair/GreedyInsertionWithBlinks.h
     
     src/algos/destroy/DestroyAlgo.h

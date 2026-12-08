@@ -53,6 +53,12 @@ target_include_directories(CheapestInsertionRepairTest PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(CheapestInsertionRepairTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(CheapestInsertionRepairTest)
 
+# FirstEchelonSplit test
+add_executable(FirstEchelonSplitTest algos/repair/FirstEchelonSplitTest.cpp)
+target_include_directories(FirstEchelonSplitTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(FirstEchelonSplitTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
+gtest_discover_tests(FirstEchelonSplitTest)
+
 # Validators test
 add_executable(ValidatorsTest 
     util/ValidatorsTest.cpp 

@@ -59,7 +59,7 @@ class InterTwoOptNeigh : public InterNeighborhood {
 
     template <typename V>
     inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
-        auto &route1 = sol[r1], route2 = sol[r2];          // Get the routes to explore
+        auto &route1 = sol[r1], &route2 = sol[r2];          // Get the routes to explore
         if (route1.source != route2.source) return false;  // Only consider routes from the same source
 
         CostViol bestCost = route1.costViol + route2.costViol;

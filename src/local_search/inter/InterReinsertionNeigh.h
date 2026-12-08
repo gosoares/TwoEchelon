@@ -50,7 +50,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      */
     template <typename V>
     inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
-        auto &route1 = sol[r1], route2 = sol[r2];  // Get the routes to explore
+        auto &route1 = sol[r1], &route2 = sol[r2];  // Get the routes to explore
 
         CostViol bestCost = route1.costViol + route2.costViol;           // Initialize with current cost
         InterReinsertionMove<B> bestMove(INVALID_INDEX, INVALID_INDEX);  // Initialize best move

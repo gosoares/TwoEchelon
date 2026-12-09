@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fast fitness evaluator for the 2ECVRP solver (cascade tiers H/S/ref).
+"""Fast fitness evaluator for the 2ECVRP solver (cascade tiers H/S/ref, holdout X).
 
 Turns a solver variant into a scalar score plus per-instance diagnostics.
 Deterministic contract: fixed screening set,
@@ -12,6 +12,9 @@ Levels:
       SP status/time and RSS peak to the diagnostics
   ref reference profile: standard literature limits (60s small / 900s large),
       SP on, solver defaults (used by calibration and final validation)
+  X   holdout: the S profile on 40 instances that are NOT in the screening set
+      (a fixed stratified sample of the other sets, equal weights), to check
+      that a change generalises beyond the 18 screening instances
 """
 from __future__ import annotations
 
@@ -57,6 +60,52 @@ SCREENING: list[tuple[str, str, float]] = [
     ("Set7", "2e-200-15-2a", 3.0),
     ("Set7", "2e-200-15-4a", 3.0),
 ]
+# --- Holdout set (level X) ------------------------------------------------------
+# Fixed stratified sample (random.Random(2026) per set, sorted names) of instances
+# outside SCREENING and outside Set6b; equal weights. Used only to check that a
+# change generalises; never to select among variants.
+HOLDOUT: list[tuple[str, str, float]] = [
+    ("Set2a", "E-n22-k4-s11-12", 1.0),
+    ("Set2a", "E-n22-k4-s9-19", 1.0),
+    ("Set2b", "E-n51-k5-s11-19-27-47", 1.0),
+    ("Set2b", "E-n51-k5-s6-12", 1.0),
+    ("Set2b", "E-n51-k5-s6-12-32-37", 1.0),
+    ("Set2c", "E-n51-k5-s4-46", 1.0),
+    ("Set2c", "E-n51-k5-s6-12", 1.0),
+    ("Set2c", "E-n51-k5-s6-12-32-37", 1.0),
+    ("Set3", "E-n51-k5-s12-43", 1.0),
+    ("Set3", "E-n51-k5-s13-19", 1.0),
+    ("Set3", "E-n51-k5-s13-44", 1.0),
+    ("Set3", "E-n51-k5-s39-41", 1.0),
+    ("Set4a", "Instance50-1", 1.0),
+    ("Set4a", "Instance50-14", 1.0),
+    ("Set4a", "Instance50-16", 1.0),
+    ("Set4a", "Instance50-23", 1.0),
+    ("Set4a", "Instance50-47", 1.0),
+    ("Set4b", "Instance50-1", 1.0),
+    ("Set4b", "Instance50-15", 1.0),
+    ("Set4b", "Instance50-26", 1.0),
+    ("Set4b", "Instance50-36", 1.0),
+    ("Set4b", "Instance50-9", 1.0),
+    ("Set5", "100-5-1b", 1.0),
+    ("Set5", "100-5-2b", 1.0),
+    ("Set5", "200-10-1b", 1.0),
+    ("Set5", "200-10-2b", 1.0),
+    ("Set5", "200-10-3b", 1.0),
+    ("Set6a", "A-n76-5", 1.0),
+    ("Set6a", "B-n101-4", 1.0),
+    ("Set6a", "B-n51-4", 1.0),
+    ("Set6a", "B-n51-5", 1.0),
+    ("Set7", "2e-100-5-3c", 1.0),
+    ("Set7", "2e-100-5-4a", 1.0),
+    ("Set7", "2e-300-10-1a", 1.0),
+    ("Set7", "2e-300-10-1b", 1.0),
+    ("Set7", "2e-300-10-2a", 1.0),
+    ("Set7", "2e-300-10-4c", 1.0),
+    ("Set7", "2e-300-15-1b", 1.0),
+    ("Set7", "2e-300-15-1c", 1.0),
+    ("Set7", "2e-300-15-3b", 1.0),
+]
 LARGE_SETS = {"Set5", "Set6a", "Set7"}  # standard limit 900s, others 60s
 SANITY_SETS = {"Set2a", "Set2b", "Set2c", "Set3"}
 SANITY_GATE_GAP = 3.0  # % — flag if a sanity instance's MEAN gap regresses beyond this
@@ -78,6 +127,12 @@ PROFILES = {
         "flags": ["-t", "60", "-m", "3", "-n", "100"],
         "workers": 3,       # memory-bound: SP over pools from ~48s ILS
         "timeout_margin": 90,
+    },
+    "X": {
+        "flags": ["-t", "60", "-m", "3", "-n", "100"],
+        "workers": 3,
+        "timeout_margin": 90,
+        "instances": "HOLDOUT",
     },
     "ref": {
         "flags": [],        # standard limits per size, SP on, solver defaults
@@ -199,8 +254,9 @@ def evaluate(
     nb_workers = workers or profile["workers"]
     load_bks_cache.update(load_bks())
 
+    instance_list = HOLDOUT if profile.get("instances") == "HOLDOUT" else SCREENING
     jobs = []
-    for sol_set, name, weight in SCREENING:
+    for sol_set, name, weight in instance_list:
         base_flags = list(profile["flags"])
         if profile.get("per_size_limit"):
             t = 900 if sol_set in LARGE_SETS else 60
@@ -254,7 +310,7 @@ def evaluate(
         "seeds": seeds,
         "binary": str(binary),
         "score": score,                       # weighted mean gap % (lower = better)
-        "nb_instances": len(SCREENING),
+        "nb_instances": len(instance_list),
         "nb_failed": len(failed),
         "peak_rss_mb": peak_rss,
         "sanity_regression": sanity_regression,  # non-empty => review before trusting

@@ -69,7 +69,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
                static_cast<int>(this->maxNoImprovementIterations *
                                 (1.0 + 6.0 * std::min(1.0, static_cast<double>(data.elapsedTime()) /
                                                                std::max(1, timeLimit)))) &&
-           data.elapsedTime() < timeLimit) {
+           data.elapsedTime() < std::min(timeLimit, this->deadlineMs)) {
         // Perform local search on the second echelon routes
         this->localSearchAlgo.improve(data.se, context, currentSolution.se);
         // Reconstruct first echelon routes and improve them

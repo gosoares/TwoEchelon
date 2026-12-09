@@ -34,6 +34,10 @@ struct IteratedLocalSearchAlgo {
 
     SearchContext& context;  ///< Holds dynamic search state (counters, flags, closed satellites)
 
+    /// Hard limit (ms since the start of the run) for every search, including the ones started from the set
+    /// partitioning callbacks, which have no time limit of their own.
+    int deadlineMs = std::numeric_limits<int>::max();
+
     /**
      * Initialize the ILS algorithm with the given components and parameters.
      * @param rng Random number generator

@@ -107,6 +107,9 @@ void run(const Data& data, const ExecutionParameters& params) {
     auto ilsTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);
 
+    // The searches that set partitioning starts from its incumbents must not outlive the run
+    ils.deadlineMs = params.timeLimit;
+
     // Run set partitioning (optional; --no-sp skips the phase entirely)
     SPResult spResult;
     if (params.runSp) {

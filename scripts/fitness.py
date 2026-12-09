@@ -12,6 +12,10 @@ Levels:
       SP status/time and RSS peak to the diagnostics
   ref reference profile: standard literature limits (60s small / 900s large),
       SP on, solver defaults (used by calibration and final validation)
+  L   large instances with the real search configuration (default restarts and
+      stagnation limit, set partitioning on) but a shortened time limit: the
+      regime of the standard-limit runs on 200-300 customers, where the H and S
+      profiles (3 restarts, stagnation 100) behave differently
   X   holdout: the S profile on 40 instances that are NOT in the screening set
       (a fixed stratified sample of the other sets, equal weights), to check
       that a change generalises beyond the 18 screening instances
@@ -106,6 +110,20 @@ HOLDOUT: list[tuple[str, str, float]] = [
     ("Set7", "2e-300-15-1c", 1.0),
     ("Set7", "2e-300-15-3b", 1.0),
 ]
+# --- Large set (level L) -----------------------------------------------------------
+# 200-300 customer instances: 5 from the screening set plus 4 Set7 instances with
+# 300 customers that are in neither SCREENING nor HOLDOUT. Equal weights.
+LARGE: list[tuple[str, str, float]] = [
+    ("Set5", "200-10-1", 1.0),
+    ("Set5", "200-10-3", 1.0),
+    ("Set7", "2e-200-15-1a", 1.0),
+    ("Set7", "2e-200-15-2a", 1.0),
+    ("Set7", "2e-200-15-4a", 1.0),
+    ("Set7", "2e-300-10-1c", 1.0),
+    ("Set7", "2e-300-10-2b", 1.0),
+    ("Set7", "2e-300-10-3a", 1.0),
+    ("Set7", "2e-300-15-4a", 1.0),
+]
 LARGE_SETS = {"Set5", "Set6a", "Set7"}  # standard limit 900s, others 60s
 SANITY_SETS = {"Set2a", "Set2b", "Set2c", "Set3"}
 SANITY_GATE_GAP = 3.0  # % — flag if a sanity instance's MEAN gap regresses beyond this
@@ -127,6 +145,12 @@ PROFILES = {
         "flags": ["-t", "60", "-m", "3", "-n", "100"],
         "workers": 3,       # memory-bound: SP over pools from ~48s ILS
         "timeout_margin": 90,
+    },
+    "L": {
+        "flags": ["-t", "150"],  # default restarts (80) and stagnation limit (800)
+        "workers": 3,
+        "timeout_margin": 120,
+        "instances": "LARGE",
     },
     "X": {
         "flags": ["-t", "60", "-m", "3", "-n", "100"],
@@ -254,7 +278,7 @@ def evaluate(
     nb_workers = workers or profile["workers"]
     load_bks_cache.update(load_bks())
 
-    instance_list = HOLDOUT if profile.get("instances") == "HOLDOUT" else SCREENING
+    instance_list = {"HOLDOUT": HOLDOUT, "LARGE": LARGE}.get(profile.get("instances"), SCREENING)
     jobs = []
     for sol_set, name, weight in instance_list:
         base_flags = list(profile["flags"])

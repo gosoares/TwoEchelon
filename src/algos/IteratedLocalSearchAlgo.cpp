@@ -1,5 +1,7 @@
 #include "IteratedLocalSearchAlgo.h"
 
+#include <algorithm>
+#include <limits>
 #include <memory>
 #include <ranges>
 #include <vector>
@@ -55,6 +57,12 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
     int sinceReset = 0;
     int sinceResetTotal = 1000000;  // iterations since the last reset-to-best (large: no reheating at start)
     bool havePrev = false;
+    // Fraction of the run already spent, which drives the cooling. Without a time limit the call is an
+    // intensification around a given solution (set-partitioning incumbents), made at the end of the run.
+    const auto progress = [&data, timeLimit] {
+        if (timeLimit == std::numeric_limits<int>::max()) return 1.0;
+        return std::clamp(static_cast<double>(data.elapsedTime()) / std::max(1, timeLimit), 0.0, 1.0);
+    };
     Solution incumbent = currentSolution;  // accepted local optimum used for rollback
     CostViol prevCV = CostViol::infinite();  // cost of the incumbent after the previous local search
     while (this->context.iterationsWithoutImprovement <
@@ -96,8 +104,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
             } else if (nv.cost <= prevCV.cost + CostViol::EPSILON) {
                 accept = true;
             } else {
-                double frac = static_cast<double>(data.elapsedTime()) / std::max(1, timeLimit);
-                frac = std::min(1.0, std::max(0.0, frac));
+                const double frac = progress();
                 double scale = std::max(1.0, bestSolution.costViol.cost);
                 double temp = scale * t0Rel * std::pow(tfRel / t0Rel, std::pow(frac, coolExp));
                 if (sinceResetTotal < 8) {
@@ -120,7 +127,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
         }
         // Periodic reset of the incumbent to the best solution; period shrinks late in the run (intensification)
         {
-            double fr = std::min(1.0, static_cast<double>(data.elapsedTime()) / std::max(1, timeLimit));
+            const double fr = progress();
             resetPeriod = std::max(25, static_cast<int>(baseResetPeriod * (1.0 - 0.5 * fr)));
         }
         sinceResetTotal++;

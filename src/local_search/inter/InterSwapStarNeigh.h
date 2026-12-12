@@ -1,275 +1,509 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <limits>
+#include <type_traits>
+#include <unordered_set>
 #include <vector>
-
 #include "InterNeighborhood.h"
+#include "data/CostViol.h"
 #include "data/EchelonData.h"
 #include "data/Route.h"
 #include "data/Vertex.h"
-
 /**
- * @brief SWAP* inter-route neighborhood for the 2EVRP
+ * @brief SWAP* with ejection chains for the 2EVRP, organised as move generators
  *
- * SWAP* (Vidal 2022): swap a customer u in route 1 with a customer v in
- * route 2, but — unlike a classical swap — the reinsertion position of u
- * in route 2 (and of v in route 1) is FREE: each customer is reinserted at
- * its best position in the other route. This catches pairs of relocate
- * moves that are individually improving but capacity-infeasible on their
- * own, which is exactly the regime of short second-echelon routes.
- *
- * This skeleton is a CORRECT but deliberately simple implementation:
- * granular partner filter (K nearest), exact simulation of both routes for
- * every candidate (vector copies, full reinsertion scans). Possible
- * speed-ups (top-3 reinsertion candidates, delta evaluation,
- * polar-sector route filtering).
+ *  1) exact SWAP* over every customer pair (top-3 insertion positions), then on
+ *     the second echelon SWAP* with blocks of two consecutive customers;
+ *  2) second echelon, feasible and adjacent pair, no direct exchange improves:
+ *     a) cyclic exchange u -> Y (replacing v), v -> third route;
+ *     b) three-route exchange u -> Y, v -> Z (replacing a close customer z), z -> X;
+ *     c) capacity-blocked exchange u <-> v, ejecting a further customer w to
+ *        the other route of the pair or to a third route.
+ * Failed direct searches are memoised on the pair contents, failed ejection
+ * searches on the pair and the whole echelon solution.
  */
 struct InterSwapStarNeigh : public InterNeighborhood {
-    static constexpr int K_NEAREST = 10;  // granular partner limit
-
+    static constexpr double MIN_GAIN = 1e-7;
+    static constexpr size_t MEMO_LIMIT = 1u << 20;
+    static constexpr int CHAIN_NEIGHBOURS = 12;  // granularity of the three-route exchange
+    static constexpr int NEAR_NEIGHBOURS = 10;   // route adjacency for the ejection stage
+    struct Slot {
+        double cost = std::numeric_limits<double>::max();
+        int pos = -1;
+        int route = -1;
+    };
+    struct Top3 {
+        Slot s[3];
+        bool done = false;
+        void add(double c, int q) {
+            if (c < s[0].cost)      { s[2] = s[1]; s[1] = s[0]; s[0] = {c, q}; }
+            else if (c < s[1].cost) { s[2] = s[1]; s[1] = {c, q}; }
+            else if (c < s[2].cost) { s[2] = {c, q}; }
+        }
+    };
+    /** One route of the explored pair, with lazy insertion caches for its customers. */
+    struct Side {
+        size_t r = 0;
+        int source = 0, load = 0, n = 0;
+        std::vector<int> id, dem;
+        std::vector<double> gain;  // cost change of removing each customer
+        double maxSaving = 0.0;
+        std::vector<Top3> top;  // insertions into the other route of the pair
+        std::vector<Slot> ext;  // best feasible insertion into a third route
+        std::vector<char> extDone;
+        int prev(int i) const { return i == 0 ? source : id[i - 1]; }
+        int next(int i) const { return i + 1 >= n ? source : id[i + 1]; }
+    };
+    /** Incumbent compound move: new customer sequences of up to three routes. */
+    struct Plan {
+        double delta = -MIN_GAIN;
+        int count = 0;
+        std::array<size_t, 3> route{};
+        std::array<std::vector<int>, 3> seq;
+    };
+    struct Location {
+        int route = -1, pos = -1;
+    };
+    static double detour(const EchelonData& data, int a, int x, int b) {
+        return data.distance(a, x) + data.distance(x, b) - data.distance(a, b);
+    }
     template <typename V>
-    inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
-        auto &routeA = sol[r1], &routeB = sol[r2];
-        const int srcA = routeA.source, srcB = routeB.source;
-        const int curViol = routeA.costViol.violation + routeB.costViol.violation;
+    static void load(const EchelonData& data, const Route<V>& route, size_t r, Side& v) {
+        v.r = r;
+        v.source = route.source;
+        v.load = route.load();
+        v.n = static_cast<int>(route.size());
+        v.id.resize(v.n);
+        v.dem.resize(v.n);
+        v.gain.resize(v.n);
+        v.maxSaving = 0.0;
+        for (int i = 0; i < v.n; ++i) {
+            v.id[i] = route.id(i);
+            v.dem[i] = data.getDeliveredDemand(route[i]);
+        }
+        for (int i = 0; i < v.n; ++i) {
+            v.gain[i] = -detour(data, v.prev(i), v.id[i], v.next(i));
+            v.maxSaving = std::max(v.maxSaving, -v.gain[i]);
+        }
+        v.top.assign(v.n, Top3{});
+        v.ext.assign(v.n, Slot{});
+        v.extDone.assign(v.n, 0);
+    }
+    /** Best insertion of customer i of `from` into route `to` deprived of its customer w. */
+    static Slot insertReplacing(const EchelonData& data, Side& from, int i, const Side& to, int w) {
+        const int x = from.id[i];
+        Top3& top = from.top[i];
+        if (!top.done) {
+            for (int q = 0; q <= to.n; ++q) {
+                const int a = q == 0 ? to.source : to.id[q - 1];
+                const int b = q == to.n ? to.source : to.id[q];
+                top.add(detour(data, a, x, b), q);
+            }
+            top.done = true;
+        }
+        Slot best{detour(data, to.prev(w), x, to.next(w)), w};
+        for (const Slot& s : top.s) {
+            if (s.pos < 0) break;
+            if (s.pos == w || s.pos == w + 1) continue;
+            if (s.cost < best.cost) best = {s.cost, s.pos < w ? s.pos : s.pos - 1};
+            break;
+        }
+        return best;
+    }
+    /** Best insertion of x into a sequence deprived of position `skip` (-1: none). */
+    static Slot scan(const EchelonData& data, int source, const std::vector<int>& seq, int x, int skip) {
+        Slot best;
+        const int n = static_cast<int>(seq.size());
+        int a = source, pos = 0;
+        for (int q = 0; q <= n; ++q) {
+            if (q == skip && q < n) continue;
+            const int b = q == n ? source : seq[q];
+            const double c = detour(data, a, x, b);
+            if (c < best.cost) best = {c, pos};
+            a = b;
+            ++pos;
+        }
+        return best;
+    }
+    /** Copy of seq without position `out`, with `in` (if >= 0) inserted at `pos`. */
+    static std::vector<int> replaced(const std::vector<int>& seq, int out, int in, int pos) {
+        std::vector<int> result = seq;
+        result.erase(result.begin() + out);
+        if (in >= 0) result.insert(result.begin() + pos, in);
+        return result;
+    }
+    static const Slot& external(
+        const EchelonData& data, const EchelonSolution<int>& sol, Side& side, int i, size_t r1, size_t r2
+    ) {
+        Slot& e = side.ext[i];
+        if (side.extDone[i]) return e;
+        side.extDone[i] = 1;
+        const int x = side.id[i];
+        for (size_t r = 0; r < sol.size(); ++r) {
+            const auto& route = sol[r];
+            if (r == r1 || r == r2 || route.empty()) continue;
+            if (route.load() + side.dem[i] > data.vehicleCapacity) continue;
+            const int n = static_cast<int>(route.size());
+            int a = route.source;
+            for (int q = 0; q <= n; ++q) {
+                const int b = q == n ? route.source : route[q];
+                const double c = detour(data, a, x, b);
+                if (c < e.cost) e = {c, q, static_cast<int>(r)};
+                a = b;
+            }
+        }
+        return e;
+    }
+    /** Exact SWAP* over all customer pairs; applied if strictly improving. */
+    template <typename V>
+    static bool swapStar(const EchelonData& data, Route<V>& routeA, Route<V>& routeB, Side& A, Side& B) {
         const int capacity = data.vehicleCapacity;
-        const size_t na = routeA.size(), nb = routeB.size();
-        if (na == 0 || nb == 0) return false;
-
-        const double INF = std::numeric_limits<double>::max();
-        const int    INFi = std::numeric_limits<int>::max();
-        const int T = 3;
-
-        // Vertex ids and demands of both routes (avoids repeated lookups).
-        std::vector<int> idsA(na), idsB(nb);
-        std::vector<int> demA(na), demB(nb);
-        for (size_t i = 0; i < na; ++i) { idsA[i] = VertexTraits<V>::id(routeA[i]); demA[i] = data.getDeliveredDemand(routeA[i]); }
-        for (size_t i = 0; i < nb; ++i) { idsB[i] = VertexTraits<V>::id(routeB[i]); demB[i] = data.getDeliveredDemand(routeB[i]); }
-
-        // Removal cost-change per position (<= 0 for metric instances). Since every
-        // insertion cost is >= 0, delta >= gainA + gainB is a sound lower bound.
-        std::vector<double> gainA(na), gainB(nb);
-        for (size_t pu = 0; pu < na; ++pu) {
-            const int prev = (pu == 0) ? srcA : idsA[pu - 1];
-            const int next = (pu + 1 == na) ? srcA : idsA[pu + 1];
-            gainA[pu] = data.distance(prev, next) - data.distance(prev, idsA[pu]) - data.distance(idsA[pu], next);
-        }
-        double globalMinGainB = INF;  // most negative gainB anywhere in B -> global LB on gainB
-        int minDemV_pos = 0, maxDemV_pos = 0;
-        for (size_t pv = 0; pv < nb; ++pv) {
-            const int prev = (pv == 0) ? srcB : idsB[pv - 1];
-            const int next = (pv + 1 == nb) ? srcB : idsB[pv + 1];
-            gainB[pv] = data.distance(prev, next) - data.distance(prev, idsB[pv]) - data.distance(idsB[pv], next);
-            if (gainB[pv] < globalMinGainB) globalMinGainB = gainB[pv];
-            if (demB[pv] < demB[minDemV_pos]) minDemV_pos = static_cast<int>(pv);
-            if (demB[pv] > demB[maxDemV_pos]) maxDemV_pos = static_cast<int>(pv);
-        }
-
-        // Keep the best-3 (cost, slot) pairs seen so far.
-        auto keep3 = [](double c, int q, double& c0, double& c1, double& c2,
-                        int& s0, int& s1, int& s2) {
-            if (c < c0)      { c2 = c1; s2 = s1; c1 = c0; s1 = s0; c0 = c; s0 = q; }
-            else if (c < c1) { c2 = c1; s2 = s1; c1 = c; s1 = q; }
-            else if (c < c2) { c2 = c; s2 = q; }
-        };
-
-        // Position map of routeB, built once per explore call.
-        std::vector<int> posInB(data.destinations.back() + 1, -1);
-        for (size_t pv = 0; pv < nb; ++pv) posInB[idsB[pv]] = static_cast<int>(pv);
-
-        // Lazy topV: 3 cheapest insertions of each REFERENCED B-vertex into full route A,
-        // built only for partners that actually survive the pruning.
-        std::vector<double> topVc(nb * T, INF);
-        std::vector<int>    topVs(nb * T, -1);
-        std::vector<char>   topVDone(nb, 0);
-
-        CostViol best(0.0, curViol);  // status quo as the baseline "move"
-        int bestU = -1, bestV = -1;
-        int bestQV = -1, bestQU = -1;  // winning insertion positions in the minus-one routes
-
-        const int loadA0 = routeA.load();
-        const int loadB0 = routeB.load();
-        const bool feasiblePair = (curViol == 0);
-
-        // Adaptive partner limit: SHORT route pairs are cheap to explore exhaustively and
-        // are exactly the regime where SWAP* dominates, so widen the granular list there.
-        const size_t tot = na + nb;
-        int kLimit;
-        if (tot <= 8)       kLimit = K_NEAREST + 20;
-        else if (tot <= 16) kLimit = K_NEAREST + 10;
-        else                kLimit = K_NEAREST;
-
-        std::vector<int> cand;
-        cand.reserve(static_cast<size_t>(kLimit) + 2);
-
-        // Visit the most profitable removals (ascending gainA) first so the incumbent cost
-        // tightens immediately and the lower-bound prune bites early.
-        std::vector<int> uOrder(na);
-        for (size_t i = 0; i < na; ++i) uOrder[i] = static_cast<int>(i);
-        std::sort(uOrder.begin(), uOrder.end(),
-                  [&](int x, int y) { return gainA[x] < gainA[y]; });
-
-        for (int puInt : uOrder) {
-            const size_t pu = static_cast<size_t>(puInt);
-            const int uid = idsA[pu];
-            const int demU = demA[pu];
-
-            // Global early termination (valid for feasible pairs only; uOrder ascending in
-            // gainA, so once this optimistic bound fails it fails for every later u too).
-            if (feasiblePair && gainA[pu] + globalMinGainB >= best.cost) break;
-
-            // Gather granular candidates of this u that actually lie in route B.
-            cand.clear();
-            {
-                int considered = 0;
-                for (int nn : data.neighborsByDistance[uid]) {
-                    if (considered >= kLimit) break;
-                    if (nn == uid) continue;
-                    const int pv = posInB[nn];
-                    if (pv < 0) continue;
-                    ++considered;
-                    cand.push_back(pv);
-                }
-            }
-            if (cand.empty()) continue;  // no partner -> skip this u entirely
-
-            // Capacity-directed augmentation: on infeasible pairs, load rebalancing can
-            // dominate proximity, so also admit the lightest and heaviest demand vertices
-            // of B as partners (still exact SWAP* evaluations).
-            if (!feasiblePair) {
-                if (std::find(cand.begin(), cand.end(), minDemV_pos) == cand.end())
-                    cand.push_back(minDemV_pos);
-                if (maxDemV_pos != minDemV_pos &&
-                    std::find(cand.begin(), cand.end(), maxDemV_pos) == cand.end())
-                    cand.push_back(maxDemV_pos);
-            }
-
-            // Per-u bound + capacity oracle, computed cheaply over the small candidate set
-            // BEFORE the O(|route|) top-3 precomputation for u.
-            double minGain = INF;
-            int    minViol = INFi;
-            for (int pv : cand) {
-                if (gainB[pv] < minGain) minGain = gainB[pv];
-                const int nlA = loadA0 - demU + demB[pv];
-                const int nlB = loadB0 - demB[pv] + demU;
-                const int nv = std::max(0, nlA - capacity) + std::max(0, nlB - capacity);
-                if (nv < minViol) minViol = nv;
-            }
-
-            // Gate: if no candidate of u can even match the incumbent, skip the expensive
-            // per-u top-3 scan entirely (this preserves the exact set of improving moves).
-            if (minViol > best.violation) continue;
-            if (minViol == best.violation && gainA[pu] + minGain >= best.cost) continue;
-
-            // Cheapest partner removals (ascending gainB) first for fast inner pruning.
-            std::sort(cand.begin(), cand.end(),
-                      [&](int x, int y) { return gainB[x] < gainB[y]; });
-
-            // topU: 3 cheapest insertions of u into full route B (only when actually needed).
-            double u0 = INF, u1 = INF, u2 = INF; int us0 = -1, us1 = -1, us2 = -1;
-            for (size_t q = 0; q <= nb; ++q) {
-                const int a = (q == 0) ? srcB : idsB[q - 1];
-                const int b = (q == nb) ? srcB : idsB[q];
-                const double c = data.distance(a, uid) + data.distance(uid, b) - data.distance(a, b);
-                keep3(c, static_cast<int>(q), u0, u1, u2, us0, us1, us2);
-            }
-            const double uc[3] = {u0, u1, u2};
-            const int    usl[3] = {us0, us1, us2};
-
-            const int au = (pu == 0) ? srcA : idsA[pu - 1];
-            const int bu = (pu + 1 == na) ? srcA : idsA[pu + 1];
-
-            for (int pv : cand) {
-                // Capacity-first pruning: a candidate whose violation is worse than the
-                // incumbent cannot win (violation is compared lexicographically first).
-                const int newLoadA = loadA0 - demU + demB[pv];
-                const int newLoadB = loadB0 - demB[pv] + demU;
-                const int newViol = std::max(0, newLoadA - capacity) + std::max(0, newLoadB - capacity);
-                if (newViol > best.violation) continue;
-
-                // Cost lower bound: delta >= gainA + gainB (all insertion costs >= 0).
-                // Candidates are sorted by ascending gainB; on a FEASIBLE pair a bound
-                // failure on the incumbent-violation level dooms every later partner too.
-                if (newViol == best.violation && gainA[pu] + gainB[pv] >= best.cost) {
-                    if (feasiblePair) break;
-                    continue;
-                }
-
-                const int vid = idsB[pv];
-                const int av = (pv == 0) ? srcB : idsB[pv - 1];
-                const int bv = (pv + 1 == static_cast<int>(nb)) ? srcB : idsB[pv + 1];
-
-                // Best insertion of v into A-minus-u, tracking the winning slot. Merged
-                // slot (au-bu) sits at position pu; surviving top-3 slots shift if > pu.
-                double insVA = data.distance(au, vid) + data.distance(vid, bu) - data.distance(au, bu);
-                int qvCand = puInt;
-                if (!topVDone[pv]) {
-                    double c0 = INF, c1 = INF, c2 = INF; int s0 = -1, s1 = -1, s2 = -1;
-                    for (size_t q = 0; q <= na; ++q) {
-                        const int a = (q == 0) ? srcA : idsA[q - 1];
-                        const int b = (q == na) ? srcA : idsA[q];
-                        const double c = data.distance(a, vid) + data.distance(vid, b) - data.distance(a, b);
-                        keep3(c, static_cast<int>(q), c0, c1, c2, s0, s1, s2);
-                    }
-                    topVc[pv * T] = c0; topVc[pv * T + 1] = c1; topVc[pv * T + 2] = c2;
-                    topVs[pv * T] = s0; topVs[pv * T + 1] = s1; topVs[pv * T + 2] = s2;
-                    topVDone[pv] = 1;
-                }
-                for (int t = 0; t < T; ++t) {
-                    const int s = topVs[pv * T + t];
-                    if (s < 0) break;
-                    if (s == puInt || s == puInt + 1) continue;  // destroyed by removing u
-                    if (topVc[pv * T + t] < insVA) {
-                        insVA = topVc[pv * T + t];
-                        qvCand = (s < puInt) ? s : s - 1;
-                    }
-                    break;
-                }
-
-                // Best insertion of u into B-minus-v, tracking the winning slot.
-                double insUB = data.distance(av, uid) + data.distance(uid, bv) - data.distance(av, bv);
-                int quCand = pv;
-                for (int t = 0; t < T; ++t) {
-                    const int s = usl[t];
-                    if (s < 0) break;
-                    if (s == pv || s == pv + 1) continue;  // destroyed by removing v
-                    if (uc[t] < insUB) {
-                        insUB = uc[t];
-                        quCand = (s < pv) ? s : s - 1;
-                    }
-                    break;
-                }
-
-                const double delta = gainA[pu] + gainB[pv] + insVA + insUB;
-
-                const CostViol candidate(delta, newViol);
-                if (candidate < best) {
-                    best = candidate;
-                    bestU = puInt;
-                    bestV = pv;
-                    bestQV = qvCand;
-                    bestQU = quCand;
+        CostViol best(-MIN_GAIN, routeA.costViol.violation + routeB.costViol.violation);
+        int bu = -1, bv = -1, posU = -1, posV = -1;
+        for (int i = 0; i < A.n; ++i) {
+            for (int j = 0; j < B.n; ++j) {
+                const int viol = std::max(0, A.load - A.dem[i] + B.dem[j] - capacity) +
+                                 std::max(0, B.load - B.dem[j] + A.dem[i] - capacity);
+                if (viol > best.violation) continue;
+                const double removal = A.gain[i] + B.gain[j];
+                if (viol == best.violation && removal >= best.cost) continue;
+                const Slot u = insertReplacing(data, A, i, B, j);
+                if (viol == best.violation && removal + u.cost >= best.cost) continue;
+                const Slot v = insertReplacing(data, B, j, A, i);
+                const CostViol cand(removal + u.cost + v.cost, viol);
+                if (cand < best) {
+                    best = cand;
+                    bu = i;
+                    bv = j;
+                    posU = u.pos;
+                    posV = v.pos;
                 }
             }
         }
-
-        if (bestU < 0) return false;
-
-        // Apply the winning pair directly at the recorded slots — these are exactly the
-        // best insertions in the minus-one routes (top-3 theorem), so no rescan is needed.
-        const V u = routeA[static_cast<size_t>(bestU)];
-        const V v = routeB[static_cast<size_t>(bestV)];
-        routeA.erase(routeA.begin() + bestU);
-        routeA.insert(routeA.begin() + bestQV, v);
-        routeB.erase(routeB.begin() + bestV);
-        routeB.insert(routeB.begin() + bestQU, u);
+        if (bu < 0) return false;
+        const V u = routeA[bu];
+        const V v = routeB[bv];
+        routeA.erase(routeA.begin() + bu);
+        routeA.insert(routeA.begin() + posV, v);
+        routeB.erase(routeB.begin() + bv);
+        routeB.insert(routeB.begin() + posU, u);
         routeA.syncStats(data);
         routeB.syncStats(data);
         return true;
     }
-
+    /** Insertion position of a block; rev: the block is traversed backwards. */
+    struct Placement {
+        double cost = std::numeric_limits<double>::max();
+        int pos = -1;
+        bool rev = false;
+    };
+    /** One or two consecutive customers of a route. */
+    struct Block {
+        int start = 0, len = 1, head = 0, tail = 0, load = 0;
+        double gain = 0.0;  // cost change of removing the block
+        bool done = false;
+        std::array<Placement, 4> top{};  // cheapest insertions into the other route
+    };
+    static Placement placeBlock(const EchelonData& data, int a, int b, const Block& u, int pos) {
+        if (u.len == 1) return {detour(data, a, u.head, b), pos, false};
+        const double fwd = data.distance(a, u.head) + data.distance(u.tail, b);
+        const double bwd = data.distance(a, u.tail) + data.distance(u.head, b);
+        const double base = data.distance(u.head, u.tail) - data.distance(a, b);
+        return {std::min(fwd, bwd) + base, pos, bwd < fwd};
+    }
+    static std::vector<Block> blocksOf(const EchelonData& data, const Side& s) {
+        std::vector<Block> blocks;
+        blocks.reserve(2 * s.n);
+        for (int len = 1; len <= 2; ++len) {
+            for (int start = 0; start + len <= s.n; ++start) {
+                Block c;
+                c.start = start;
+                c.len = len;
+                c.head = s.id[start];
+                c.tail = s.id[start + len - 1];
+                c.load = s.dem[start] + (len == 2 ? s.dem[start + 1] : 0);
+                const int p = s.prev(start);
+                const int q = s.next(start + len - 1);
+                const double inner = len == 2 ? data.distance(c.head, c.tail) : 0.0;
+                c.gain = data.distance(p, q) - data.distance(p, c.head) - inner - data.distance(c.tail, q);
+                blocks.push_back(c);
+            }
+        }
+        return blocks;
+    }
+    /** Best insertion of block u into route `to` deprived of its block w. */
+    static Placement insertBlock(const EchelonData& data, Block& u, const Side& to, const Block& w) {
+        if (!u.done) {
+            for (int q = 0; q <= to.n; ++q) {
+                const int a = q == 0 ? to.source : to.id[q - 1];
+                const int b = q == to.n ? to.source : to.id[q];
+                const Placement c = placeBlock(data, a, b, u, q);
+                if (c.cost >= u.top.back().cost) continue;
+                int k = static_cast<int>(u.top.size()) - 1;
+                for (; k > 0 && c.cost < u.top[k - 1].cost; --k) u.top[k] = u.top[k - 1];
+                u.top[k] = c;
+            }
+            u.done = true;
+        }
+        const int end = w.start + w.len;
+        Placement best = placeBlock(data, to.prev(w.start), to.next(end - 1), u, w.start);
+        for (const Placement& s : u.top) {
+            if (s.pos < 0) break;
+            if (s.pos >= w.start && s.pos <= end) continue;
+            if (s.cost < best.cost) best = {s.cost, s.pos < w.start ? s.pos : s.pos - w.len, s.rev};
+            break;
+        }
+        return best;
+    }
+    /** Best 2-1, 1-2 or 2-2 SWAP* of the pair; applied if strictly improving. */
+    static bool blockSwap(
+        const EchelonData& data, Route<int>& routeA, Route<int>& routeB, const Side& A, const Side& B
+    ) {
+        const int capacity = data.vehicleCapacity;
+        std::vector<Block> blocksA = blocksOf(data, A), blocksB = blocksOf(data, B);
+        CostViol best(-MIN_GAIN, routeA.costViol.violation + routeB.costViol.violation);
+        const Block *bu = nullptr, *bv = nullptr;
+        Placement slotU, slotV;
+        for (Block& u : blocksA) {
+            for (Block& v : blocksB) {
+                if (u.len == 1 && v.len == 1) continue;  // covered by the 1-1 SWAP*
+                const int viol = std::max(0, A.load - u.load + v.load - capacity) +
+                                 std::max(0, B.load - v.load + u.load - capacity);
+                if (viol > best.violation) continue;
+                const double removal = u.gain + v.gain;
+                if (viol == best.violation && removal >= best.cost) continue;
+                const Placement inB = insertBlock(data, u, B, v);
+                if (viol == best.violation && removal + inB.cost >= best.cost) continue;
+                const Placement inA = insertBlock(data, v, A, u);
+                const CostViol cand(removal + inB.cost + inA.cost, viol);
+                if (cand < best) {
+                    best = cand;
+                    bu = &u;
+                    bv = &v;
+                    slotU = inB;
+                    slotV = inA;
+                }
+            }
+        }
+        if (bu == nullptr) return false;
+        auto rebuild = [&](Route<int>& route, const Side& own, const Block& out, const Side& other,
+                           const Block& in, const Placement& at) {
+            std::vector<int> seq = own.id;
+            seq.erase(seq.begin() + out.start, seq.begin() + out.start + out.len);
+            std::vector<int> part(other.id.begin() + in.start, other.id.begin() + in.start + in.len);
+            if (at.rev) std::reverse(part.begin(), part.end());
+            seq.insert(seq.begin() + at.pos, part.begin(), part.end());
+            route.clear();
+            for (int x : seq) route.push_back(x);
+            route.syncStats(data);
+        };
+        rebuild(routeA, A, *bu, B, *bv, slotV);
+        rebuild(routeB, B, *bv, A, *bu, slotU);
+        return true;
+    }
+    /** x_i enters Y in place of y_j; y_j goes to a third route, possibly pushing one of its customers into X. */
+    void cycles(const EchelonData& data, const EchelonSolution<int>& sol, Side& X, Side& Y, Plan& plan) const {
+        const int capacity = data.vehicleCapacity;
+        for (int i = 0; i < X.n; ++i) {
+            for (int j = 0; j < Y.n; ++j) {
+                if (Y.load - Y.dem[j] + X.dem[i] > capacity) continue;
+                const double removal = X.gain[i] + Y.gain[j];
+                if (removal >= plan.delta) continue;
+                const Slot in = insertReplacing(data, X, i, Y, j);
+                const double partial = removal + in.cost;
+                if (partial >= plan.delta) continue;
+                const Slot& e = external(data, sol, Y, j, X.r, Y.r);
+                if (e.route >= 0 && partial + e.cost < plan.delta) {
+                    plan.delta = partial + e.cost;
+                    plan.count = 3;
+                    plan.route = {X.r, Y.r, static_cast<size_t>(e.route)};
+                    plan.seq[0] = replaced(X.id, i, -1, 0);
+                    plan.seq[1] = replaced(Y.id, j, X.id[i], in.pos);
+                    plan.seq[2].assign(sol[e.route].begin(), sol[e.route].end());
+                    plan.seq[2].insert(plan.seq[2].begin() + e.pos, Y.id[j]);
+                }
+                const int y = Y.id[j];
+                int seen = 0;
+                for (int z : data.neighborsByDistance[y]) {
+                    if (seen >= CHAIN_NEIGHBOURS) break;
+                    if (z == y || z < 0 || z >= static_cast<int>(where.size())) continue;
+                    const Location at = where[z];
+                    if (at.route < 0) continue;
+                    ++seen;
+                    const size_t rz = static_cast<size_t>(at.route);
+                    if (rz == X.r || rz == Y.r) continue;
+                    const auto& third = sol[rz];
+                    const int demZ = data.getDeliveredDemand(third[at.pos]);
+                    if (third.load() - demZ + Y.dem[j] > capacity) continue;
+                    if (X.load - X.dem[i] + demZ > capacity) continue;
+                    const int n = static_cast<int>(third.size());
+                    const int p = at.pos == 0 ? third.source : third[at.pos - 1];
+                    const int q = at.pos + 1 == n ? third.source : third[at.pos + 1];
+                    const double base = partial - detour(data, p, z, q);
+                    if (base >= plan.delta) continue;
+                    const Slot back = scan(data, X.source, X.id, z, i);
+                    if (base + back.cost >= plan.delta) continue;
+                    buffer.assign(third.begin(), third.end());
+                    const Slot fwd = scan(data, third.source, buffer, y, at.pos);
+                    const double delta = base + back.cost + fwd.cost;
+                    if (delta >= plan.delta) continue;
+                    plan.delta = delta;
+                    plan.count = 3;
+                    plan.route = {X.r, Y.r, rz};
+                    plan.seq[0] = replaced(X.id, i, z, back.pos);
+                    plan.seq[1] = replaced(Y.id, j, X.id[i], in.pos);
+                    plan.seq[2] = replaced(buffer, at.pos, y, fwd.pos);
+                }
+            }
+        }
+    }
+    /** Exchange x_i <-> y_j overloading Y only: another customer of Y is ejected. */
+    static void blocked(const EchelonData& data, const EchelonSolution<int>& sol, Side& X, Side& Y, Plan& plan) {
+        const int capacity = data.vehicleCapacity;
+        for (int i = 0; i < X.n; ++i) {
+            for (int j = 0; j < Y.n; ++j) {
+                const int excess = Y.load - Y.dem[j] + X.dem[i] - capacity;
+                const int loadX = X.load - X.dem[i] + Y.dem[j];
+                if (excess <= 0 || loadX > capacity) continue;
+                const double removal = X.gain[i] + Y.gain[j];
+                if (removal >= plan.delta + Y.maxSaving) continue;
+                const Slot u = insertReplacing(data, X, i, Y, j);
+                if (removal + u.cost >= plan.delta + Y.maxSaving) continue;
+                const Slot v = insertReplacing(data, Y, j, X, i);
+                const double swapDelta = removal + u.cost + v.cost;
+                if (swapDelta >= plan.delta + Y.maxSaving) continue;
+                const std::vector<int> newY = replaced(Y.id, j, X.id[i], u.pos);
+                const std::vector<int> newX = replaced(X.id, i, Y.id[j], v.pos);
+                for (int k = 0; k < Y.n; ++k) {
+                    if (k == j || Y.dem[k] < excess) continue;
+                    int p = k < j ? k : k - 1;  // position of y_k in the exchanged sequence
+                    if (p >= u.pos) ++p;
+                    const int w = Y.id[k];
+                    const int prev = p == 0 ? Y.source : newY[p - 1];
+                    const int next = p + 1 == Y.n ? Y.source : newY[p + 1];
+                    const double delta = swapDelta - detour(data, prev, w, next);
+                    if (delta >= plan.delta) continue;
+                    Slot in;
+                    if (loadX + Y.dem[k] <= capacity) {  // w follows y_j into X
+                        in = scan(data, X.source, newX, w, -1);
+                        in.route = static_cast<int>(X.r);
+                    }
+                    const Slot& e = external(data, sol, Y, k, X.r, Y.r);
+                    if (e.route >= 0 && e.cost < in.cost) in = e;
+                    if (in.route < 0 || delta + in.cost >= plan.delta) continue;
+                    plan.delta = delta + in.cost;
+                    plan.route = {X.r, Y.r, static_cast<size_t>(in.route)};
+                    plan.seq[0] = newX;
+                    plan.seq[1] = replaced(newY, p, -1, 0);
+                    if (static_cast<size_t>(in.route) == X.r) {
+                        plan.count = 2;
+                        plan.seq[0].insert(plan.seq[0].begin() + in.pos, w);
+                    } else {
+                        plan.count = 3;
+                        plan.seq[2].assign(sol[in.route].begin(), sol[in.route].end());
+                        plan.seq[2].insert(plan.seq[2].begin() + in.pos, w);
+                    }
+                }
+            }
+        }
+    }
+    /** Some customer of X has a customer of Y among its nearest routed customers. */
+    bool adjacent(const EchelonData& data, const Side& X, const Side& Y) const {
+        for (int x : X.id) {
+            int seen = 0;
+            for (int z : data.neighborsByDistance[x]) {
+                if (seen >= NEAR_NEIGHBOURS) break;
+                if (z == x || z < 0 || z >= static_cast<int>(where.size())) continue;
+                const int r = where[z].route;
+                if (r < 0) continue;
+                if (static_cast<size_t>(r) == Y.r) return true;
+                ++seen;
+            }
+        }
+        return false;
+    }
+    bool eject(const EchelonData& data, EchelonSolution<int>& sol, Side& A, Side& B) const {
+        where.assign(data.destinations.back() + 1, Location{});
+        for (size_t r = 0; r < sol.size(); ++r) {
+            for (size_t i = 0; i < sol[r].size(); ++i) {
+                where[sol[r][i]] = {static_cast<int>(r), static_cast<int>(i)};
+            }
+        }
+        if (!adjacent(data, A, B) && !adjacent(data, B, A)) return false;
+        Plan plan;
+        cycles(data, sol, A, B, plan);
+        cycles(data, sol, B, A, plan);
+        blocked(data, sol, A, B, plan);
+        blocked(data, sol, B, A, plan);
+        if (plan.count == 0) return false;
+        for (int k = 0; k < plan.count; ++k) {
+            auto& route = sol[plan.route[k]];
+            route.clear();
+            for (int x : plan.seq[k]) route.push_back(x);
+            route.syncStats(data);
+        }
+        return true;
+    }
+    static uint64_t mix(uint64_t h, uint64_t x) {
+        x += 0x9e3779b97f4a7c15ULL + h;
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+        return x ^ (x >> 31);
+    }
+    static uint64_t routeHash(const Route<int>& route) {
+        uint64_t h = mix(0, static_cast<uint64_t>(route.source));
+        for (int v : route) h = mix(h, static_cast<uint64_t>(v));
+        return h;
+    }
+    static void remember(std::unordered_set<uint64_t>& memo, uint64_t key) {
+        if (memo.size() >= MEMO_LIMIT) memo.clear();
+        memo.insert(key);
+    }
+    template <typename V>
+    inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
+        auto &routeA = sol[r1], &routeB = sol[r2];
+        if (routeA.empty() || routeB.empty()) return false;
+        if constexpr (std::is_same_v<V, int>) {
+            if (memoData != &data) {
+                directFailed.clear();
+                ejectFailed.clear();
+                memoData = &data;
+            }
+            const uint64_t ha = routeHash(routeA), hb = routeHash(routeB);
+            const uint64_t pairKey = mix(std::min(ha, hb), std::max(ha, hb));
+            const bool skipDirect = directFailed.contains(pairKey);
+            const bool canEject = routeA.costViol.violation + routeB.costViol.violation == 0 && sol.size() > 2;
+            uint64_t fullKey = 0;
+            if (canEject) {
+                uint64_t total = 0;  // independent of the route order
+                for (const auto& route : sol) {
+                    if (!route.empty()) total += routeHash(route);
+                }
+                fullKey = mix(pairKey, total);
+                if (skipDirect && ejectFailed.contains(fullKey)) return false;
+            } else if (skipDirect) {
+                return false;
+            }
+            load(data, routeA, r1, sideA);
+            load(data, routeB, r2, sideB);
+            if (!skipDirect) {
+                if (swapStar(data, routeA, routeB, sideA, sideB)) return true;
+                if (blockSwap(data, routeA, routeB, sideA, sideB)) return true;
+                remember(directFailed, pairKey);
+            }
+            if (!canEject) return false;
+            if (eject(data, sol, sideA, sideB)) return true;
+            remember(ejectFailed, fullKey);
+            return false;
+        } else {
+            load(data, routeA, r1, sideA);
+            load(data, routeB, r2, sideB);
+            return swapStar(data, routeA, routeB, sideA, sideB);
+        }
+    }
     bool symmetric() const override { return true; }
-
     bool explore(
         const EchelonData& data, const SearchContext&, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2
     ) const override {
@@ -280,4 +514,10 @@ struct InterSwapStarNeigh : public InterNeighborhood {
     ) const override {
         return explore<int>(data, sol, r1, r2);
     }
+   private:
+    mutable Side sideA, sideB;            // scratch views, reused between calls
+    mutable std::vector<Location> where;  // route and position of every customer
+    mutable std::vector<int> buffer;
+    mutable std::unordered_set<uint64_t> directFailed, ejectFailed;
+    mutable const EchelonData* memoData = nullptr;
 };

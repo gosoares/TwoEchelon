@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "data/EchelonData.h"
+#include "data/SearchContext.h"
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
@@ -152,4 +153,110 @@ TEST_F(InterReinsertionNeighTest, PreservesAllVertices) {
 
     // All vertices should still be present
     EXPECT_EQ(vertices, verticesAfter);
+}
+
+namespace {
+// 1 satellite (id 1), customers 3..7. Diagonal zero, unlisted pairs 1000.
+EchelonData chainTestData() {
+    std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
+    for (int i = 0; i < 8; ++i) dist[i][i] = 0.0;
+    dist[1][3] = dist[3][1] = 5.0;    // satellite -> u
+    dist[1][4] = dist[4][1] = 4.0;
+    dist[4][5] = dist[5][4] = 4.0;
+    dist[1][5] = dist[5][1] = 4.0;
+    dist[3][5] = dist[5][3] = 9.0;    // u fits in front of customer 5, but not better than staying
+    dist[1][7] = dist[7][1] = 2.0;
+    dist[7][4] = dist[4][7] = 1.0;    // v fits in front of customer 7
+    return EchelonData(
+        1, 5, 3, 3, 100, dist, std::vector<int>(8, 10), std::views::iota(1, 2), std::views::iota(3, 8)
+    );
+}
+}  // namespace
+
+// No direct relocation of u into route 2 improves, but u: r1 -> r2 together with
+// v: r2 -> r3 does: the ejection chain must find and apply it.
+TEST(InterReinsertionNeighChainTest, EjectsWhenNoRelocationImproves) {
+    const auto data = chainTestData();
+    Solution solution(1);
+    auto& r1 = solution.se.newRoute(1);
+    r1.push_back(3);
+    r1.syncStats(data);
+    auto& r2 = solution.se.newRoute(1);
+    r2.push_back(4);
+    r2.push_back(5);
+    r2.syncStats(data);
+    auto& r3 = solution.se.newRoute(1);
+    r3.push_back(7);
+    r3.syncStats(data);
+    solution.syncStats();
+
+    const auto totalCost = [](const EchelonSolution<int>& sol) {
+        double total = 0.0;
+        for (const auto& route : sol) total += route.costViol.cost;
+        return total;
+    };
+    const double before = totalCost(solution.se);
+    SearchContext context(std::views::iota(1, 2), 50);
+    InterReinsertionNeigh<1> neigh;
+    ASSERT_TRUE(neigh.explore(data, context, solution.se, 0, 1));
+
+    EXPECT_TRUE(solution.se[0].empty());           // u left its route
+    ASSERT_EQ(solution.se[1].size(), 2u);           // u in, v out
+    EXPECT_EQ(solution.se[1][0], 3);
+    EXPECT_EQ(solution.se[1][1], 5);
+    ASSERT_EQ(solution.se[2].size(), 2u);           // v joined the third route
+    EXPECT_EQ(solution.se[2][0], 4);
+    EXPECT_EQ(solution.se[2][1], 7);
+    EXPECT_LT(totalCost(solution.se), before);   // total cost dropped
+}
+
+namespace {
+EchelonData reversedTestData() {
+    std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
+    for (int i = 0; i < 8; ++i) dist[i][i] = 0.0;
+    dist[1][3] = dist[3][1] = 10.0;
+    dist[3][4] = dist[4][3] = 1.0;
+    dist[4][1] = dist[1][4] = 10.0;
+    dist[1][6] = dist[6][1] = 1.0;
+    dist[6][5] = dist[5][6] = 1.0;
+    dist[5][1] = dist[1][5] = 1.0;
+    dist[5][4] = dist[4][5] = 1.0;   // reversed block fits after customer 5
+    dist[5][3] = dist[3][5] = 100.0; // forward block does not
+    return EchelonData(
+        1, 5, 3, 3, 100, dist, std::vector<int>(8, 10), std::views::iota(1, 2), std::views::iota(3, 8)
+    );
+}
+}  // namespace
+
+// The block only fits in the destination route when inserted in reverse order.
+TEST(InterReinsertionNeighReversedTest, InsertsBlockInReverseWhenCheaper) {
+    const auto data = reversedTestData();
+    Solution solution(1);
+    auto& r1 = solution.se.newRoute(1);
+    r1.push_back(3);
+    r1.push_back(4);
+    r1.syncStats(data);
+    auto& r2 = solution.se.newRoute(1);
+    r2.push_back(6);
+    r2.push_back(5);
+    r2.syncStats(data);
+    solution.syncStats();
+
+    const auto totalCost = [](const EchelonSolution<int>& sol) {
+        double total = 0.0;
+        for (const auto& route : sol) total += route.costViol.cost;
+        return total;
+    };
+    const double before = totalCost(solution.se);
+    SearchContext context(std::views::iota(1, 2), 50);
+    InterReinsertionNeigh<2> neigh;
+    ASSERT_TRUE(neigh.explore(data, context, solution.se, 0, 1));
+
+    EXPECT_TRUE(solution.se[0].empty());
+    ASSERT_EQ(solution.se[1].size(), 4u);
+    EXPECT_EQ(solution.se[1][0], 6);
+    EXPECT_EQ(solution.se[1][1], 5);
+    EXPECT_EQ(solution.se[1][2], 4);  // block landed reversed
+    EXPECT_EQ(solution.se[1][3], 3);
+    EXPECT_LT(totalCost(solution.se), before);
 }

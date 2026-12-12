@@ -82,6 +82,16 @@ add_executable(RandomRouteRemovalTest
     algos/destroy/RandomRouteRemovalTest.cpp
     ../src/util/RNG.cpp
 )
+
+add_executable(OpenSatellitesTest
+    algos/destroy/OpenSatellitesTest.cpp
+    ../src/data/SearchContext.cpp
+    ../src/util/RNG.cpp
+)
+
+target_include_directories(OpenSatellitesTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(OpenSatellitesTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
+gtest_discover_tests(OpenSatellitesTest)
 target_include_directories(RandomRouteRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(RandomRouteRemovalTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RandomRouteRemovalTest)

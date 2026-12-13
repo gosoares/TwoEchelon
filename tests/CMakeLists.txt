@@ -219,6 +219,16 @@ target_link_libraries(NewRouteReinsertionMoveTest GTest::gtest_main GTest::gtest
 gtest_discover_tests(NewRouteReinsertionMoveTest)
 
 # InterTwoOptNeigh test
+add_executable(InterRVNDTest
+    local_search/inter/InterRVNDTest.cpp
+    ../src/data/SearchContext.cpp
+    ../src/util/RNG.cpp
+)
+
+target_include_directories(InterRVNDTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterRVNDTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
+gtest_discover_tests(InterRVNDTest)
+
 add_executable(InterSwapStarNeighTest
     local_search/inter/InterSwapStarNeighTest.cpp
 )

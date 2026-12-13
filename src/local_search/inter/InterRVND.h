@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -16,6 +18,11 @@
  * After each successful inter-route move, applies intra-route optimization
  * on both modified routes. Uses random shuffling of neighborhoods and route
  * pairs to diversify the search.
+ *
+ * The descent is called after every perturbation, which touches only a few routes, so two
+ * bounded memos keyed by a content signature of the routes avoid re-proving what is known:
+ * route contents already at an intra-route local optimum are not descended again, and route
+ * pairs with no improving move in any neighbourhood are not re-explored until one changes.
  */
 struct InterRVND {
     RNG& rng;  // Random number generator for shuffling neighborhoods and route pairs
@@ -25,10 +32,44 @@ struct InterRVND {
     ///< Pairs of route indices (i,j) where i < j, used for route-based local search moves
     std::vector<std::pair<int, int>> routePairs;
 
+    /// Persistent memo of route-content pairs with no improving inter-route move.
+    std::unordered_set<uint64_t> cleanPairs;
+    /// Persistent memo of route contents already at an intra-route local optimum.
+    std::unordered_set<uint64_t> intraClean;
+    /// The memos are cleared when they reach this size, which bounds the memory they use.
+    static constexpr size_t MAX_MEMO_SIZE = 400000;
+
     explicit InterRVND(RNG& rng, std::vector<std::unique_ptr<InterNeighborhood>>& neighborhoods, IntraRVND& intraRVND)
         : rng(rng)
         , neighborhoods(std::move(neighborhoods))
         , intraRVND(intraRVND) {};
+
+    static uint64_t mix64(uint64_t x) {
+        x ^= x >> 33;
+        x *= 0xff51afd7ed558ccdULL;
+        x ^= x >> 33;
+        x *= 0xc4ceb9fe1a85ec53ULL;
+        x ^= x >> 33;
+        return x;
+    }
+
+    /// Content signature of a route: source, visiting order and delivered quantities.
+    template <typename Rt>
+    static uint64_t routeSig(const EchelonData& data, const Rt& route) {
+        uint64_t h = mix64(static_cast<uint64_t>(route.source) + 0x1234567ULL);
+        const int len = static_cast<int>(route.size());
+        for (int i = 0; i < len; ++i) {
+            h = mix64(h ^ (static_cast<uint64_t>(route.id(i)) + 0x9e3779b97f4a7c15ULL));
+            h = mix64(h ^ (static_cast<uint64_t>(route.demand(i, data)) + 0x2545f4914f6cdd1dULL));
+        }
+        return h;
+    }
+
+    /// Order-independent key of a pair of route signatures.
+    static uint64_t pairKey(uint64_t a, uint64_t b) {
+        if (a > b) std::swap(a, b);
+        return mix64(a * 0x9e3779b97f4a7c15ULL + b + 0x7f4a7c15ULL);
+    }
 
     /**
      * Attempts to improve a solution by exploring exchanges between pairs of routes.
@@ -44,9 +85,15 @@ struct InterRVND {
     bool improve(const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution) {
         bool foundAnyImprovement = false;
 
-        // Initial intra-route RVND on every route.
+        if (this->intraClean.size() > MAX_MEMO_SIZE) this->intraClean.clear();
+        if (this->cleanPairs.size() > MAX_MEMO_SIZE) this->cleanPairs.clear();
+
+        // Initial intra-route RVND on every route whose contents are not yet at a local optimum.
         for (int r = 0; r < static_cast<int>(solution.size()); ++r) {
+            if (solution[r].empty()) continue;
+            if (this->intraClean.count(routeSig(data, solution[r]))) continue;
             this->intraRVND.improve(data, context, solution, r);
+            if (!solution[r].empty()) this->intraClean.insert(routeSig(data, solution[r]));
         }
 
         // A route is dirty while it may still participate in an improving move.
@@ -63,6 +110,10 @@ struct InterRVND {
         std::vector<char> prio;
         std::vector<int> vertexToRoute;
         bool mapStale = true;
+
+        // Content signatures of the routes, recomputed lazily after a move.
+        std::vector<uint64_t> sig;
+        bool sigStale = true;
 
         // Route to retry first after a successful move (localized cascade bias).
         // Consumed at the top of the main loop; -1 means "pick randomly".
@@ -87,6 +138,7 @@ struct InterRVND {
                 // give all routes one additional look after such a rare event.
                 for (int i = 0; i < static_cast<int>(dirty.size()); ++i) dirty[i] = 1;
                 mapStale = true;
+                sigStale = true;
             }
 
             return changed;
@@ -97,6 +149,7 @@ struct InterRVND {
         auto cleanupMove = [&](int a, int b) {
             bool resetAll = syncNewRoutes();
             mapStale = true;
+            sigStale = true;
             forcedRoute = -1;
 
             if (a > b) std::swap(a, b);
@@ -210,6 +263,12 @@ struct InterRVND {
             }
             forcedRoute = -1;
 
+            if (sigStale) {
+                sig.assign(static_cast<size_t>(R), 0);
+                for (int ri = 0; ri < R; ++ri) sig[ri] = routeSig(data, solution[ri]);
+                sigStale = false;
+            }
+
             // Two-tier partner prioritization for many-route solutions: partners
             // that share r's source, are infeasible, or hold one of r's closest
             // vertices are tried before the remaining fallback partners. Small
@@ -279,6 +338,8 @@ struct InterRVND {
                     if (p == r) continue;
                     if (p < static_cast<int>(dirty.size()) && dirty[p]) continue;
                     if (solution[p].empty()) continue;
+                    // The pair was already proven non-improving for these exact contents.
+                    if (this->cleanPairs.count(pairKey(sig[r], sig[p]))) continue;
                     partners.push_back(p);
                 }
 
@@ -339,6 +400,10 @@ struct InterRVND {
 
             // No improving move involving r exists against currently clean routes.
             // Any still-dirty partner will initiate the missing pair checks later.
+            for (int p = 0; p < R; ++p) {
+                if (p == r || p >= static_cast<int>(dirty.size()) || dirty[p] || solution[p].empty()) continue;
+                this->cleanPairs.insert(pairKey(sig[r], sig[p]));
+            }
             if (r >= 0 && r < static_cast<int>(dirty.size())) dirty[r] = 0;
         }
 

@@ -9,12 +9,28 @@
 #include <sstream>
 #include <stdexcept>
 
+/**
+ * Instance file format (lines starting with '!' and empty lines are comments and skipped).
+ * Four data lines, in this order:
+ *  1. First-echelon vehicles ("Trucks"): total number, capacity, cost per distance, fixed cost.
+ *  2. Second-echelon vehicles ("CityFreighters"): max per satellite, total number, capacity, cost per distance,
+ *     fixed cost.
+ *  3. Depot followed by the satellites: whitespace-separated "x,y" tokens (depot first).
+ *  4. Customers: whitespace-separated "x,y,demand" tokens.
+ *
+ * Cost per distance must be 1 and the fixed cost 0 on both echelons (checked with `assert`, so only in builds
+ * without NDEBUG): the objective is plain total Euclidean distance. Distances are kept as unrounded doubles;
+ * demands are rounded to integers. Vehicle capacities are truncated to int.
+ *
+ * Vertex numbering (shared by both echelons): depot 0, satellites 1..nbSatellites, customers after them.
+ */
 Data Data::fromFile(const std::string& path) {
     std::ifstream file(path);
     if (!file.is_open()) {
         throw std::runtime_error("Could not open file: " + path);
     }
 
+    // Next line that is neither empty nor a '!' comment ("" at end of file)
     auto getCleanLine = [](std::ifstream& f) -> std::string {
         std::string line;
         while (std::getline(f, line)) {
@@ -24,6 +40,7 @@ Data Data::fromFile(const std::string& path) {
         return "";
     };
 
+    // Splits "a,b,c" into doubles
     auto parseCommaLine = [](const std::string& line) -> std::vector<double> {
         std::vector<double> values;
         std::istringstream stream(line);
@@ -57,7 +74,7 @@ Data Data::fromFile(const std::string& path) {
     std::vector<double> coordsX, coordsY;
     std::string data;
 
-    // Read depot and satellites coordinates
+    // Read depot and satellites coordinates (the first token is the depot)
     std::istringstream depotStream(getCleanLine(file));
     while (depotStream >> data) {
         auto values = parseCommaLine(data);
@@ -70,7 +87,7 @@ Data Data::fromFile(const std::string& path) {
     // Initialize demands vector with zeros for depot and satellites
     std::vector<int> demands(nbSatellites + 1, 0);
 
-    // Read all customers coordinates and demands from a single line
+    // Read all customers coordinates and demands from a single line (demands rounded to the nearest integer)
     std::istringstream customerStream(getCleanLine(file));
     while (customerStream >> data) {
         auto values = parseCommaLine(data);
@@ -83,7 +100,7 @@ Data Data::fromFile(const std::string& path) {
     int nbCustomers = nbVertices - (nbSatellites + 1);
     int sumDemands = std::accumulate(demands.begin(), demands.end(), 0);
 
-    // Compute distance matrix for the first echelon
+    // First echelon distance matrix: Euclidean distances over depot + satellites (indices 0..nbSatellites)
     std::vector<std::vector<double> > feDistances(nbSatellites + 1, std::vector<double>(nbSatellites + 1, 0.0));
     for (int i = 0; i <= nbSatellites; ++i) {
         for (int j = 0; j <= nbSatellites; ++j) {
@@ -91,6 +108,9 @@ Data Data::fromFile(const std::string& path) {
         }
     }
 
+    // First echelon: one source (the depot) and the satellites as destinations. Any vehicle may serve any satellite
+    // (maxVehiclesPerSource = nbVehicles); satellite demands are not fixed by the instance (they result from the
+    // second-echelon routes), hence the zero demand vector.
     auto feData = EchelonData(
         1,                  // nbSources
         nbSatellites,       // nbDestinations
@@ -104,7 +124,8 @@ Data Data::fromFile(const std::string& path) {
         ceil(static_cast<double>(sumDemands) / feVehicleCapacity)  // minNbRoutes
     );
 
-    // Compute distance matrix for the second echelon
+    // Compute distance matrix for the second echelon: Euclidean distances over all vertices. Row/column 0 (the depot)
+    // stays at infinity, since second-echelon vehicles never visit it; satellites and customers are fully connected.
     std::vector<std::vector<double> > seDistances(
         nbVertices, std::vector<double>(nbVertices, std::numeric_limits<double>::infinity())
     );
@@ -117,6 +138,8 @@ Data Data::fromFile(const std::string& path) {
         }
     }
 
+    // Second echelon: satellites are the sources and customers the destinations; demands are the customer demands.
+    // minNbRoutes is a lower bound on the number of routes (total demand / vehicle capacity, rounded up).
     auto seData = EchelonData(
         nbSatellites,             // nbSources
         nbCustomers,              // nbDestinations
@@ -135,6 +158,7 @@ Data Data::fromFile(const std::string& path) {
 
 #include <iostream>
 
+/** @brief Prints the instance summary (vehicles, capacities, sizes, customer demands) to stdout. */
 void Data::print() const {
     auto feData = this->fe;
     auto seData = this->se;

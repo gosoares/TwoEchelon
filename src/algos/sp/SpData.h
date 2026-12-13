@@ -8,12 +8,22 @@
 #include "data/RoutePool.h"
 #include "data/Solution.h"
 
+/**
+ * @brief State shared between the set-partitioning model and its CPLEX callbacks.
+ *
+ * Holds a snapshot of the second-echelon route pool (one entry per `y` variable, same order), the best
+ * solution known so far, and references to the model variables so that callbacks can read their values and
+ * turn them back into a `Solution` (`recoverSolution`). The value buffers (`xValues`, `yValues`, `WValues`) are
+ * allocated once and refilled by the incumbent callback.
+ */
 struct SpData {
     const RoutePool<int>& pool;  ///< Second echelon route pool
 
-    std::vector<PoolRoute> routes;
-    std::vector<size_t> routeHashes;  ///< Hashes of the routes in the pool
+    std::vector<PoolRoute> routes;    ///< Snapshot of the pool taken at construction; routes[r] <-> y[r]
+    std::vector<size_t> routeHashes;  ///< Hashes of the routes in the pool (routeHashes[r] is the hash of routes[r])
 
+    /// Best solution found so far (ILS start, MIP incumbents and their ILS improvements). Used as cutoff by the
+    /// callbacks, so it must be set (`addMipStart`) before the solve starts.
     std::shared_ptr<Solution> bestSolution;
 
     // stores data necessary to recover the solution;
@@ -22,11 +32,20 @@ struct SpData {
     const IloBoolVarArray& y;
     const IloArray<IloNumVarArray>& W;
 
-    // For recovering values from the model
+    // For recovering values from the model (filled by the incumbent callback)
     IloArray<IloArray<IloNumArray>> xValues;
     IloNumArray yValues;
     IloArray<IloNumArray> WValues;
 
+    /**
+     * @brief Snapshots the route pool and allocates the value buffers.
+     *
+     * @param env CPLEX environment owning the buffers
+     * @param pool Second echelon route pool; copied into `routes`/`routeHashes`
+     * @param data Problem data
+     * @param x,y,W Model variables (only referenced, not copied: `SetPartitioning` builds them
+     *              after this object, so they are not populated yet at construction)
+     */
     SpData(
         IloEnv& env,
         const RoutePool<int>& pool,
@@ -46,7 +65,7 @@ struct SpData {
         , xValues(env, data.nbSatellites + 1)
         , yValues(env, routes.size())
         , WValues(env, data.nbSatellites + 1) {
-        // Initialize variable values
+        // Initialize variable values: xValues[i][j][v] over depot + satellites, WValues[s][v] per satellite
         for (int i = 0; i < data.nbSatellites + 1; ++i) {
             xValues[i] = IloArray<IloNumArray>(env, data.nbSatellites + 1);
             for (int j = 0; j < data.nbSatellites + 1; ++j) {
@@ -58,7 +77,18 @@ struct SpData {
         }
     };
 
-    // Function to recover the solution from the CPLEX model
+    /**
+     * @brief Rebuilds a `Solution` from the values of the model variables.
+     *
+     * First echelon: for each vehicle, follows the arcs with x > 0.5 starting at the depot and creates a route
+     * whose vertices carry the (rounded) demand `W` dropped there. Second echelon: every pool route with
+     * y > 0.5 is added as a route from its source satellite. Vehicles with no arc out of the depot are skipped.
+     *
+     * @param xValues Arc values per vehicle, indexed [i][j][v]
+     * @param yValues Pool route selection values
+     * @param WValues Demand delivered to each satellite by each vehicle, indexed [satellite][v]
+     * @return Solution with statistics synchronized
+     */
     std::shared_ptr<Solution> recoverSolution(
         const IloArray<IloArray<IloNumArray>>& xValues, const IloNumArray& yValues, const IloArray<IloNumArray>& WValues
     ) const {
@@ -69,6 +99,7 @@ struct SpData {
         for (int v = 0; v < data.fe.nbVehicles; v++) {
             std::vector<int> route;
             int current = 0;  // start from depot
+            // Follow the unique outgoing arc of each vertex until the route returns to the depot
 
             while (true) {
                 int next = -1;

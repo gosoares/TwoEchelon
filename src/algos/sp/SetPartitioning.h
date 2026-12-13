@@ -1,3 +1,21 @@
+/**
+ * @file SetPartitioning.h
+ * @brief CPLEX set-partitioning phase that recombines the second-echelon routes collected by the ILS.
+ *
+ * The model is a MIP that mixes two parts:
+ *  - Second echelon: a classical set-partitioning formulation over the pool of feasible routes found during
+ *    the ILS (`RoutePool<int>`, see `SpData::routes`). One binary `y[r]` per pool route.
+ *  - First echelon: an arc-based flow formulation with one binary `x[i][j][v]` per vehicle `v` and arc (i, j)
+ *    between depot (0) and satellites (1..nbSatellites), plus load variables `I` (load on an arc), `W`
+ *    (demand dropped at a satellite by a vehicle) and `T` (total demand of a satellite). Split deliveries
+ *    are allowed: several first-echelon vehicles may serve the same satellite.
+ *
+ * The two parts are coupled by `T[s]`: the load of the selected second-echelon routes leaving satellite `s`
+ * must equal the total demand delivered to `s` by the first-echelon vehicles.
+ *
+ * The solve is warm started with the ILS best solution (MIP start) and driven by two callbacks that share
+ * `SpData::bestSolution` (see MyIncumbentCallback.h and MyBranchCallback.h).
+ */
 #pragma once
 
 #include <ilcplex/ilocplex.h>
@@ -13,12 +31,34 @@
 #include "data/RoutePool.h"
 #include "util/Logger.h"
 
+/** @brief Outcome of a set-partitioning run. */
 struct SPResult {
+    /// Best solution known at the end (ILS start solution, an ILS-improved incumbent or a MIP incumbent);
+    /// null only when the time limit was hit with no feasible MIP solution.
     std::shared_ptr<Solution> solution = nullptr;
+    /// "Optimal", "TimeLimit:Feasible", "TimeLimit:NoSolution" or "UserAbort" (aborted by a callback).
     std::string terminationStatus;
-    int executionTime;  // in milliseconds
+    int executionTime;  ///< CPLEX solve time, in milliseconds
 };
 
+/**
+ * @brief Set-partitioning MIP over the second-echelon route pool, coupled to a first-echelon flow model.
+ *
+ * The model is built once in the constructor and solved by `run`.
+ *
+ * Objective: minimize first-echelon arc distances (`x`) plus the cost of the selected pool routes (`y`).
+ *
+ * Constraints (all in the constructor):
+ *  - first echelon: flow conservation at satellites per vehicle, each vehicle leaves a vertex at most once,
+ *    load flow `I` conserved except for the demand `W` dropped at each satellite, `I <= capacity * x`, no load
+ *    returns to the depot, and `T[i]` is the sum of `W[i][v]` over vehicles;
+ *  - second echelon: every customer is covered by exactly one selected route, the selected routes leaving
+ *    satellite `s` carry exactly `T[s]`, at most `maxVehiclesPerSource` routes per satellite and at most
+ *    `se.nbVehicles` routes overall.
+ *
+ * Solver setup: CPLEX runs with a single thread (the callbacks mutate state shared through `spData`) and the
+ * time limit passed to `run`.
+ */
 struct SetPartitioning {
     const Data& data;  ///< Problem data
 
@@ -26,17 +66,24 @@ struct SetPartitioning {
     IloModel model;
     IloCplex cplex;
 
-    SpData spData;
+    SpData spData;  ///< Route pool snapshot, incumbent solution and value buffers shared with the callbacks
 
-    MyIncumbentCallback incumbentCallback;
-    MyBranchCallback branchCallback;
+    MyIncumbentCallback incumbentCallback;  ///< Improves each MIP incumbent with the ILS and tracks the best solution
+    MyBranchCallback branchCallback;        ///< Prunes nodes and aborts the search using the best known cost
 
     IloArray<IloArray<IloBoolVarArray>> x;  ///< x[i,j,v]: 1 if vehicle `v` traverses edge (i, j)
     IloBoolVarArray y;                      ///< Second echelon route selection variables
-    IloArray<IloNumVarArray> W;             // W[i,v]: Total demand delivered to satellite i by vehicle v
+    IloArray<IloNumVarArray> W;             ///< W[i,v]: Total demand delivered to satellite i by vehicle v
     IloArray<IloArray<IloNumVarArray>> I;   ///< I[i,j,v]: Load on vehicle v when leaving i for j
     IloNumVarArray T;                       ///< T[i]: Total demand delivered to sat i by all vehicles
 
+    /**
+     * @brief Builds the CPLEX model and registers the callbacks.
+     *
+     * @param data Problem data
+     * @param pool Pool of feasible second-echelon routes; its routes become the `y` variables
+     * @param ilsAlgo ILS used by the incumbent callback to improve every MIP incumbent
+     */
     SetPartitioning(const Data& data, const RoutePool<int>& pool, IteratedLocalSearchAlgo& ilsAlgo)
         : data(data)
         , env()
@@ -51,12 +98,13 @@ struct SetPartitioning {
         , I(env, data.nbSatellites + 1)
         , T(IloAdd(model, IloNumVarArray(env, data.nbSatellites + 1, 0, IloInfinity))) {
         // cplex.setOut(env.getNullStream());  // suppress output
-        cplex.setParam(IloCplex::Param::Threads, 1);
+        cplex.setParam(IloCplex::Param::Threads, 1);  // the callbacks share state (`spData`) and the ILS
         cplex.use(&incumbentCallback);
         cplex.use(&branchCallback);
 
         const int nbFeVertices = data.nbSatellites + 1;  // depot + satellites
         // ############ INIT VARIABLES ##############
+        // x and I are indexed [i][j][v] over depot + satellites; W only exists for satellites (index 0 unused)
         for (int i = 0; i < nbFeVertices; ++i) {
             x[i] = IloArray<IloBoolVarArray>(env, nbFeVertices);
             I[i] = IloArray<IloNumVarArray>(env, nbFeVertices);
@@ -70,6 +118,8 @@ struct SetPartitioning {
         }
 
         // ############ Cache Data ##############
+        // vertexRoutes[u]: indices of the pool routes that use vertex u: the routes visiting customer u or
+        // starting at satellite u (a satellite index appears here through route.source)
         std::vector<std::vector<int>> vertexRoutes(data.customers.back() + 1, std::vector<int>());
         for (size_t r = 0; r < spData.routes.size(); ++r) {
             const auto& route = spData.routes[r];
@@ -98,7 +148,8 @@ struct SetPartitioning {
 
         // ############ Constraints ##############
 
-        // First echelon flow conservation
+        // First echelon flow conservation: a vehicle that enters a satellite also leaves it
+        // (the depot is excluded: vehicles may leave it, or stay idle)
         for (int i : data.satellites) {
             for (int v = 0; v < data.fe.nbVehicles; ++v) {
                 IloExpr outFlow(env);
@@ -113,7 +164,7 @@ struct SetPartitioning {
             }
         }
 
-        // A vehicle serves a vertex at most once
+        // A vehicle leaves each vertex at most once
         for (int i = 0; i < nbFeVertices; ++i) {
             for (int v = 0; v < data.fe.nbVehicles; ++v) {
                 IloExpr outEdges(env);
@@ -125,7 +176,7 @@ struct SetPartitioning {
             }
         }
 
-        // Load flow conservation with demand delivered at satellites
+        // Load flow conservation: the load leaving satellite i equals the load entering minus the demand dropped (W)
         for (int i : data.satellites) {
             for (int v = 0; v < data.fe.nbVehicles; ++v) {
                 IloExpr outFlow(env);
@@ -140,7 +191,7 @@ struct SetPartitioning {
             }
         }
 
-        // Vehicle capacity constraint
+        // Vehicle capacity constraint (load only flows on arcs the vehicle uses)
         for (int i = 0; i < nbFeVertices; ++i) {
             for (int j = 0; j < nbFeVertices; ++j) {
                 for (int v = 0; v < data.fe.nbVehicles; ++v) {
@@ -149,7 +200,7 @@ struct SetPartitioning {
             }
         }
 
-        // No incoming load to depot
+        // No incoming load to depot (vehicles return empty, all load is dropped at satellites)
         for (int v = 0; v < data.fe.nbVehicles; ++v) {
             IloExpr depotInFlow(env);
             for (int j = 0; j < nbFeVertices; ++j) {
@@ -179,7 +230,7 @@ struct SetPartitioning {
             visits.end();
         }
 
-        // Link the demand delivered from satellites to second echelon routes
+        // Coupling: the load of the selected routes leaving satellite j equals the demand delivered to it
         for (int j : data.satellites) {
             IloExpr satelliteDemand(env);
             for (int r : vertexRoutes[j]) {
@@ -208,6 +259,17 @@ struct SetPartitioning {
         totalVehicles.end();
     }
 
+    /**
+     * @brief Solves the model, warm started with `initialSolution`.
+     *
+     * The search ends when CPLEX proves optimality, the time limit is reached, or a callback aborts it (the
+     * best bound reached the best known cost, so no better solution exists in the pool model).
+     *
+     * @param initialSolution Solution used as MIP start and as the initial best solution of the callbacks
+     * @param timeLimit CPLEX wall-clock limit, in seconds
+     * @return Best solution found plus the termination status and the solve time
+     * @throws std::runtime_error if CPLEX stops for any other reason without proving optimality
+     */
     SPResult run(const Solution& initialSolution, int timeLimit) {
         // ############ Solve Model ##############
         SPDLOG_LOGGER_INFO(
@@ -246,6 +308,7 @@ struct SetPartitioning {
             Logger::algo(), "Status: {}, Objective: {:.2f}", std::to_string(status), cplex.getObjValue()
         );
 
+        // bestSolution already includes the MIP start, the callbacks' incumbents and their ILS improvements
         result.solution = spData.bestSolution;
 
         SPDLOG_LOGGER_INFO(Logger::algo(), "SetPartitioning finished. Solution: {}", *(result.solution));
@@ -253,13 +316,23 @@ struct SetPartitioning {
         return result;
     }
 
+    /**
+     * @brief Registers `solution` as a MIP start and as the initial best solution shared with the callbacks.
+     *
+     * Sets x (first echelon arcs per vehicle), y (pool routes selected, found by route hash), W (demand dropped
+     * per satellite and vehicle), T (satellite demands) and I (load on each used arc). Arcs not listed keep the
+     * value 0, so the start is a complete assignment. Every second-echelon route of `solution` must be in the
+     * pool (the ILS pushes its best solutions there, so the starting solution is covered).
+     *
+     * @param solution Feasible solution to warm start from
+     */
     void addMipStart(const Solution& solution) {
         spData.bestSolution = std::make_shared<Solution>(solution);
 
         IloNumVarArray vars(env);
         IloNumArray vals(env);
 
-        // add x values
+        // add x values: depot -> satellites in route order -> back to the depot, for vehicle v
         for (int v = 0; v < solution.fe.size(); v++) {
             const auto& route = solution.fe[v];
             auto prev = route.source;
@@ -273,7 +346,7 @@ struct SetPartitioning {
             vals.add(1);
         }
 
-        // add y values
+        // add y values: map each solution route to its pool index by hash
         std::unordered_map<size_t, int> posByHash;
         for (size_t r = 0; r < spData.routes.size(); ++r) {
             posByHash[spData.routeHashes[r]] = r;
@@ -300,7 +373,7 @@ struct SetPartitioning {
             vals.add(solution.satelliteDemands[s]);
         }
 
-        // add I values
+        // add I values: the load decreases along the route by the demand dropped at each satellite
         for (int v = 0; v < solution.fe.size(); v++) {
             const auto& route = solution.fe[v];
             auto prev = route.source;

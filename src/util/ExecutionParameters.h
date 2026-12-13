@@ -8,32 +8,75 @@
 
 #include "Logger.h"
 
+/**
+ * @brief Run configuration parsed from the command line (`fromArgs`).
+ *
+ * Fields are filled with designated initializers in `fromArgs`; the CLI defaults live there. Consumers: the
+ * wiring in main.cpp, `IteratedLocalSearchAlgo`, `SearchContext` and the destroy operators; the values are also
+ * dumped to the output JSON (`JsonSerializer.h`).
+ */
 struct ExecutionParameters {
-    std::string instancePath;
-    unsigned int seed;
+    std::string instancePath;  ///< Instance file to solve (positional argument)
+    unsigned int seed;         ///< Seed of the random number generator; default is derived from the clock
+
+    /// Number of ILS restarts (-m, default 80). Each restart builds a new initial solution and runs the ILS
+    /// loop; more restarts mean more diversification, bounded anyway by the time limit.
     int nbRestarts;
+
+    /// Base stagnation limit of one ILS run, in iterations without a new best (-n, default 800). The effective
+    /// limit grows linearly with the elapsed fraction of the time limit, up to 7x at the end
+    /// (IteratedLocalSearchAlgo.cpp); it also sets the reset-to-best period (max(40, n / 6)). Higher: longer
+    /// runs per restart; lower: more, shorter restarts.
     int maxNoImprovementIterations;
-    int timeLimit;  // in milliseconds
-    std::filesystem::path outputFile;
+
+    /// Total wall-clock budget in milliseconds (-t is given in seconds, default 900 s). The ILS gets 80% of it
+    /// when the set-partitioning phase runs (100% with --no-sp) and the SP phase gets the remainder; the
+    /// searches started from SP incumbents are cut at this limit too.
+    int timeLimit;
+    std::filesystem::path outputFile;  ///< Output JSON path (-o)
 
     // Parameters for Destroy Operators
+    /// Fraction of the destination vertices removed by RelatedVertexRemoval (--related-ratio, default 0.2,
+    /// in (0, 1]). Only used when `useRelatedDestroy` is set.
     double relatedVertexRatio;
+
+    /// Fraction of `minNbRoutes` (rounded) routes removed by RandomRouteRemoval (--random-route-ratio,
+    /// default 0.35, in [0, 1]). Higher: larger perturbations.
     double randomRouteRatio;
+
+    /// Maximum fraction of vertices removed by BiasedVertexRemoval (--biased-ratio, default 0.25, in (0, 1]).
+    /// Only used when `useBiasedDestroy` is set.
     double biasedVertexRatio;
+
+    /// Probability (--close-prob, default 0.1) that CloseSatellite closes a satellite when it is not in its
+    /// grace period; OpenSatellites uses this value divided by the number of satellites as the probability of
+    /// repopulating one satellite area. Higher: satellite configuration changes more often.
     double closeSatelliteProbability;
 
+    /// Length, in ILS iterations, of the grace period that follows a satellite closure/reopening or a
+    /// reset-to-best (--grace-threshold, default 50): CloseSatellite does nothing while the period lasts.
+    /// Higher: satellite closures are attempted less often.
     int gracePeriodThreshold;
 
     bool runSp = true;  ///< whether to run the set partitioning phase (--no-sp disables it)
 
-    // Wiring switches for the (previously unwired) destroy operators.
-    // Default OFF: the default destroy mix is unchanged (see
-    // decisions/bug-destroy-ops-nao-wired in the research KB).
-    bool useRelatedDestroy = false;
-    bool useBiasedDestroy = false;
+    // Switches that add the optional destroy operators to the destroy mix in main.cpp.
+    // Default OFF: the default mix is RandomRouteRemoval, CloseSatellite, OpenSatellites and
+    // AdjacentStringRemoval.
+    bool useRelatedDestroy = false;  ///< add RelatedVertexRemoval (--use-related-destroy)
+    bool useBiasedDestroy = false;   ///< add BiasedVertexRemoval (--use-biased-destroy)
 
-    spdlog::level::level_enum logLevel;
+    spdlog::level::level_enum logLevel;  ///< Log verbosity (-l, default "info")
 
+    /**
+     * @brief Parses the command line.
+     *
+     * Prints the error and usage and exits with status 1 when the arguments are invalid.
+     *
+     * @param argc Argument count
+     * @param argv Argument values; the first positional argument is the instance path
+     * @return The parsed parameters (time limit converted from seconds to milliseconds)
+     */
     static ExecutionParameters fromArgs(int argc, const char* argv[]) {
         argparse::ArgumentParser program("2ECVRP");
         program.add_argument("instance").help("path to the instance file to solve");
@@ -146,6 +189,7 @@ struct ExecutionParameters {
         };
     }
 
+    /// Logs the numeric search parameters (not the switches, output file or log level).
     friend std::ostream& operator<<(std::ostream& os, const ExecutionParameters& params) {
         return os << fmt::format(
                    "instancePath={}, seed={}, nbRestarts={}, maxNoImprovementIterations={}, timeLimit={}, "

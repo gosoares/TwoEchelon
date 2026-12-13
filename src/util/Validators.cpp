@@ -1,7 +1,13 @@
 #include "Validators.h"
 
+/**
+ * Consistency checks of a complete solution. Each check guards an invariant that the search relies on: the
+ * stored (incrementally maintained) statistics must match values recomputed from scratch, and the solution must
+ * respect the structural constraints of the problem. Violating capacity is NOT an error here (it is penalized
+ * through the violation component of CostViol); everything else is. Throws std::runtime_error on failure.
+ */
 bool Validators::validateSolution(const Solution& solution, const Data& data) {
-    // Validate individual routes
+    // Validate individual routes (stored cost/load/violation vs recomputed values, see validateRoute)
     try {
         for (const auto& route : solution.fe) {
             validateRoute(route, data.fe);
@@ -14,7 +20,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         Validators::throwValidationError(msg, solution);
     }
 
-    // Validate satellite demands match the sum of delivered demands
+    // The demand stored for each satellite must equal the load of the second-echelon routes leaving it
     std::vector<int> calculatedSatelliteDemands(data.nbSatellites + 1, 0);
     for (const auto& route : solution.se) {
         calculatedSatelliteDemands[route.source] += route.load();
@@ -31,7 +37,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         }
     }
 
-    // Validate solution costViol matches sum of route costViols
+    // The solution's CostViol must equal the sum of the CostViol of all routes of both echelons
     CostViol calculatedCostViol = CostViol::zero();
     for (const auto& route : solution.fe) {
         calculatedCostViol += route.costViol;
@@ -50,7 +56,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         Validators::throwValidationError(msg, solution);
     }
 
-    // Check that all customers are visited exactly once
+    // Check that all customers are visited exactly once (first pass catches repeats early, second catches omissions)
     std::vector<int> customerVisits(data.customers.back() + 1, 0);
     for (const auto& route : solution.se) {
         for (int customer : route) {
@@ -70,7 +76,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         }
     }
 
-    // Check satellite vehicle limits
+    // Check satellite vehicle limits (at most maxVehiclesPerSource second-echelon routes start at each satellite)
     for (int satellite : data.satellites) {
         int routeCount = solution.satelliteRouteCount(satellite);
         if (routeCount > data.se.maxVehiclesPerSource) {
@@ -84,7 +90,7 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         }
     }
 
-    // Check echelon vehicle limits
+    // Check echelon vehicle limits (number of routes cannot exceed the number of vehicles)
     if (solution.fe.size() > data.fe.nbVehicles) {
         auto msg = fmt::format(
             "First echelon has {} routes but maximum allowed is {}", solution.fe.size(), data.fe.nbVehicles
@@ -98,7 +104,8 @@ bool Validators::validateSolution(const Solution& solution, const Data& data) {
         Validators::throwValidationError(msg, solution);
     }
 
-    // Check that all satellite demands are served by first echelon routes
+    // Check that all satellite demands are served by first echelon routes: the quantities delivered to a satellite
+    // by the first-echelon vehicles (split deliveries are summed) must equal the demand it must forward
     std::vector<int> satelliteSupply(data.satellites.back() + 1, 0);
     for (const auto& route : solution.fe) {
         for (const auto& vertex : route) {

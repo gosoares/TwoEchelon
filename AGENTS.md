@@ -65,6 +65,11 @@ runner and the viz app are resumable/restartable by design.
 - **SearchContext** tracks closed/available satellites and grace-period counters; destroy/repair
   operators must respect `isSourceAvailable<V>()` and `inGracePeriod()`.
 - Naming: `camelCase` functions/variables, `PascalCase` types, `UPPER_SNAKE_CASE` constants.
+- **Comments**: every class and function has a doc block (`/** @brief ... */`) saying what it does in
+  routing terms, with `@param`/`@return`; non-obvious steps, constants and invariants get a short
+  comment; blank lines separate logical blocks. Comments describe the code as it is now: when you
+  change code, fix or delete the comments it made wrong (a stale comment is worse than none), and
+  do not strip existing useful comments from code you only touch in passing.
 - **New source files must be added to the CMake target lists** in `CMakeLists.txt` (`DATA`,
   `ALGORITHMS`, `MOVES`, `NEIGHBORHOODS`, `UTILS`) and to the matching test target when applicable —
   otherwise they are silently not built.

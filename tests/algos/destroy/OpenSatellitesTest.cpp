@@ -24,6 +24,36 @@ EchelonData satTestData() {
         2, 4, 4, 4, 100, dist, std::vector<int>(7, 10), std::views::iota(1, 3), std::views::iota(3, 7)
     );
 }
+
+// 3 satellites (1, 2, 3), 6 customers (4..9) with configurable vehicle limit per satellite.
+EchelonData threeSatTestData(int maxVehiclesPerSource = 4, int minNbRoutes = 2) {
+    std::vector<std::vector<double>> dist(10, std::vector<double>(10, 100.0));
+    for (int i = 0; i < 10; ++i) dist[i][i] = 0.0;
+    // Satellite 3 sits close to satellites 1 and 2 so inverse-distance swap favors it.
+    dist[1][3] = dist[3][1] = 2.0;
+    dist[2][3] = dist[3][2] = 2.0;
+    dist[1][2] = dist[2][1] = 20.0;
+    for (int c : {4, 5, 6}) {
+        dist[1][c] = dist[c][1] = 3.0;
+        dist[3][c] = dist[c][3] = 4.0;
+    }
+    for (int c : {7, 8, 9}) {
+        dist[2][c] = dist[c][2] = 3.0;
+        dist[3][c] = dist[c][3] = 4.0;
+    }
+    return EchelonData(
+        3,
+        6,
+        6,
+        maxVehiclesPerSource,
+        100,
+        dist,
+        std::vector<int>(10, 10),
+        std::views::iota(1, 4),
+        std::views::iota(4, 10),
+        minNbRoutes
+    );
+}
 }  // namespace
 
 // In the grace period the operator must not touch anything.
@@ -97,5 +127,90 @@ TEST(OpenSatellites, NoopWhenEverythingIsOpen) {
     for (int call = 0; call < 100; ++call) {
         const auto removed = opener.destroy(data, context, solution);
         EXPECT_TRUE(removed.empty());
+    }
+}
+
+// With 3+ satellites open outside the grace period and enough capacity to close one,
+// the swap branch closes an active satellite, removes all its customers without duplicates,
+// and resets the grace counter.
+TEST(OpenSatellites, SwapsActiveSatelliteWhenCapacityAllows) {
+    RNG rng(13);
+    OpenSatellites opener(rng, 1.0);
+    auto data = threeSatTestData(/*maxVehiclesPerSource=*/4, /*minNbRoutes=*/2);
+
+    bool swapped = false;
+    for (int trial = 0; trial < 30 && !swapped; ++trial) {
+        SearchContext context(std::ranges::iota_view{1, 4}, 50);
+        context.iterationsSinceGraceTrigger = 50;
+        context.iterationsWithoutImprovement = 200;
+
+        EchelonSolution<int> solution;
+        solution.newRoute(1, {4, 5, 6});
+        solution.newRoute(2, {7, 8, 9});
+        for (auto& route : solution) route.syncStats(data);
+
+        const auto removed = opener.destroy(data, context, solution);
+        EXPECT_EQ(context.iterationsSinceGraceTrigger, 0);
+
+        // Customer partition must stay exact: no lost or duplicated customers.
+        std::set<int> stillRouted;
+        for (const auto& route : solution)
+            for (int c : route) stillRouted.insert(c);
+        std::set<int> removedSet(removed.begin(), removed.end());
+        EXPECT_EQ(removedSet.size(), removed.size());
+        for (int c : removed) EXPECT_EQ(stillRouted.count(c), 0u);
+        EXPECT_EQ(stillRouted.size() + removedSet.size(), 6u);
+
+        if (context.getAvailableSources<int>().size() == 2u) {
+            swapped = true;
+            // The closed satellite must be one of the two previously active ones (1 or 2)
+            // and must no longer serve any route in the solution.
+            const int closedSat = !context.isSourceAvailable<int>(1) ? 1 : 2;
+            EXPECT_FALSE(context.isSourceAvailable<int>(closedSat));
+            EXPECT_TRUE(context.isSourceAvailable<int>(3));
+            for (const auto& route : solution) EXPECT_NE(route.source, closedSat);
+        }
+    }
+    EXPECT_TRUE(swapped);
+}
+
+// Never swap-close a satellite when closing would breach the 2-satellite floor or the
+// vehicle-capacity bound on the remaining open satellites.
+TEST(OpenSatellites, RespectsMinimumOpenAndCapacityGuard) {
+    RNG rng(99);
+    OpenSatellites opener(rng, 1.0);
+
+    // Case 1: 2 satellites total -> closing one would leave fewer than MIN_OPEN_SATELLITES.
+    {
+        auto data = satTestData();
+        for (int trial = 0; trial < 20; ++trial) {
+            SearchContext context(std::ranges::iota_view{1, 3}, 50);
+            context.iterationsSinceGraceTrigger = 50;
+            EchelonSolution<int> solution;
+            solution.newRoute(1, {3, 4});
+            solution.newRoute(2, {5, 6});
+            for (auto& route : solution) route.syncStats(data);
+
+            const auto removed = opener.destroy(data, context, solution);
+            EXPECT_FALSE(removed.empty());
+            EXPECT_EQ(context.getAvailableSources<int>().size(), 2u);
+        }
+    }
+
+    // Case 2: 3 satellites, maxVehiclesPerSource=2, minNbRoutes=5 -> needs all 3 open.
+    {
+        auto data = threeSatTestData(/*maxVehiclesPerSource=*/2, /*minNbRoutes=*/5);
+        for (int trial = 0; trial < 20; ++trial) {
+            SearchContext context(std::ranges::iota_view{1, 4}, 50);
+            context.iterationsSinceGraceTrigger = 50;
+            EchelonSolution<int> solution;
+            solution.newRoute(1, {4, 5, 6});
+            solution.newRoute(2, {7, 8, 9});
+            for (auto& route : solution) route.syncStats(data);
+
+            const auto removed = opener.destroy(data, context, solution);
+            EXPECT_FALSE(removed.empty());
+            EXPECT_EQ(context.getAvailableSources<int>().size(), 3u);
+        }
     }
 }

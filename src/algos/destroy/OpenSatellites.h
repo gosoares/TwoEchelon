@@ -12,7 +12,7 @@
 #include "util/RNG.h"
 
 /**
- * @brief Satellite configuration move with limited-tenure closures and seeded reopening.
+ * @brief Satellite configuration move with limited-tenure closures, seeded reopening, and swaps.
  *
  * - Every closure is a trial with a random tenure (in ILS iterations). A closure that
  *   is unused when a new best solution is found (the search just improved and the closed
@@ -20,8 +20,11 @@
  * - When the tenure expires, that satellite alone is reopened and the customers most
  *   attracted to it are removed ("seeding"), so that routes can actually form there instead of
  *   the repair simply refilling the old routes.
- * - With all satellites open (and outside the grace period), the same seeding is occasionally
- *   applied to one satellite, preferably an unused one, to rebuild its area.
+ * - With all satellites open (and outside the grace period), the operator occasionally
+ *   reconfigures the active subset, scaling the trigger probability up under stagnation.
+ *   Half the time (when capacity and minimum-open bounds allow) it performs a distance-weighted
+ *   satellite swap (closing an active satellite and seeding a nearby, preferably unused one);
+ *   otherwise it seeds one satellite area directly.
  *
  * Only the second echelon is affected; the first echelon destroy is a no-op.
  */
@@ -34,6 +37,20 @@ class OpenSatellites : public DestroyAlgo {
     static constexpr int MIN_SEED = 5;
     static constexpr int MAX_SEED = 30;
 
+    /// Floor on the number of open satellites kept available after a satellite swap.
+    static constexpr int MIN_OPEN_SATELLITES = 2;
+
+    /// Stagnation scaling applied to the all-open reconfiguration probability: 1 + min(max, iwi / step).
+    static constexpr double MAX_STAGNATION_BOOST = 8.0;
+    static constexpr double STAGNATION_BOOST_STEP = 100.0;
+
+    /// Probability of choosing a satellite swap over single-satellite seeding when all satellites are open.
+    static constexpr double SWAP_PROBABILITY = 0.5;
+
+    /// Preference multiplier for unused satellites in swap-target and single-seed roulette selection.
+    static constexpr double UNUSED_SWAP_WEIGHT = 4.0;
+    static constexpr double UNUSED_SEED_WEIGHT = 3.0;
+
     RNG& rng;
     const double probability;
     std::vector<int> tenure;  ///< remaining closed iterations per satellite (0: not closed)
@@ -42,18 +59,18 @@ class OpenSatellites : public DestroyAlgo {
     /**
      * @brief Construct the satellite configuration operator.
      * @param rng Reference to the random number generator.
-     * @param probability Probability of repopulating one satellite area when all are open.
+     * @param probability Base probability of reconfiguring satellites when all are open.
      */
     OpenSatellites(RNG& rng, double probability)
         : rng(rng)
         , probability(probability) {}
 
     /**
-     * @brief Reopens satellites whose closure expired, or repopulates one satellite area.
+     * @brief Reopens expired closures, swaps an active satellite, or seeds one satellite area.
      * @param data Echelon data (SE).
-     * @param context Search context; satellites are reopened through it and the grace counter
-     *                is reset when a satellite area is repopulated.
-     * @param solution Second echelon solution; the seeded customers are removed from it.
+     * @param context Search context; satellites are opened/closed through it and the grace counter
+     *                is reset when an all-open reconfiguration triggers.
+     * @param solution Second echelon solution; removed/seeded customers are erased from it.
      * @return Customers removed from the second echelon solution.
      */
     std::vector<int>
@@ -94,16 +111,33 @@ class OpenSatellites : public DestroyAlgo {
             seedSatellite(data, s, solution, removed);
         }
 
-        // All satellites open: occasionally rebuild the area of one of them. Unused satellites
-        // are three times as likely to be picked as used ones.
-        if (!anyClosed && data.nbSources > 1 && !context.inGracePeriod() && rng.draw(probability)) {
-            std::vector<int> satellites;
-            std::vector<double> weights;
+        // All satellites open: occasionally reconfigure the active satellite subset, scaling the
+        // trigger probability up under stagnation so larger satellite counts still get perturbed.
+        const double boost =
+            1.0 + std::min(MAX_STAGNATION_BOOST, context.iterationsWithoutImprovement / STAGNATION_BOOST_STEP);
+        if (!anyClosed && data.nbSources > 1 && !context.inGracePeriod() &&
+            rng.draw(std::min(1.0, probability * boost))) {
+            const int minOpen = std::max(
+                MIN_OPEN_SATELLITES,
+                (data.minNbRoutes + data.maxVehiclesPerSource - 1) / std::max(1, data.maxVehiclesPerSource)
+            );
+            const int openCount = static_cast<int>(context.getAvailableSources<int>().size());
+            std::vector<int> usedSats;
             for (int s : data.sources) {
-                satellites.push_back(s);
-                weights.push_back(used[s] ? 1.0 : 3.0);
+                if (used[s]) usedSats.push_back(s);
             }
-            seedSatellite(data, satellites[rng.getWeightedIndex(weights)], solution, removed);
+
+            if (rng.draw(SWAP_PROBABILITY) && !usedSats.empty() && openCount - 1 >= minOpen) {
+                swapSatellite(data, context, used, usedSats, solution, removed);
+            } else {
+                std::vector<int> satellites;
+                std::vector<double> weights;
+                for (int s : data.sources) {
+                    satellites.push_back(s);
+                    weights.push_back(used[s] ? 1.0 : UNUSED_SEED_WEIGHT);
+                }
+                seedSatellite(data, satellites[rng.getWeightedIndex(weights)], solution, removed);
+            }
             context.iterationsSinceGraceTrigger = 0;
         }
 
@@ -116,6 +150,52 @@ class OpenSatellites : public DestroyAlgo {
     }
 
    private:
+    /**
+     * @brief Performs a distance-weighted satellite swap.
+     *
+     * Closes one randomly chosen active satellite (removing all customers served from it) and
+     * seeds a replacement satellite selected by inverse-distance roulette (`(used ? 1 : 4) / d`),
+     * preferring nearby unused satellites to shift demand across neighboring areas. The closed
+     * satellite receives its random closure tenure on the next iteration.
+     *
+     * @param data Echelon data (SE).
+     * @param context Search context; the closed satellite is marked unavailable here.
+     * @param used Indicator array of satellites currently serving at least one route.
+     * @param usedSats Non-empty list of currently active satellites eligible for closure.
+     * @param solution Second echelon solution, modified in place.
+     * @param removed Output list the removed customers are appended to.
+     */
+    void swapSatellite(
+        const EchelonData& data,
+        SearchContext& context,
+        const std::vector<char>& used,
+        const std::vector<int>& usedSats,
+        EchelonSolution<int>& solution,
+        std::vector<int>& removed
+    ) {
+        const int closing = rng.getRandomElement(usedSats);
+        for (auto& route : solution) {
+            if (route.source != closing) continue;
+            for (int i = static_cast<int>(route.size()) - 1; i >= 0; --i) {
+                removed.push_back(route[i]);
+                route.erase(route.begin() + i);
+            }
+        }
+        solution.cleanEmptyRoutes();
+        context.closeSatellite(closing);
+
+        std::vector<int> targets;
+        std::vector<double> weights;
+        for (int s : data.sources) {
+            if (s == closing) continue;
+            targets.push_back(s);
+            weights.push_back((used[s] ? 1.0 : UNUSED_SWAP_WEIGHT) / std::max(1e-6, data.distance(closing, s)));
+        }
+        const int target = targets[rng.getWeightedIndex(weights)];
+        SPDLOG_LOGGER_DEBUG(Logger::algo(), "OpenSatellites: swapping satellite {} toward {}.", closing, target);
+        seedSatellite(data, target, solution, removed);
+    }
+
     /**
      * @brief Removes the customers with the smallest (randomized) extra radial distance
      *        to `satellite` compared with the satellite currently serving them.

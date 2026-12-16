@@ -138,20 +138,26 @@ TEST(JsonSerializerTest, SerializeResultToJson) {
     EXPECT_EQ(j["solutions"][0]["solution"]["se_routes"][0]["vertices"][1], 11);
     EXPECT_EQ(j["solutions"][0]["solution"]["se_routes"][0]["vertices"][2], 12);
 
-    // Verify serialized route pools
-    ASSERT_EQ(j["route_pools"]["fe"].size(), 1);
-    EXPECT_EQ(j["route_pools"]["fe"][0]["source"], 0);
-    EXPECT_EQ(j["route_pools"]["fe"][0]["vertices"], (nlohmann::json::array({1, 2})));
-    EXPECT_EQ(j["route_pools"]["fe"][0]["load"], feRoute.load());
-    EXPECT_DOUBLE_EQ(j["route_pools"]["fe"][0]["route_cost"], 40.0);
-    EXPECT_DOUBLE_EQ(j["route_pools"]["fe"][0]["solution_cost"], 100.5);
+    // Verify route pools are omitted by default (saveRoutePools == false)
+    EXPECT_FALSE(j.contains("route_pools"));
 
-    ASSERT_EQ(j["route_pools"]["se"].size(), 1);
-    EXPECT_EQ(j["route_pools"]["se"][0]["source"], 1);
-    EXPECT_EQ(j["route_pools"]["se"][0]["vertices"], (nlohmann::json::array({10, 11, 12})));
-    EXPECT_EQ(j["route_pools"]["se"][0]["load"], seRoute.load());
-    EXPECT_DOUBLE_EQ(j["route_pools"]["se"][0]["route_cost"], 60.5);
-    EXPECT_DOUBLE_EQ(j["route_pools"]["se"][0]["solution_cost"], 100.5);
+    // Verify route pools are serialized when saveRoutePools == true
+    params.saveRoutePools = true;
+    auto withPools = JsonSerializer::result(solutionHistory, params, 15, routePools, spResult);
+    ASSERT_TRUE(withPools.contains("route_pools"));
+    ASSERT_EQ(withPools["route_pools"]["fe"].size(), 1);
+    EXPECT_EQ(withPools["route_pools"]["fe"][0]["source"], 0);
+    EXPECT_EQ(withPools["route_pools"]["fe"][0]["vertices"], (nlohmann::json::array({1, 2})));
+    EXPECT_EQ(withPools["route_pools"]["fe"][0]["load"], feRoute.load());
+    EXPECT_DOUBLE_EQ(withPools["route_pools"]["fe"][0]["route_cost"], 40.0);
+    EXPECT_DOUBLE_EQ(withPools["route_pools"]["fe"][0]["solution_cost"], 100.5);
+
+    ASSERT_EQ(withPools["route_pools"]["se"].size(), 1);
+    EXPECT_EQ(withPools["route_pools"]["se"][0]["source"], 1);
+    EXPECT_EQ(withPools["route_pools"]["se"][0]["vertices"], (nlohmann::json::array({10, 11, 12})));
+    EXPECT_EQ(withPools["route_pools"]["se"][0]["load"], seRoute.load());
+    EXPECT_DOUBLE_EQ(withPools["route_pools"]["se"][0]["route_cost"], 60.5);
+    EXPECT_DOUBLE_EQ(withPools["route_pools"]["se"][0]["solution_cost"], 100.5);
 
     // Cleanup
     fs::remove(params.outputFile);
@@ -180,4 +186,14 @@ TEST(JsonSerializerTest, RoutePoolSortedDeterministically) {
     EXPECT_EQ(arr[2]["source"], 2);
     EXPECT_DOUBLE_EQ(arr[2]["route_cost"], 50.0);
     EXPECT_EQ(arr[2]["vertices"], (nlohmann::json::array({20, 21})));
+}
+
+TEST(JsonSerializerTest, SaveRoutePoolsFlagDefaultsOffAndParsesOn) {
+    const char* argvDefault[] = {"2ECVRP", "instances/Set2a/E-n22-k4-s6-17.dat"};
+    auto paramsDefault = ExecutionParameters::fromArgs(2, argvDefault);
+    EXPECT_FALSE(paramsDefault.saveRoutePools);
+
+    const char* argvEnabled[] = {"2ECVRP", "--save-route-pools", "instances/Set2a/E-n22-k4-s6-17.dat"};
+    auto paramsEnabled = ExecutionParameters::fromArgs(3, argvEnabled);
+    EXPECT_TRUE(paramsEnabled.saveRoutePools);
 }

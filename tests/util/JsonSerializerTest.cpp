@@ -25,14 +25,16 @@ TEST(JsonSerializerTest, SerializeResultToJson) {
 
     // Add a first echelon route
     auto& feRoute = solution.fe.newRoute(0);  // From depot
-    feRoute.push_back(FeVertex{1, 0});        // id, demand
-    feRoute.push_back(FeVertex{2, 0});
+    feRoute.push_back(FeVertex{1, 15});       // id, demand
+    feRoute.push_back(FeVertex{2, 25});
+    feRoute.costViol.cost = 40.0;
 
     // Add a second echelon route
     auto& seRoute = solution.se.newRoute(1);  // From satellite 1
     seRoute.push_back(10);
     seRoute.push_back(11);
     seRoute.push_back(12);
+    seRoute.costViol.cost = 60.5;
 
     // Set cost
     solution.costViol.cost = 100.5;
@@ -136,6 +138,46 @@ TEST(JsonSerializerTest, SerializeResultToJson) {
     EXPECT_EQ(j["solutions"][0]["solution"]["se_routes"][0]["vertices"][1], 11);
     EXPECT_EQ(j["solutions"][0]["solution"]["se_routes"][0]["vertices"][2], 12);
 
+    // Verify serialized route pools
+    ASSERT_EQ(j["route_pools"]["fe"].size(), 1);
+    EXPECT_EQ(j["route_pools"]["fe"][0]["source"], 0);
+    EXPECT_EQ(j["route_pools"]["fe"][0]["vertices"], (nlohmann::json::array({1, 2})));
+    EXPECT_EQ(j["route_pools"]["fe"][0]["load"], feRoute.load());
+    EXPECT_DOUBLE_EQ(j["route_pools"]["fe"][0]["route_cost"], 40.0);
+    EXPECT_DOUBLE_EQ(j["route_pools"]["fe"][0]["solution_cost"], 100.5);
+
+    ASSERT_EQ(j["route_pools"]["se"].size(), 1);
+    EXPECT_EQ(j["route_pools"]["se"][0]["source"], 1);
+    EXPECT_EQ(j["route_pools"]["se"][0]["vertices"], (nlohmann::json::array({10, 11, 12})));
+    EXPECT_EQ(j["route_pools"]["se"][0]["load"], seRoute.load());
+    EXPECT_DOUBLE_EQ(j["route_pools"]["se"][0]["route_cost"], 60.5);
+    EXPECT_DOUBLE_EQ(j["route_pools"]["se"][0]["solution_cost"], 100.5);
+
     // Cleanup
     fs::remove(params.outputFile);
+}
+
+TEST(JsonSerializerTest, RoutePoolSortedDeterministically) {
+    RoutePool<int> pool;
+    pool.routes[1] = PoolRoute{2, {20, 21}, 30, 50.0, 200.0};
+    pool.routes[2] = PoolRoute{1, {12, 13}, 20, 45.0, 190.0};
+    pool.routes[3] = PoolRoute{1, {10, 11}, 25, 30.0, 195.0};
+
+    auto arr = JsonSerializer::routePool(pool);
+    ASSERT_EQ(arr.size(), 3);
+
+    // Ordered by (source, routeCost, vertices)
+    EXPECT_EQ(arr[0]["source"], 1);
+    EXPECT_DOUBLE_EQ(arr[0]["route_cost"], 30.0);
+    EXPECT_EQ(arr[0]["vertices"], (nlohmann::json::array({10, 11})));
+    EXPECT_EQ(arr[0]["load"], 25);
+    EXPECT_DOUBLE_EQ(arr[0]["solution_cost"], 195.0);
+
+    EXPECT_EQ(arr[1]["source"], 1);
+    EXPECT_DOUBLE_EQ(arr[1]["route_cost"], 45.0);
+    EXPECT_EQ(arr[1]["vertices"], (nlohmann::json::array({12, 13})));
+
+    EXPECT_EQ(arr[2]["source"], 2);
+    EXPECT_DOUBLE_EQ(arr[2]["route_cost"], 50.0);
+    EXPECT_EQ(arr[2]["vertices"], (nlohmann::json::array({20, 21})));
 }

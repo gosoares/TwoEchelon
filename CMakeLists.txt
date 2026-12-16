@@ -137,6 +137,7 @@ set(NEIGHBORHOODS
 
 set(UTILS
     src/util/ExecutionParameters.h
+    src/util/FlatU64Set.h
     src/util/RNG.h src/util/RNG.cpp
     src/util/Validators.h src/util/Validators.cpp
     src/util/Formatters.h

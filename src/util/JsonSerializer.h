@@ -88,10 +88,12 @@ struct JsonSerializer {
             j["solutions"].push_back(solutions);
         }
 
-        j["route_pools"] = {
-            {"fe", JsonSerializer::routePool(routePools.fe)},
-            {"se", JsonSerializer::routePool(routePools.se)}
-        };
+        if (params.saveRoutePools) {
+            j["route_pools"] = {
+                {"fe", JsonSerializer::routePool(routePools.fe)},
+                {"se", JsonSerializer::routePool(routePools.se)}
+            };
+        }
 
         return j;
     }

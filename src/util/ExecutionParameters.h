@@ -65,6 +65,7 @@ struct ExecutionParameters {
     // AdjacentStringRemoval.
     bool useRelatedDestroy = false;  ///< add RelatedVertexRemoval (--use-related-destroy)
     bool useBiasedDestroy = false;   ///< add BiasedVertexRemoval (--use-biased-destroy)
+    bool saveRoutePools = false;     ///< serialize final FE/SE route pools in JSON output (--save-route-pools)
 
     spdlog::level::level_enum logLevel;  ///< Log verbosity (-l, default "info")
 
@@ -162,6 +163,11 @@ struct ExecutionParameters {
             .default_value(false)
             .implicit_value(true);
 
+        program.add_argument("--save-route-pools")
+            .help("serialize the final first- and second-echelon route pools in the output JSON (off by default)")
+            .default_value(false)
+            .implicit_value(true);
+
         try {
             program.parse_args(argc, argv);
         } catch (const std::runtime_error& err) {
@@ -185,6 +191,7 @@ struct ExecutionParameters {
             .runSp = !program.get<bool>("--no-sp"),
             .useRelatedDestroy = program.get<bool>("--use-related-destroy"),
             .useBiasedDestroy = program.get<bool>("--use-biased-destroy"),
+            .saveRoutePools = program.get<bool>("--save-route-pools"),
             .logLevel = spdlog::level::from_str(program.get<std::string>("log-level"))
         };
     }

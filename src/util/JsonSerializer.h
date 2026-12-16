@@ -1,10 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 
 #include "algos/sp/SetPartitioning.h"
 #include "data/Route.h"
@@ -86,7 +88,44 @@ struct JsonSerializer {
             j["solutions"].push_back(solutions);
         }
 
+        j["route_pools"] = {
+            {"fe", JsonSerializer::routePool(routePools.fe)},
+            {"se", JsonSerializer::routePool(routePools.se)}
+        };
+
         return j;
+    }
+
+    /**
+     * @brief Serializes a route pool to a deterministically ordered JSON array.
+     *
+     * Routes are sorted by (source, routeCost, vertices) so output does not depend
+     * on hash-map iteration order. Each entry records the route geometry together
+     * with its load, route cost, and best enclosing solution cost.
+     *
+     * @tparam V Vertex type of the pool (`FeVertex` for first echelon, `int` for second).
+     * @param pool Route pool collected during the search.
+     * @return JSON array of serialized pool routes.
+     */
+    template <typename V>
+    static ordered_json routePool(const RoutePool<V>& pool) {
+        auto routes = pool.getRoutes();
+        std::sort(routes.begin(), routes.end(), [](const PoolRoute& a, const PoolRoute& b) {
+            return std::tie(a.source, a.routeCost, a.vertices) < std::tie(b.source, b.routeCost, b.vertices);
+        });
+
+        ordered_json arr = ordered_json::array();
+        for (const auto& route : routes) {
+            ordered_json routeJson;
+            routeJson["source"] = route.source;
+            routeJson["vertices"] = route.vertices;
+            routeJson["load"] = route.load;
+            routeJson["route_cost"] = route.routeCost;
+            routeJson["solution_cost"] = route.solutionCost;
+            arr.push_back(std::move(routeJson));
+        }
+
+        return arr;
     }
 
     static ordered_json solution(const Solution& solution) {

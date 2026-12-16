@@ -32,6 +32,12 @@ target_include_directories(RNGTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(RNGTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RNGTest)
 
+# FlatU64Set test
+add_executable(FlatU64SetTest util/FlatU64SetTest.cpp)
+target_include_directories(FlatU64SetTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(FlatU64SetTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(FlatU64SetTest)
+
 # RestrictedCandidateList test
 add_executable(RestrictedCandidateListTest 
     algos/RestrictedCandidateListTest.cpp

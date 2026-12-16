@@ -140,3 +140,60 @@ TEST(InterRVND, SignatureSeparatesDeliveredQuantities) {
     EXPECT_NE(InterRVND::routeSig(data, a), InterRVND::routeSig(data, b));
     EXPECT_EQ(InterRVND::routeSig(data, a), InterRVND::routeSig(data, c));
 }
+
+// On solutions with >= COLD_GATE_MIN_R routes, Phase B defers geographically disjoint pairs
+// until the periodic full sweep (every FULL_SWEEP_PERIOD descents) and never silently drops them.
+TEST(InterRVND, ColdGatePeriodicFullSweepCertifiesDisjointRoutes) {
+    // 2 satellites (1, 2), 32 customers (3..34), 16 routes of 2 customers each.
+    // Customers 3..18 are near satellite 1 (x = 0..15); customers 19..34 are near satellite 2
+    // (x = 1000..1015). Put customer 19 on a sat-1 route and customer 3 on a sat-2 route so
+    // swapping them is a huge improvement across geographically disjoint routes.
+    constexpr int nbSat = 2;
+    constexpr int nbCust = 32;
+    constexpr int N = 1 + nbSat + nbCust;
+    std::vector<std::vector<double>> dist(N, std::vector<double>(N, 0.0));
+    std::vector<double> pos(N, 0.0);
+    pos[1] = 0.0;
+    pos[2] = 1000.0;
+    for (int i = 0; i < 16; ++i) pos[3 + i] = 1.0 + i * 0.1;
+    for (int i = 0; i < 16; ++i) pos[19 + i] = 1001.0 + i * 0.1;
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j) dist[i][j] = std::abs(pos[i] - pos[j]);
+
+    EchelonData data(
+        nbSat,
+        nbCust,
+        16,
+        16,
+        100,
+        dist,
+        std::vector<int>(N, 10),
+        std::views::iota(1, 3),
+        std::views::iota(3, 3 + nbCust)
+    );
+    Rvnd rvnd;
+    SearchContext context(std::views::iota(1, 3), 50);
+
+    EchelonSolution<int> solution;
+    // Route 0 (sat 1) gets misplaced customer 19; route 8 (sat 2) gets misplaced customer 3.
+    solution.newRoute(1, {19, 4}).syncStats(data);
+    for (int r = 1; r < 8; ++r) {
+        solution.newRoute(1, {3 + 2 * r, 4 + 2 * r}).syncStats(data);
+    }
+    solution.newRoute(2, {3, 20}).syncStats(data);
+    for (int r = 1; r < 8; ++r) {
+        solution.newRoute(2, {19 + 2 * r, 20 + 2 * r}).syncStats(data);
+    }
+
+    const double initialCost = totalCost(solution);
+    bool improved = false;
+    for (uint64_t step = 0; step < InterRVND::FULL_SWEEP_PERIOD; ++step) {
+        if (rvnd.inter->improve(data, context, solution)) improved = true;
+    }
+
+    EXPECT_TRUE(improved);
+    EXPECT_LT(totalCost(solution), initialCost - 1000.0);
+    std::multiset<int> expected;
+    for (int c = 3; c < 3 + nbCust; ++c) expected.insert(c);
+    EXPECT_EQ(served(solution), expected);
+}

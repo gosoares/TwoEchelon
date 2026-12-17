@@ -25,6 +25,12 @@ class TestInstanceResolution(unittest.TestCase):
         self.assertEqual(fitness.resolve_instances("ref", None, bks=self.bks)[1], fitness.SCREENING)
         self.assertEqual(fitness.resolve_instances("L", None, bks=self.bks)[1], fitness.LARGE)
         self.assertEqual(fitness.resolve_instances("X", None, bks=self.bks)[1], fitness.HOLDOUT)
+        self.assertEqual(fitness.resolve_instances("XL", None, bks=self.bks)[1], fitness.HOLDOUT_LARGE)
+        self.assertEqual(len(fitness.HOLDOUT_LARGE), 12)
+        for s, n, _ in fitness.HOLDOUT_LARGE:
+            self.assertIn((s, n), fitness.HOLDOUT_KEYS)
+            self.assertTrue(fitness.instance_path(s, n).is_file())
+            self.assertIn((s, n), self.bks)
 
     def test_presets_valid_and_holdout_guarded(self) -> None:
         label, items = fitness.resolve_instances("L", "sota-gap", bks=self.bks)
@@ -39,10 +45,15 @@ class TestInstanceResolution(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Holdout instance"):
             fitness.resolve_instances("L", "holdout", allow_holdout=False, bks=self.bks)
+        with self.assertRaisesRegex(ValueError, "Holdout instance"):
+            fitness.resolve_instances("L", "holdout-large", allow_holdout=False, bks=self.bks)
 
         label_h, items_h = fitness.resolve_instances("L", "holdout", allow_holdout=True, bks=self.bks)
         self.assertEqual(label_h, "holdout")
         self.assertEqual(items_h, fitness.HOLDOUT)
+        label_hl, items_hl = fitness.resolve_instances("L", "holdout-large", allow_holdout=True, bks=self.bks)
+        self.assertEqual(label_hl, "holdout-large")
+        self.assertEqual(items_hl, fitness.HOLDOUT_LARGE)
 
     def test_comma_list_and_at_file(self) -> None:
         spec = "Set5/100-10-2, Set4b/Instance50-27 , Set7/2e-100-10-3c"

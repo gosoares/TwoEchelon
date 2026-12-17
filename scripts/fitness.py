@@ -99,6 +99,23 @@ HOLDOUT: list[tuple[str, str, float]] = [
     ("Set7", "2e-300-15-3b", 1.0),
 ]
 
+# --- Large holdout set (level XL: full-regime 150s check on unseen 200-300c) --
+# Subset of HOLDOUT (3x Set5 200c + all 9 Set7 holdout = 12 instances, wave-aligned).
+HOLDOUT_LARGE: list[tuple[str, str, float]] = [
+    ("Set5", "200-10-1b", 1.0),
+    ("Set5", "200-10-2b", 1.0),
+    ("Set5", "200-10-3b", 1.0),
+    ("Set7", "2e-100-5-3c", 1.0),
+    ("Set7", "2e-100-5-4a", 1.0),
+    ("Set7", "2e-300-10-1a", 1.0),
+    ("Set7", "2e-300-10-1b", 1.0),
+    ("Set7", "2e-300-10-2a", 1.0),
+    ("Set7", "2e-300-10-4c", 1.0),
+    ("Set7", "2e-300-15-1b", 1.0),
+    ("Set7", "2e-300-15-1c", 1.0),
+    ("Set7", "2e-300-15-3b", 1.0),
+]
+
 # --- Large set (level L) ------------------------------------------------------
 LARGE: list[tuple[str, str, float]] = [
     ("Set5", "200-10-1", 1.0),
@@ -136,6 +153,7 @@ PRESETS: dict[str, list[tuple[str, str, float]]] = {
     "screening": SCREENING,
     "large": LARGE,
     "holdout": HOLDOUT,
+    "holdout-large": HOLDOUT_LARGE,
     "sota-gap": SOTA_GAP,
 }
 HOLDOUT_KEYS: frozenset[tuple[str, str]] = frozenset((s, n) for s, n, _ in HOLDOUT)
@@ -172,6 +190,13 @@ PROFILES = {
         "workers": 3,
         "timeout_margin": 90,
         "instances": "HOLDOUT",
+    },
+    "XL": {
+        "flags": ["-t", "150"],  # full-regime large holdout (default -m 80 -n 800, SP on)
+        "custom_per_size_limit": True,
+        "workers": 3,
+        "timeout_margin": 120,
+        "instances": "HOLDOUT_LARGE",
     },
     "ref": {
         "flags": [],        # standard limits per size, SP on, solver defaults
@@ -220,7 +245,11 @@ def resolve_instances(
     profile = PROFILES[level]
     if not instances_spec or not instances_spec.strip():
         default_name = profile.get("instances") or "SCREENING"
-        default_list = {"HOLDOUT": HOLDOUT, "LARGE": LARGE}.get(default_name, SCREENING)
+        default_list = {
+            "HOLDOUT": HOLDOUT,
+            "HOLDOUT_LARGE": HOLDOUT_LARGE,
+            "LARGE": LARGE,
+        }.get(default_name, SCREENING)
         return f"default:{default_name.lower()}", list(default_list)
 
     spec = instances_spec.strip()

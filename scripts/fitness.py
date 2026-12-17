@@ -112,6 +112,35 @@ LARGE: list[tuple[str, str, float]] = [
     ("Set7", "2e-300-15-4a", 1.0),
 ]
 
+# --- SOTA-gap targeted set (8 high-headroom targets + 4 cross-size anchors) ---
+# Ranked from the 2026-12-17 258x5 full benchmark vs best published heuristic avg;
+# zero overlap with HOLDOUT, sized to 12 instances for clean 12-worker waves.
+SOTA_GAP: list[tuple[str, str, float]] = [
+    # High-headroom non-holdout targets across Set7 (100c/200c/300c) and Set5
+    ("Set7", "2e-100-10-3c", 1.0),
+    ("Set7", "2e-200-15-1a", 1.0),
+    ("Set7", "2e-100-5-1c", 1.0),
+    ("Set7", "2e-100-5-2c", 1.0),
+    ("Set7", "2e-300-10-4b", 1.0),
+    ("Set7", "2e-200-15-1b", 1.0),
+    ("Set5", "100-10-2", 1.0),
+    ("Set7", "2e-300-15-4b", 1.0),
+    # Cross-size regression-anchor canaries (50c, 75c, 200c, 300c)
+    ("Set4b", "Instance50-27", 1.0),
+    ("Set6a", "C-n76-6", 1.0),
+    ("Set5", "200-10-1", 1.0),
+    ("Set7", "2e-300-10-3b", 1.0),
+]
+
+PRESETS: dict[str, list[tuple[str, str, float]]] = {
+    "screening": SCREENING,
+    "large": LARGE,
+    "holdout": HOLDOUT,
+    "sota-gap": SOTA_GAP,
+}
+HOLDOUT_KEYS: frozenset[tuple[str, str]] = frozenset((s, n) for s, n, _ in HOLDOUT)
+EXCLUDED_SETS: frozenset[str] = frozenset({"Set6b"})
+
 LARGE_SETS = {"Set5", "Set6a", "Set7"}  # standard limit 900s, others 60s
 SANITY_SETS = {"Set2a", "Set2b", "Set2c", "Set3"}
 SANITY_GATE_GAP = 3.0       # % — flag if a sanity instance's MEAN gap regresses beyond this
@@ -133,6 +162,7 @@ PROFILES = {
     },
     "L": {
         "flags": ["-t", "150"],  # default restarts (80) and stagnation limit (800)
+        "custom_per_size_limit": True,  # 60s for <=75c / non-large sets, 150s for 100-300c
         "workers": 3,
         "timeout_margin": 120,
         "instances": "LARGE",
@@ -162,6 +192,102 @@ def load_bks() -> dict[tuple[str, str], float]:
 
 def instance_path(sol_set: str, name: str) -> Path:
     return INSTANCES_DIR / sol_set / f"{name}.dat"
+
+
+def _parse_instance_token(token: str) -> tuple[str, str]:
+    token = token.strip()
+    if "/" not in token:
+        raise ValueError(f"Invalid instance entry '{token}' (expected 'Set/Name').")
+    sol_set, name = token.split("/", 1)
+    sol_set, name = sol_set.strip(), name.strip()
+    if not sol_set or not name or "/" in name:
+        raise ValueError(f"Invalid instance entry '{token}' (expected 'Set/Name').")
+    return sol_set, name
+
+
+def resolve_instances(
+    level: str,
+    instances_spec: str | None = None,
+    allow_holdout: bool = False,
+    bks: dict[tuple[str, str], float] | None = None,
+) -> tuple[str, list[tuple[str, str, float]]]:
+    """Resolve an instance-set specification into (label, [(set, name, weight), ...]).
+
+    When instances_spec is omitted or empty, returns the level's default set unchanged.
+    Otherwise validates every entry against instances/ and bks.csv, rejects Set6b, and
+    blocks HOLDOUT instances unless allow_holdout is True.
+    """
+    profile = PROFILES[level]
+    if not instances_spec or not instances_spec.strip():
+        default_name = profile.get("instances") or "SCREENING"
+        default_list = {"HOLDOUT": HOLDOUT, "LARGE": LARGE}.get(default_name, SCREENING)
+        return f"default:{default_name.lower()}", list(default_list)
+
+    spec = instances_spec.strip()
+    bks_map = bks if bks is not None else load_bks()
+
+    if spec.lower() in PRESETS:
+        label = spec.lower()
+        resolved = list(PRESETS[label])
+    elif spec.startswith("@"):
+        list_path = Path(spec[1:])
+        if not list_path.is_file():
+            raise ValueError(f"Instance list file not found: '{list_path}'.")
+        tokens: list[str] = []
+        for raw_line in list_path.read_text().splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if line:
+                tokens.append(line)
+        resolved = [(*_parse_instance_token(tok), 1.0) for tok in tokens]
+        label = spec
+    else:
+        tokens = [tok.strip() for tok in spec.split(",") if tok.strip()]
+        resolved = [(*_parse_instance_token(tok), 1.0) for tok in tokens]
+        label = spec if len(spec) <= 120 else f"custom({len(resolved)})"
+
+    if not resolved:
+        raise ValueError(f"Instance specification '{spec}' resolved to an empty list.")
+
+    seen: set[tuple[str, str]] = set()
+    for sol_set, name, _ in resolved:
+        if sol_set in EXCLUDED_SETS:
+            raise ValueError(f"Excluded instance set '{sol_set}' in '{sol_set}/{name}'.")
+        key = (sol_set, name)
+        if key in seen:
+            raise ValueError(f"Duplicate instance '{sol_set}/{name}' in instance specification.")
+        seen.add(key)
+        if not instance_path(sol_set, name).is_file():
+            raise ValueError(f"Instance file not found: '{instance_path(sol_set, name)}'.")
+        if key not in bks_map:
+            raise ValueError(f"Instance '{sol_set}/{name}' is missing from '{BKS_CSV}'.")
+        if key in HOLDOUT_KEYS and not allow_holdout:
+            raise ValueError(
+                f"Holdout instance '{sol_set}/{name}' is blocked by default; "
+                "pass --allow-holdout to override."
+            )
+
+    return label, resolved
+
+
+def _resolve_base_flags(
+    profile: dict, sol_set: str, nb_customers: int, custom_instances: bool
+) -> list[str]:
+    """Return solver flags for one instance, applying per-size caps when configured."""
+    base_flags = list(profile["flags"])
+    if profile.get("per_size_limit"):
+        t = 900 if sol_set in LARGE_SETS else 60
+        return ["-t", str(t)]
+    if custom_instances and profile.get("custom_per_size_limit"):
+        t = 60 if (sol_set not in LARGE_SETS or nb_customers <= 75) else 150
+        replaced = False
+        for i, flag in enumerate(base_flags):
+            if flag == "-t" and i + 1 < len(base_flags):
+                base_flags[i + 1] = str(t)
+                replaced = True
+                break
+        if not replaced:
+            base_flags = ["-t", str(t)] + base_flags
+    return base_flags
 
 
 _dims_cache: dict[tuple[str, str], tuple[int, int]] = {}
@@ -466,54 +592,71 @@ def evaluate(
     binary: Path, level: str, variant_args: list[str], seeds: list[int],
     workers: int | None, out_dir: Path, run_id: str,
     baseline_path: Path | None = None, race: bool = False,
+    instances_spec: str | None = None, allow_holdout: bool = False,
 ) -> dict:
     profile = PROFILES[level]
     nb_workers = workers or profile["workers"]
     load_bks_cache.update(load_bks())
+
+    custom_instances = bool(instances_spec and instances_spec.strip())
+    instances_label, instance_list = resolve_instances(
+        level, instances_spec, allow_holdout=allow_holdout, bks=load_bks_cache
+    )
+    resolved_instance_keys = [f"{s}/{n}" for s, n, _ in instance_list]
+    current_instance_set = set(resolved_instance_keys)
 
     baseline_report = None
     if baseline_path and baseline_path.exists():
         try:
             cand_base = json.loads(baseline_path.read_text())
             if cand_base.get("level") == level:
-                baseline_report = cand_base
+                if isinstance(cand_base.get("instances"), list):
+                    base_instance_set = set(cand_base["instances"])
+                else:
+                    base_instance_set = {
+                        f"{r['set']}/{r['name']}" for r in cand_base.get("per_instance", [])
+                    }
+                if base_instance_set and base_instance_set != current_instance_set:
+                    print(
+                        f"[fitness] warning: ignoring baseline '{baseline_path}' "
+                        f"(instance set mismatch: baseline has {len(base_instance_set)} "
+                        f"instances vs current {len(current_instance_set)})",
+                        file=sys.stderr,
+                    )
+                else:
+                    baseline_report = cand_base
         except (OSError, json.JSONDecodeError):
             baseline_report = None
-
-    instance_list = {"HOLDOUT": HOLDOUT, "LARGE": LARGE}.get(profile.get("instances"), SCREENING)
 
     # Build job list and sort heaviest instances first (LPT) so short jobs pack the tail
     # under any worker quota; interleave by seed first so Stage 1 covers distinct instances.
     raw_items = []
     for sol_set, name, weight in instance_list:
-        base_flags = list(profile["flags"])
-        if profile.get("per_size_limit"):
-            t = 900 if sol_set in LARGE_SETS else 60
-            base_flags = ["-t", str(t)]
+        dims = instance_dimensions(sol_set, name)
+        base_flags = _resolve_base_flags(profile, sol_set, dims[0], custom_instances)
         limit_s = 30
         for i, flag in enumerate(base_flags):
             if flag == "-t":
                 limit_s = int(base_flags[i + 1])
         timeout_s = limit_s + profile["timeout_margin"]
         budget_ms = limit_s * 1000
-        dims = instance_dimensions(sol_set, name)
         for s_idx, seed in enumerate(seeds):
-            raw_items.append((s_idx, dims, (
+            raw_items.append((s_idx, limit_s, dims, (
                 binary, sol_set, name, weight, seed, base_flags,
                 variant_args, timeout_s, budget_ms, out_dir,
             )))
 
-    if race and baseline_report is not None and len(raw_items) >= 2 * nb_workers:
+    if race and baseline_report is not None and len(raw_items) > 12 and len(raw_items) >= 2 * nb_workers:
         # Pair 2 seeds per instance on the heaviest instances first in Stage 1 (so single-seed
         # variance averages out), then run remaining seeds and lighter instances heaviest-first.
-        raw_items.sort(key=lambda x: (x[0] // 2, -x[1][0], -x[1][1], x[2][1], x[2][2], x[0]))
+        raw_items.sort(key=lambda x: (x[0] // 2, -x[1], -x[2][0], -x[2][1], x[3][1], x[3][2], x[0]))
         stage1_n = min(max(nb_workers, 8), len(raw_items) // 2)
     else:
         # Pure heaviest-first ordering across all jobs to minimize dynamic-pool tail
-        raw_items.sort(key=lambda x: (-x[1][0], -x[1][1], x[2][1], x[2][2], x[0]))
+        raw_items.sort(key=lambda x: (-x[1], -x[2][0], -x[2][1], x[3][1], x[3][2], x[0]))
         stage1_n = len(raw_items)
 
-    jobs = [x[2] for x in raw_items]
+    jobs = [x[3] for x in raw_items]
 
     start = time.time()
     results: list[InstanceResult] = []
@@ -610,6 +753,8 @@ def evaluate(
     report = {
         "run_id": run_id,
         "level": level,
+        "instances_spec": instances_label,
+        "instances": resolved_instance_keys,
         "variant_args": variant_args,
         "seeds": seeds,
         "binary": str(binary),
@@ -662,6 +807,11 @@ def main():
                         help="optional baseline report JSON for paired deltas and racing")
     parser.add_argument("--race", action="store_true",
                         help="enable conservative two-stage statistical futility stopping")
+    parser.add_argument("--instances", default=None,
+                        help="instance set override: preset (screening, large, holdout, sota-gap), "
+                             "comma-separated Set/Name list, or @<file>")
+    parser.add_argument("--allow-holdout", action="store_true",
+                        help="allow holdout (X) instances when specifying --instances")
     args, unknown = parser.parse_known_args()
 
     variant_args = unknown
@@ -673,9 +823,13 @@ def main():
     )
 
     run_id = args.run_id or f"{args.level}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    evaluate(args.binary, args.level, variant_args, seeds,
-             args.workers, args.out, run_id,
-             baseline_path=args.baseline, race=args.race)
+    try:
+        evaluate(args.binary, args.level, variant_args, seeds,
+                 args.workers, args.out, run_id,
+                 baseline_path=args.baseline, race=args.race,
+                 instances_spec=args.instances, allow_holdout=args.allow_holdout)
+    except ValueError as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

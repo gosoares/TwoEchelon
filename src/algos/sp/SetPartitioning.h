@@ -20,8 +20,11 @@
 
 #include <ilcplex/ilocplex.h>
 
+#include <algorithm>
+#include <cmath>
 #include <ranges>
 #include <unordered_map>
+#include <vector>
 
 #include "algos/IteratedLocalSearchAlgo.h"
 #include "algos/sp/MyBranchCallback.h"
@@ -34,7 +37,7 @@
 /** @brief Outcome of a set-partitioning run. */
 struct SPResult {
     /// Best solution known at the end (ILS start solution, an ILS-improved incumbent or a MIP incumbent);
-    /// null only when the time limit was hit with no feasible MIP solution.
+    /// falls back to the validated ILS warm-start solution when the time limit is hit without a MIP incumbent.
     std::shared_ptr<Solution> solution = nullptr;
     /// "Optimal", "TimeLimit:Feasible", "TimeLimit:NoSolution" or "UserAbort" (aborted by a callback).
     std::string terminationStatus;
@@ -50,14 +53,17 @@ struct SPResult {
  *
  * Constraints (all in the constructor):
  *  - first echelon: flow conservation at satellites per vehicle, each vehicle leaves a vertex at most once,
- *    load flow `I` conserved except for the demand `W` dropped at each satellite, `I <= capacity * x`, no load
- *    returns to the depot, and `T[i]` is the sum of `W[i][v]` over vehicles;
+ *    load flow `I` conserved except for the demand `W` dropped at each satellite, `I <= arcLoadUb * x` with
+ *    self-loops and depot-returning loads fixed to 0, `W` coupled to satellite visits (`W <= arcLoadUb * visits`),
+ *    depot load outflow equal to total delivered demand per vehicle, minimum FE departure lower bound,
+ *    vehicle-usage symmetry breaking (`use[v] >= use[v+1]`), and `T[i]` equal to the sum of `W[i][v]`;
  *  - second echelon: every customer is covered by exactly one selected route, the selected routes leaving
  *    satellite `s` carry exactly `T[s]`, at most `maxVehiclesPerSource` routes per satellite and at most
  *    `se.nbVehicles` routes overall.
  *
- * Solver setup: CPLEX runs with a single thread (the callbacks mutate state shared through `spData`) and the
- * time limit passed to `run`.
+ * Solver setup: CPLEX runs with a single thread (the callbacks mutate state shared through `spData`), RINS
+ * and local-branching primal heuristics enabled, solution polishing activated at 55% of the time limit, and
+ * the wall-clock limit passed to `run`.
  */
 struct SetPartitioning {
     const Data& data;  ///< Problem data
@@ -99,10 +105,19 @@ struct SetPartitioning {
         , T(IloAdd(model, IloNumVarArray(env, data.nbSatellites + 1, 0, IloInfinity))) {
         // cplex.setOut(env.getNullStream());  // suppress output
         cplex.setParam(IloCplex::Param::Threads, 1);  // the callbacks share state (`spData`) and the ILS
+        cplex.setParam(IloCplex::Param::MIP::Strategy::RINSHeur, 30);   // RINS neighborhood search around incumbent
+        cplex.setParam(IloCplex::Param::MIP::Strategy::LBHeur, true);   // local branching around incumbent
         cplex.use(&incumbentCallback);
         cplex.use(&branchCallback);
 
         const int nbFeVertices = data.nbSatellites + 1;  // depot + satellites
+        const double feCap = static_cast<double>(data.fe.vehicleCapacity);
+        double totalDemand = 0;
+        for (int c : data.customers) {
+            totalDemand += static_cast<double>(data.se.getDeliveredDemand(c));
+        }
+        const double arcLoadUb = std::min(feCap, totalDemand);
+
         // ############ INIT VARIABLES ##############
         // x and I are indexed [i][j][v] over depot + satellites; W only exists for satellites (index 0 unused)
         for (int i = 0; i < nbFeVertices; ++i) {
@@ -110,11 +125,24 @@ struct SetPartitioning {
             I[i] = IloArray<IloNumVarArray>(env, nbFeVertices);
             for (int j = 0; j < nbFeVertices; ++j) {
                 x[i][j] = IloAdd(model, IloBoolVarArray(env, data.fe.nbVehicles));
-                I[i][j] = IloAdd(model, IloNumVarArray(env, data.fe.nbVehicles, 0, IloInfinity));
+                I[i][j] = IloAdd(model, IloNumVarArray(env, data.fe.nbVehicles, 0, arcLoadUb));
+
+                // Self-loops and loads returning to the depot are fixed to 0 directly in variable bounds
+                if (i == j || j == 0) {
+                    for (int v = 0; v < data.fe.nbVehicles; ++v) {
+                        I[i][j][v].setUB(0);
+                    }
+                }
+                if (i == j) {
+                    for (int v = 0; v < data.fe.nbVehicles; ++v) {
+                        x[i][j][v].setUB(0);
+                    }
+                }
             }
         }
         for (int i : data.satellites) {
-            W[i] = IloAdd(model, IloNumVarArray(env, data.fe.nbVehicles, 0, IloInfinity));
+            W[i] = IloAdd(model, IloNumVarArray(env, data.fe.nbVehicles, 0, arcLoadUb));
+            T[i].setUB(totalDemand);
         }
 
         // ############ Cache Data ##############
@@ -133,6 +161,7 @@ struct SetPartitioning {
         IloExpr obj(env);
         for (int i = 0; i < nbFeVertices; ++i) {
             for (int j = 0; j < nbFeVertices; ++j) {
+                if (i == j) continue;
                 for (int v = 0; v < data.fe.nbVehicles; ++v) {
                     // first echelon costs
                     obj += data.fe.distance(i, j) * x[i][j][v];
@@ -191,23 +220,39 @@ struct SetPartitioning {
             }
         }
 
-        // Vehicle capacity constraint (load only flows on arcs the vehicle uses)
+        // Vehicle capacity constraint (load only flows on active non-returning arcs)
         for (int i = 0; i < nbFeVertices; ++i) {
             for (int j = 0; j < nbFeVertices; ++j) {
+                if (i == j || j == 0) continue;
                 for (int v = 0; v < data.fe.nbVehicles; ++v) {
-                    model.add(I[i][j][v] <= data.fe.vehicleCapacity * x[i][j][v]);
+                    model.add(I[i][j][v] <= arcLoadUb * x[i][j][v]);
                 }
             }
         }
 
-        // No incoming load to depot (vehicles return empty, all load is dropped at satellites)
-        for (int v = 0; v < data.fe.nbVehicles; ++v) {
-            IloExpr depotInFlow(env);
-            for (int j = 0; j < nbFeVertices; ++j) {
-                depotInFlow += I[j][0][v];
+        // Dropped load only at satellites actually visited by the vehicle
+        for (int i : data.satellites) {
+            for (int v = 0; v < data.fe.nbVehicles; ++v) {
+                IloExpr visits(env);
+                for (int j = 0; j < nbFeVertices; ++j) {
+                    visits += x[j][i][v];
+                }
+                model.add(W[i][v] <= arcLoadUb * visits);
+                visits.end();
             }
-            model.add(depotInFlow <= 0);
-            depotInFlow.end();
+        }
+
+        // Per-vehicle load balance: load leaving the depot equals total demand delivered by that vehicle
+        for (int v = 0; v < data.fe.nbVehicles; ++v) {
+            IloExpr out(env);
+            IloExpr delivered(env);
+            for (int j : data.satellites) {
+                out += I[0][j][v];
+                delivered += W[j][v];
+            }
+            model.add(out == delivered);
+            out.end();
+            delivered.end();
         }
 
         // Link total demand delivered to each satellite
@@ -218,6 +263,30 @@ struct SetPartitioning {
             }
             model.add(totalDelivered == T[i]);
             totalDelivered.end();
+        }
+
+        // Minimum number of FE departures and vehicle-usage symmetry breaking (slot v used before v+1)
+        {
+            IloExpr departures(env);
+            for (int v = 0; v < data.fe.nbVehicles; ++v) {
+                IloExpr use(env);
+                for (int j : data.satellites) {
+                    use += x[0][j][v];
+                }
+                departures += use;
+                if (v + 1 < data.fe.nbVehicles) {
+                    IloExpr nextUse(env);
+                    for (int j : data.satellites) {
+                        nextUse += x[0][j][v + 1];
+                    }
+                    model.add(use >= nextUse);
+                    nextUse.end();
+                }
+                use.end();
+            }
+            const double minDepartures = std::ceil(totalDemand / feCap - 1e-9);
+            if (minDepartures > 0) model.add(departures >= minDepartures);
+            departures.end();
         }
 
         // Each customer must be visited exactly once
@@ -252,7 +321,7 @@ struct SetPartitioning {
 
         // Maximum total number of second echelon vehicles
         IloExpr totalVehicles(env);
-        for (int r = 0; r < spData.routes.size(); ++r) {
+        for (size_t r = 0; r < spData.routes.size(); ++r) {
             totalVehicles += y[r];
         }
         model.add(totalVehicles <= data.se.nbVehicles);
@@ -279,6 +348,8 @@ struct SetPartitioning {
         this->addMipStart(initialSolution);
 
         cplex.setParam(IloCplex::Param::TimeLimit, timeLimit);
+        // Switch to CPLEX primal solution polishing in the final 45% of the MIP budget
+        cplex.setParam(IloCplex::Param::MIP::PolishAfter::Time, 0.55 * static_cast<double>(timeLimit));
         cplex.solve();
 
         SPResult result;
@@ -293,6 +364,7 @@ struct SetPartitioning {
             } else {
                 result.terminationStatus = "TimeLimit:NoSolution";  // reached time limit without feasible solution
                 SPDLOG_LOGGER_WARN(Logger::algo(), "SP: No feasible solution found.");
+                result.solution = spData.bestSolution;  // validated ILS start remains the best known solution
                 return result;
             }
         } else if (cplexStatus == IloCplex::CplexStatus::AbortUser) {
@@ -324,6 +396,9 @@ struct SetPartitioning {
      * value 0, so the start is a complete assignment. Every second-echelon route of `solution` must be in the
      * pool (the ILS pushes its best solutions there, so the starting solution is covered).
      *
+     * Non-empty first-echelon routes are packed into the lowest vehicle slots `0..k-1` so the start
+     * satisfies the vehicle-usage symmetry-breaking constraints.
+     *
      * @param solution Feasible solution to warm start from
      */
     void addMipStart(const Solution& solution) {
@@ -332,9 +407,16 @@ struct SetPartitioning {
         IloNumVarArray vars(env);
         IloNumArray vals(env);
 
-        // add x values: depot -> satellites in route order -> back to the depot, for vehicle v
-        for (int v = 0; v < solution.fe.size(); v++) {
-            const auto& route = solution.fe[v];
+        // Pack non-empty FE routes into the lowest vehicle slots to match usage symmetry breaking
+        std::vector<int> routeOfSlot;
+        routeOfSlot.reserve(solution.fe.size());
+        for (int k = 0; k < static_cast<int>(solution.fe.size()); ++k) {
+            if (solution.fe[k].size() > 0) routeOfSlot.push_back(k);
+        }
+
+        // add x values: depot -> satellites in route order -> back to the depot, for vehicle slot v
+        for (int v = 0; v < static_cast<int>(routeOfSlot.size()); ++v) {
+            const auto& route = solution.fe[routeOfSlot[v]];
             auto prev = route.source;
             for (int i = 0; i < route.size(); i++) {
                 const auto next = route.id(i);
@@ -359,8 +441,8 @@ struct SetPartitioning {
         }
 
         // add W values
-        for (int v = 0; v < solution.fe.size(); v++) {
-            const auto& route = solution.fe[v];
+        for (int v = 0; v < static_cast<int>(routeOfSlot.size()); ++v) {
+            const auto& route = solution.fe[routeOfSlot[v]];
             for (int i = 0; i < route.size(); i++) {
                 vars.add(W[route.id(i)][v]);
                 vals.add(route.demand(i, data.fe));
@@ -374,8 +456,8 @@ struct SetPartitioning {
         }
 
         // add I values: the load decreases along the route by the demand dropped at each satellite
-        for (int v = 0; v < solution.fe.size(); v++) {
-            const auto& route = solution.fe[v];
+        for (int v = 0; v < static_cast<int>(routeOfSlot.size()); ++v) {
+            const auto& route = solution.fe[routeOfSlot[v]];
             auto prev = route.source;
             int remainingLoad = route.load();
             for (int i = 0; i < route.size(); i++) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <iterator>
 #include <vector>
@@ -11,46 +13,174 @@
 #include "data/Vertex.h"
 
 /**
- * @brief A destroy algorithm that applies multiple destroy algorithms in sequence
+ * @brief Coordinates multiple destroy operators in a hierarchical, adaptive schedule.
  *
- * This algorithm contains multiple destroy algorithms and applies them in order.
- * When destroying a solution, it:
- * 1. Applies the first destroy algorithm
- * 2. Takes its output vertices and continues with the partially destroyed solution
- * 3. Applies the next destroy algorithm
- * 4. Continues until all algorithms have been applied
- * 5. Returns all removed vertices combined
+ * When fewer than four operators are supplied, each operator is applied sequentially in
+ * registration order.
  *
- * For example, if we have:
- * - Algorithm 1: removes 2 random vertices
- * - Algorithm 2: removes 3 related vertices
- * Then the MultiDestroyAlgo will:
- * 1. Remove 2 random vertices using Algorithm 1
- * 2. Remove 3 related vertices using Algorithm 2
- * 3. Return all 5 removed vertices
+ * When four or more operators are supplied (following the solver's standard registration order:
+ * `[0]` random route removal, `[1]` close satellite, `[2]` open/reconfigure satellites,
+ * `[3]` adjacent string removal, `[4..]` optional extra operators), destruction is split into
+ * two levels:
+ * 1. Satellite-level operators (`[1]`, `[2]`) execute first. If they remove vertices, customer-level
+ *    ruin is skipped unless the search is in high stagnation (`iterationsWithoutImprovement >= 150`),
+ *    in which case adjacent string removal (`[3]`) is also applied.
+ * 2. Otherwise, one customer-level mode in `{string, route, both}` is selected by roulette wheel
+ *    using prior-anchored adaptive weights rewarded whenever the previous iteration improved the
+ *    incumbent (with larger rewards for breaking deeper stagnation). During a satellite grace
+ *    period only string removal is allowed; under high stagnation the combined mode weight is
+ *    tripled.
+ * 3. If no vertices were removed by the selected mode, string removal and then route removal act
+ *    as non-empty fallbacks, followed by any extra operators `[4..]`.
  */
 struct MultiDestroyAlgo : public DestroyAlgo {
     std::vector<std::reference_wrapper<DestroyAlgo>> algorithms;
 
     /**
-     * @brief Construct a new Multi Destroy Algorithm
+     * @brief Construct a new MultiDestroyAlgo coordinator.
      *
-     * @param algorithms Vector of references to destroy algorithms to be applied in sequence
+     * @param algorithms Vector of references to destroy algorithms to coordinate.
      */
     explicit MultiDestroyAlgo(std::vector<std::reference_wrapper<DestroyAlgo>> algorithms)
         : algorithms(std::move(algorithms)) {}
 
    private:
+    /// Number of customer-level ruin modes: 0 = string, 1 = route, 2 = both.
+    static constexpr int kModes = 3;
+
+    /// Per-iteration decay factor pulling adaptive weights back toward the prior.
+    static constexpr double kDecay = 0.995;
+
+    /// Minimum and maximum bounds on each customer-mode roulette weight.
+    static constexpr double kFloor = 0.3;
+    static constexpr double kCap = 12.0;
+
+    /// Non-improving iteration threshold defining high stagnation.
+    static constexpr int kStagnation = 150;
+
+    /// Stagnation depth at which the improvement reward reaches its maximum bonus.
+    static constexpr double kDepthSaturation = 150.0;
+
+    /// Internal SplitMix64 state for deterministic roulette draws.
+    unsigned long long rngState = 0x9E3779B97F4A7C15ULL;
+
+    /// Adaptive roulette weights for `{string, route, both}` initialized to the prior.
+    double weights[kModes] = {3.0, 1.0, 0.6};
+
+    /// Customer mode chosen on the previous iteration (`-1` if a satellite move fired).
+    int lastMode = -1;
+
+    /// `iterationsWithoutImprovement` observed on the previous iteration.
+    int lastIwi = 0;
+
+    /** @brief Advance the internal SplitMix64 generator and return the next 64-bit word. */
+    unsigned long long nextRandom() {
+        unsigned long long z = (rngState += 0x9E3779B97F4A7C15ULL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    }
+
+    /** @brief Draw a uniform double in `[0, 1)` from the internal SplitMix64 state. */
+    double uniform() { return static_cast<double>(nextRandom() >> 11) * (1.0 / 9007199254740992.0); }
+
+    /** @brief Move-append vertices from `src` to the end of `dst`. */
+    template <typename V>
+    static void append(std::vector<V>& dst, std::vector<V>&& src) {
+        dst.insert(dst.end(), std::make_move_iterator(src.begin()), std::make_move_iterator(src.end()));
+    }
+
     /**
-     * @brief Template implementation for both echelon types
+     * @brief Decay customer-mode weights toward the prior and reward incumbent improvements.
+     *
+     * @param iwi Current `context.iterationsWithoutImprovement`.
+     */
+    void updateWeights(int iwi) {
+        static constexpr double prior[kModes] = {3.0, 1.0, 0.6};
+        for (int m = 0; m < kModes; ++m) {
+            weights[m] = std::max(kFloor, prior[m] + (weights[m] - prior[m]) * kDecay);
+        }
+
+        // An unchanged or decreased stagnation counter indicates the previous iteration improved the incumbent.
+        if (lastMode >= 0 && iwi <= lastIwi) {
+            const double depth = std::min(1.0, static_cast<double>(lastIwi) / kDepthSaturation);
+            weights[lastMode] = std::min(kCap, weights[lastMode] + 1.0 + 1.5 * depth);
+        }
+    }
+
+    /**
+     * @brief Template implementation for both echelon types.
      */
     template <typename V>
     std::vector<V> destroy(const EchelonData& data, SearchContext& context, EchelonSolution<V>& solution) {
         std::vector<V> removedVertices;
-        // Estimate required capacity, though exact count is unknown
         removedVertices.reserve(data.nbDestinations * 0.7);
 
-        // Apply each algorithm in sequence
+        if (algorithms.size() >= 4) {
+            const int iwi = context.iterationsWithoutImprovement;
+            const bool highStagnation = iwi >= kStagnation;
+
+            updateWeights(iwi);
+            lastIwi = iwi;
+            lastMode = -1;
+
+            // 1. Satellite-level (DL) operators run first: CloseSatellite [1], OpenSatellites [2].
+            append(removedVertices, algorithms[1].get().destroy(data, context, solution));
+            append(removedVertices, algorithms[2].get().destroy(data, context, solution));
+
+            if (!removedVertices.empty()) {
+                // Skip customer-level ruin when a satellite change fired, except under high stagnation.
+                if (highStagnation) {
+                    append(removedVertices, algorithms[3].get().destroy(data, context, solution));
+                }
+            } else {
+                // 2. Customer-level (DS) adaptive roulette over {0: string, 1: route, 2: both}.
+                const bool grace = context.inGracePeriod();
+                double w[kModes] = {weights[0], weights[1], weights[2]};
+                if (grace) {
+                    w[1] = 0.0;
+                    w[2] = 0.0;
+                } else if (highStagnation) {
+                    w[2] *= 3.0;
+                }
+
+                const double total = w[0] + w[1] + w[2];
+                double r = uniform() * total;
+                int mode = 0;
+                for (int m = 0; m < kModes; ++m) {
+                    if (r < w[m]) {
+                        mode = m;
+                        break;
+                    }
+                    r -= w[m];
+                }
+
+                lastMode = mode;
+                if (mode == 0 || mode == 2) {
+                    append(removedVertices, algorithms[3].get().destroy(data, context, solution));
+                }
+                if (mode == 1 || mode == 2) {
+                    append(removedVertices, algorithms[0].get().destroy(data, context, solution));
+                }
+            }
+
+            // 3. Guarantee non-empty removal when possible via string -> route fallback.
+            if (removedVertices.empty()) {
+                append(removedVertices, algorithms[3].get().destroy(data, context, solution));
+                if (removedVertices.empty()) {
+                    append(removedVertices, algorithms[0].get().destroy(data, context, solution));
+                }
+            }
+
+            // 4. Append any extra operators registered beyond the core four.
+            for (std::size_t i = 4; i < algorithms.size(); ++i) {
+                append(removedVertices, algorithms[i].get().destroy(data, context, solution));
+            }
+
+            return removedVertices;
+        }
+
+        // Sequential fallback for small (< 4) operator lists.
         for (DestroyAlgo& algo : algorithms) {
             auto newlyRemoved = algo.destroy(data, context, solution);
             removedVertices.insert(
@@ -65,12 +195,12 @@ struct MultiDestroyAlgo : public DestroyAlgo {
 
    public:
     /**
-     * @brief Applies multiple destroy algorithms in sequence to a first echelon solution
+     * @brief Applies coordinated destroy algorithms to a first echelon solution.
      *
-     * @param data The echelon data
-     * @param context Current search context
-     * @param solution The first echelon solution to be destroyed
-     * @return std::vector<FeVertex> All vertices removed from the solution
+     * @param data The echelon data.
+     * @param context Current search context.
+     * @param solution The first echelon solution to be destroyed.
+     * @return std::vector<FeVertex> All vertices removed from the solution.
      */
     std::vector<FeVertex> destroy(
         const EchelonData& data, SearchContext& context, EchelonSolution<FeVertex>& solution
@@ -79,12 +209,12 @@ struct MultiDestroyAlgo : public DestroyAlgo {
     }
 
     /**
-     * @brief Applies multiple destroy algorithms in sequence to a second echelon solution
+     * @brief Applies coordinated destroy algorithms to a second echelon solution.
      *
-     * @param data The echelon data
-     * @param context Current search context
-     * @param solution The second echelon solution to be destroyed
-     * @return std::vector<int> All vertices removed from the solution
+     * @param data The echelon data.
+     * @param context Current search context.
+     * @param solution The second echelon solution to be destroyed.
+     * @return std::vector<int> All vertices removed from the solution.
      */
     std::vector<int> destroy(const EchelonData& data, SearchContext& context, EchelonSolution<int>& solution) override {
         return destroy<int>(data, context, solution);

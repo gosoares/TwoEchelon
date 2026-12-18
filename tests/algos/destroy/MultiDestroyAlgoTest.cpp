@@ -153,3 +153,66 @@ TEST_F(MultiDestroyAlgoTest, FirstEchelonDestroy) {
     EXPECT_EQ(removed[2].id, 3);
     EXPECT_EQ(removed[2].demand, 30);
 }
+
+TEST_F(MultiDestroyAlgoTest, SatelliteOperatorSuppressesCustomerDestroy) {
+    // [0]=route, [1]=closeSat, [2]=openSat, [3]=string
+    MockDestroyAlgo routeOp({10});
+    MockDestroyAlgo closeSatOp({20});
+    MockDestroyAlgo openSatOp({});
+    MockDestroyAlgo stringOp({30});
+
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp};
+    MultiDestroyAlgo multiDestroy(std::move(algos));
+    EchelonSolution<int> solution;
+
+    // Low stagnation: satellite op fires => customer ops are suppressed.
+    context.iterationsWithoutImprovement = 10;
+    auto removedLow = multiDestroy.destroy(data, context, solution);
+    ASSERT_EQ(removedLow.size(), 1);
+    EXPECT_EQ(removedLow[0], 20);
+
+    // High stagnation (>= 150): satellite op fires => string op [3] is appended as well.
+    context.iterationsWithoutImprovement = 150;
+    auto removedHigh = multiDestroy.destroy(data, context, solution);
+    ASSERT_EQ(removedHigh.size(), 2);
+    EXPECT_EQ(removedHigh[0], 20);
+    EXPECT_EQ(removedHigh[1], 30);
+}
+
+TEST_F(MultiDestroyAlgoTest, GracePeriodForcesStringOnly) {
+    // [0]=route, [1]=closeSat, [2]=openSat, [3]=string
+    MockDestroyAlgo routeOp({10});
+    MockDestroyAlgo closeSatOp({});
+    MockDestroyAlgo openSatOp({});
+    MockDestroyAlgo stringOp({30});
+
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp};
+    MultiDestroyAlgo multiDestroy(std::move(algos));
+    EchelonSolution<int> solution;
+
+    context.iterationsSinceGraceTrigger = 0;  // Inside grace period (grace = 50)
+    context.iterationsWithoutImprovement = 5;
+    for (int iter = 0; iter < 15; ++iter) {
+        auto removed = multiDestroy.destroy(data, context, solution);
+        ASSERT_EQ(removed.size(), 1);
+        EXPECT_EQ(removed[0], 30);
+    }
+}
+
+TEST_F(MultiDestroyAlgoTest, ExtraOperatorsAppendedAfterCoreFour) {
+    MockDestroyAlgo routeOp({});
+    MockDestroyAlgo closeSatOp({20});
+    MockDestroyAlgo openSatOp({});
+    MockDestroyAlgo stringOp({30});
+    MockDestroyAlgo extraOp({40});
+
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp, extraOp};
+    MultiDestroyAlgo multiDestroy(std::move(algos));
+    EchelonSolution<int> solution;
+
+    context.iterationsWithoutImprovement = 0;
+    auto removed = multiDestroy.destroy(data, context, solution);
+    ASSERT_EQ(removed.size(), 2);
+    EXPECT_EQ(removed[0], 20);
+    EXPECT_EQ(removed[1], 40);
+}

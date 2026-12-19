@@ -17,6 +17,9 @@
  * - Every closure is a trial with a random tenure (in ILS iterations). A closure that
  *   is unused when a new best solution is found (the search just improved and the closed
  *   satellite serves no route) has its tenure renewed, since the closure seems to pay off.
+ * - While the search is in the grace period after a satellite closure and has stagnated for
+ *   `PAUSE_STAGNATION` iterations, the tenure countdown is paused, so that a further closure can
+ *   stack on top of the current one instead of the first being reopened before it is explored.
  * - When the tenure expires, that satellite alone is reopened and the customers most
  *   attracted to it are removed ("seeding"), so that routes can actually form there instead of
  *   the repair simply refilling the old routes.
@@ -43,6 +46,9 @@ class OpenSatellites : public DestroyAlgo {
     /// Stagnation scaling applied to the all-open reconfiguration probability: 1 + min(max, iwi / step).
     static constexpr double MAX_STAGNATION_BOOST = 8.0;
     static constexpr double STAGNATION_BOOST_STEP = 100.0;
+
+    /// Iterations without improvement from which the closure tenure countdown pauses during a grace period.
+    static constexpr int PAUSE_STAGNATION = 150;
 
     /// Probability of choosing a satellite swap over single-satellite seeding when all satellites are open.
     static constexpr double SWAP_PROBABILITY = 0.5;
@@ -97,9 +103,12 @@ class OpenSatellites : public DestroyAlgo {
 
             // Start a new tenure on a fresh closure, or renew it when a new best solution was
             // just found (no iterations without improvement) and the closed satellite is unused.
-            // Otherwise count the tenure down and reopen the satellite when it reaches zero.
+            // Otherwise hold the countdown during a stagnated grace period, or count the tenure down
+            // and reopen the satellite when it reaches zero.
             if (tenure[s] == 0 || (context.iterationsWithoutImprovement == 0 && !used[s])) {
                 tenure[s] = rng.getRandomInt(MIN_TENURE, MAX_TENURE);
+            } else if (context.inGracePeriod() && context.iterationsWithoutImprovement >= PAUSE_STAGNATION) {
+                // Closure stays in place: tenure is not decremented.
             } else if (--tenure[s] == 0) {
                 reopened.push_back(s);
             }

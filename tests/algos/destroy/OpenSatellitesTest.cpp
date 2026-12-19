@@ -113,6 +113,36 @@ TEST(OpenSatellites, ReopensClosedSatelliteAfterTenure) {
     EXPECT_TRUE(context.isSourceAvailable<int>(2));
 }
 
+// A closure is held during the grace period once the search has stagnated, and its tenure
+// resumes counting down as soon as the grace period ends.
+TEST(OpenSatellites, PausesTenureDuringStagnatedGracePeriod) {
+    RNG rng(7);
+    OpenSatellites opener(rng, 0.0);
+    auto data = satTestData();
+
+    SearchContext context(std::ranges::iota_view{1, 3}, 50);
+    context.closeSatellite(2);
+    EchelonSolution<int> solution;
+    solution.newRoute(1, {3, 4, 5, 6});
+    for (auto& route : solution) route.syncStats(data);
+
+    // Longer than the maximum tenure (60 iterations): the closure must survive the grace period.
+    context.iterationsWithoutImprovement = 200;
+    ASSERT_TRUE(context.inGracePeriod());
+    for (int call = 0; call < 100; ++call) {
+        EXPECT_TRUE(opener.destroy(data, context, solution).empty());
+        EXPECT_FALSE(context.isSourceAvailable<int>(2));
+    }
+
+    // Once the grace period is over the countdown resumes and the satellite is reopened.
+    context.iterationsSinceGraceTrigger = 50;
+    ASSERT_FALSE(context.inGracePeriod());
+    for (int call = 0; call < 70 && !context.isSourceAvailable<int>(2); ++call) {
+        opener.destroy(data, context, solution);
+    }
+    EXPECT_TRUE(context.isSourceAvailable<int>(2));
+}
+
 // With every satellite available and no seeding probability, the operator is a no-op.
 TEST(OpenSatellites, NoopWhenEverythingIsOpen) {
     RNG rng(42);

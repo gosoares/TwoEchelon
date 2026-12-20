@@ -111,7 +111,7 @@ void replaySetPartitioning(
         } else {
             const int maxSatellites = params.replayModel == "routes6" ? 6 : data.nbSatellites;
             figures = SpModelTest::runFeRoutes(
-                data, routePools.se, start, maxSatellites, params.replaySpTimeLimit, lpTimeLimit
+                data, routePools.se, start, maxSatellites, params.replayModel != "routes-nocut", params.replaySpTimeLimit, lpTimeLimit
             );
         }
         result["sp_status"] = figures.status;

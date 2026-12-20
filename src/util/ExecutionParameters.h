@@ -75,8 +75,9 @@ struct ExecutionParameters {
     std::string replayStart = "ils";
     int replaySpTimeLimit = 180;  ///< Wall-clock limit of the replayed SP, in seconds (--replay-sp-time)
     /// Formulation of the replay (--replay-model): "callbacks" (the normal SP with its callbacks), "arcflow", "routes"
-    /// (first-echelon truck routes over every satellite set) or "routes6" (sets of at most 6 satellites); the last
-    /// three run without callbacks and report bounds and model size.
+    /// (first-echelon truck routes over every satellite set), "routes6" (sets of at most 6 satellites) or
+    /// "routes-nocut" (routes without the minimum-trucks cut); all but "callbacks" run without callbacks and
+    /// report bounds and model size.
     std::string replayModel = "callbacks";
     int replayPoolCap = 0;        ///< Keep only this many pool routes, lowest solution cost first; 0 keeps all (--replay-pool-cap)
 
@@ -195,9 +196,9 @@ struct ExecutionParameters {
             .scan<'i', int>();
 
         program.add_argument("--replay-model")
-            .help("replay formulation: callbacks, arcflow, routes or routes6")
+            .help("replay formulation: callbacks, arcflow, routes, routes6 or routes-nocut")
             .default_value(std::string("callbacks"))
-            .choices("callbacks", "arcflow", "routes", "routes6");
+            .choices("callbacks", "arcflow", "routes", "routes6", "routes-nocut");
 
         program.add_argument("--replay-pool-cap")
             .help("keep only this many pool routes (lowest solution cost first); 0 keeps all")

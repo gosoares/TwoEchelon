@@ -115,7 +115,7 @@ struct ModelTestResult {
  *  - the load delivered by the trucks of a route does not exceed `lambda[p] * vehicleCapacity`;
  *  - the demand delivered to a satellite over all routes equals the load of the selected second-echelon
  *    routes that leave it;
- *  - at most `fe.nbVehicles` trucks in total.
+ *  - at most `fe.nbVehicles` trucks in total, and (optional cut) at least total demand over capacity, rounded up.
  * Objective: tour lengths times trucks plus the cost of the selected pool routes. With every satellite set
  * this model has the same optimum as the arc-flow model; a size limit gives a restriction of it.
  *
@@ -142,8 +142,11 @@ struct SetPartitioningFeRoutes {
      * @param data Problem data
      * @param pool Second-echelon route pool; its routes become the `y` variables
      * @param maxSatellitesPerRoute Largest number of satellites on an enumerated truck route
+     * @param minTrucksCut adds the lower bound on the number of trucks (total demand over truck capacity, rounded up)
      */
-    SetPartitioningFeRoutes(const Data& data, const RoutePool<int>& pool, int maxSatellitesPerRoute)
+    SetPartitioningFeRoutes(
+        const Data& data, const RoutePool<int>& pool, int maxSatellitesPerRoute, bool minTrucksCut = true
+    )
         : data(data)
         , env()
         , model(env)
@@ -193,6 +196,18 @@ struct SetPartitioningFeRoutes {
             IloExpr trucks(env);
             for (size_t p = 0; p < feRoutes.size(); ++p) trucks += lambda[p];
             model.add(trucks <= data.fe.nbVehicles);
+            if (minTrucksCut) {
+                // Every truck carries at most the capacity and all demand leaves the depot (same cut as the arc-flow model)
+                double totalDemand = 0;
+                for (int c : data.customers) totalDemand += static_cast<double>(data.se.getDeliveredDemand(c));
+                const double minTrucks = std::ceil(totalDemand / feCap - 1e-9);
+                if (minTrucks > 0) {
+                    IloExpr count(env);
+                    for (size_t p = 0; p < feRoutes.size(); ++p) count += lambda[p];
+                    model.add(count >= minTrucks);
+                    count.end();
+                }
+            }
             trucks.end();
         }
 

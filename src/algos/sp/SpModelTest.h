@@ -73,9 +73,15 @@ inline ModelTestResult runArcFlow(
 
 /** @brief Runs the route-based first-echelon model with routes of at most `maxSatellites` satellites. */
 inline ModelTestResult runFeRoutes(
-    const Data& data, const RoutePool<int>& pool, const Solution& start, int maxSatellites, int timeLimit, int lpTimeLimit
+    const Data& data,
+    const RoutePool<int>& pool,
+    const Solution& start,
+    int maxSatellites,
+    bool minTrucksCut,
+    int timeLimit,
+    int lpTimeLimit
 ) {
-    SetPartitioningFeRoutes model(data, pool, maxSatellites);
+    SetPartitioningFeRoutes model(data, pool, maxSatellites, minTrucksCut);
     return model.run(start, timeLimit, lpTimeLimit);
 }
 

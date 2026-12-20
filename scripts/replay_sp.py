@@ -8,7 +8,7 @@ status, the time of the first and of the last improving incumbent and the full i
 
 Jobs file (JSON list), paths relative to --base-dir:
   [{"id": "...", "instance": "Set7/2e-300-10-3a", "pool": "pools/x.json", "start": "ils" | "bks/x.json",
-    "sp_time": 180, "cap": 0, "bks": 1234.5}]
+    "sp_time": 180, "cap": 0, "bks": 1234.5, "model": "callbacks" | "arcflow" | "routes" | "routes6"}]
 """
 import argparse
 import json
@@ -53,11 +53,13 @@ def run_job(job: dict, binary: Path, instances_dir: Path, base_dir: Path, out_di
         "--replay-start", start,
         "--replay-sp-time", str(job["sp_time"]),
         "--replay-pool-cap", str(job.get("cap", 0)),
+        "--replay-model", job.get("model", "callbacks"),
         "-s", "1", "-o", str(out_json),
     ]
     began = time.time()
     row = {"id": job["id"], "instance": job["instance"], "start": job["start"],
-           "sp_time_limit_s": job["sp_time"], "cap": job.get("cap", 0), "bks": job.get("bks")}
+           "sp_time_limit_s": job["sp_time"], "cap": job.get("cap", 0), "bks": job.get("bks"),
+           "model": job.get("model", "callbacks"), "nb_satellites": job.get("nb_satellites")}
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=job["sp_time"] + 900)
         row["rc"] = proc.returncode
@@ -71,6 +73,7 @@ def run_job(job: dict, binary: Path, instances_dir: Path, base_dir: Path, out_di
         result = json.loads(out_json.read_text())
         for key in ("pool_saved_routes", "pool_used_routes", "start_cost", "sp_status", "sp_time_ms", "final_cost"):
             row[key] = result.get(key)
+        row["figures"] = result.get("figures")
     trace = parse_trace(out_log)
     row["trace"] = trace
     row["first_improving_incumbent_s"] = trace[0][0] if trace else None

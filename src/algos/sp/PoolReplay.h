@@ -36,7 +36,7 @@ inline Json readJson(const std::string& path) {
  * @brief Fills `pool` with the saved second-echelon routes.
  *
  * When `cap` is positive only the `cap` routes with the lowest `solution_cost` (cost of the best solution that
- * contained the route) are kept, ties broken by route cost. Route costs and loads are recomputed from the
+ * contained the route) are kept, ties kept in the order of the saved file. Route costs and loads are recomputed from the
  * instance, so the saved values are only used for the ranking.
  *
  * @param run Parsed output file of an earlier execution (needs `route_pools.se`)
@@ -55,10 +55,7 @@ inline size_t loadPool(const Json& run, const Data& data, size_t cap, RoutePool<
     for (size_t i = 0; i < order.size(); ++i) order[i] = i;
     if (cap > 0 && cap < order.size()) {
         std::stable_sort(order.begin(), order.end(), [&saved](size_t a, size_t b) {
-            const double sa = saved[a].at("solution_cost").get<double>();
-            const double sb = saved[b].at("solution_cost").get<double>();
-            if (sa != sb) return sa < sb;
-            return saved[a].at("route_cost").get<double>() < saved[b].at("route_cost").get<double>();
+            return saved[a].at("solution_cost").get<double>() < saved[b].at("solution_cost").get<double>();
         });
         order.resize(cap);
     }

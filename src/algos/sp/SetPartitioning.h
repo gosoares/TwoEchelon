@@ -89,8 +89,11 @@ struct SetPartitioning {
      * @param data Problem data
      * @param pool Pool of feasible second-echelon routes; its routes become the `y` variables
      * @param ilsAlgo ILS used by the incumbent callback to improve every MIP incumbent
+     * @param useCallbacks false leaves out the incumbent and branch callbacks, so the model runs on its own
      */
-    SetPartitioning(const Data& data, const RoutePool<int>& pool, IteratedLocalSearchAlgo& ilsAlgo)
+    SetPartitioning(
+        const Data& data, const RoutePool<int>& pool, IteratedLocalSearchAlgo& ilsAlgo, bool useCallbacks = true
+    )
         : data(data)
         , env()
         , model(env)
@@ -107,8 +110,10 @@ struct SetPartitioning {
         cplex.setParam(IloCplex::Param::Threads, 1);  // the callbacks share state (`spData`) and the ILS
         cplex.setParam(IloCplex::Param::MIP::Strategy::RINSHeur, 30);   // RINS neighborhood search around incumbent
         cplex.setParam(IloCplex::Param::MIP::Strategy::LBHeur, true);   // local branching around incumbent
-        cplex.use(&incumbentCallback);
-        cplex.use(&branchCallback);
+        if (useCallbacks) {
+            cplex.use(&incumbentCallback);
+            cplex.use(&branchCallback);
+        }
 
         const int nbFeVertices = data.nbSatellites + 1;  // depot + satellites
         const double feCap = static_cast<double>(data.fe.vehicleCapacity);

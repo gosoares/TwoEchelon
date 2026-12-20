@@ -105,6 +105,8 @@ set(ALGORITHMS
     src/algos/sp/MyIncumbentCallback.h
     src/algos/sp/MyBranchCallback.h
     src/algos/sp/PoolReplay.h
+    src/algos/sp/SetPartitioningFeRoutes.h
+    src/algos/sp/SpModelTest.h
 )
 
 set(MOVES

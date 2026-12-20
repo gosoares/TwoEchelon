@@ -18,6 +18,7 @@
 #include "algos/repair/GreedyInsertionWithBlinks.h"
 #include "algos/sp/PoolReplay.h"
 #include "algos/sp/SetPartitioning.h"
+#include "algos/sp/SpModelTest.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
@@ -44,6 +45,8 @@
  * routes of that solution are in the pool, and runs the same model, callbacks and ILS-improved incumbents as
  * the normal run for `params.replaySpTimeLimit` seconds. The result file records the pool size, the starting
  * cost, the final cost and the termination status; incumbents appear in the log as "SP: New incumbent".
+ * With `--replay-model` other than "callbacks" it instead solves the model alone (no callbacks) in the chosen
+ * first-echelon formulation and records bounds and model size.
  *
  * @param data Problem data of the instance
  * @param params Execution parameters (`replay*` fields)
@@ -75,13 +78,6 @@ void replaySetPartitioning(
         params.replaySpTimeLimit
     );
 
-    // The searches started from SP incumbents must end with the SP time limit
-    ils.deadlineMs = static_cast<int>(data.elapsedTime()) + params.replaySpTimeLimit * 1000;
-
-    SetPartitioning setPartitioning(data, routePools.se, ils);
-    const auto spResult = setPartitioning.run(start, params.replaySpTimeLimit);
-    Validators::validateSolution(*spResult.solution, data);
-
     nlohmann::ordered_json result;
     result["instance"] = params.instancePath;
     result["pool_file"] = params.replayPoolFile;
@@ -91,9 +87,38 @@ void replaySetPartitioning(
     result["pool_used_routes"] = routePools.se.routes.size();
     result["start_cost"] = start.costViol.cost;
     result["sp_time_limit_s"] = params.replaySpTimeLimit;
-    result["sp_status"] = spResult.terminationStatus;
-    result["sp_time_ms"] = spResult.executionTime;
-    result["final_cost"] = spResult.solution->costViol.cost;
+    result["model"] = params.replayModel;
+
+    if (params.replayModel == "callbacks") {
+        // The searches started from SP incumbents must end with the SP time limit
+        ils.deadlineMs = static_cast<int>(data.elapsedTime()) + params.replaySpTimeLimit * 1000;
+
+        SetPartitioning setPartitioning(data, routePools.se, ils);
+        const auto spResult = setPartitioning.run(start, params.replaySpTimeLimit);
+        Validators::validateSolution(*spResult.solution, data);
+
+        result["sp_status"] = spResult.terminationStatus;
+        result["sp_time_ms"] = spResult.executionTime;
+        result["final_cost"] = spResult.solution->costViol.cost;
+    } else {
+        // Formulation comparison: the model alone, without callbacks, from the same pool and start
+        const int lpTimeLimit = 300;
+        ModelTestResult figures;
+        if (params.replayModel == "arcflow") {
+            figures = SpModelTest::runArcFlow(
+                data, routePools.se, ils, start, params.replaySpTimeLimit, lpTimeLimit
+            );
+        } else {
+            const int maxSatellites = params.replayModel == "routes6" ? 6 : data.nbSatellites;
+            figures = SpModelTest::runFeRoutes(
+                data, routePools.se, start, maxSatellites, params.replaySpTimeLimit, lpTimeLimit
+            );
+        }
+        result["sp_status"] = figures.status;
+        result["sp_time_ms"] = static_cast<int>(figures.solveSeconds * 1000);
+        result["final_cost"] = figures.objective;
+        result["figures"] = SpModelTest::toJson(figures);
+    }
 
     std::ofstream output(params.outputFile);
     if (!output.is_open()) {

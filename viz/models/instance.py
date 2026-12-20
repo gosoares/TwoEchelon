@@ -193,6 +193,10 @@ class Instance:
 
         # Parse customers
         customer_data = [c.strip().split(",") for c in lines[3].strip().split()]
+        if set_name == "Set7":
+            # Set7 files list two customer records beyond the instance size; the published reference solutions
+            # leave the last two unserved, so they are dropped (99/199/299 customers), as in the solver reader.
+            customer_data = customer_data[:-2]
         customer_data = [
             Customer(float(x), float(y), int(d)) for x, y, d in customer_data
         ]

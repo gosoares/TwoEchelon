@@ -50,6 +50,19 @@ TEST_F(DataTest, LoadsInstanceCorrectly) {
     EXPECT_NEAR(customerDist, 8.5, 0.5);
 }
 
+TEST_F(DataTest, Set7DropsLastTwoCustomerRecords) {
+    // The Set7 files list 101, 201 and 301 customer records; the last two are not part of the instance
+    const std::string root = std::string(PROJECT_ROOT) + "/instances/Set7/";
+    EXPECT_EQ(Data::fromFile(root + "2e-100-5-1c.dat").nbCustomers, 99);
+    EXPECT_EQ(Data::fromFile(root + "2e-200-10-1c.dat").nbCustomers, 199);
+    EXPECT_EQ(Data::fromFile(root + "2e-300-10-1a.dat").nbCustomers, 299);
+}
+
+TEST_F(DataTest, OtherSetsKeepAllCustomerRecords) {
+    // Only Set7 is trimmed: E-n22-k4-s6-17 (Set2a) keeps its 21 customers
+    EXPECT_EQ(Data::fromFile(testInstancePath).nbCustomers, 21);
+}
+
 TEST_F(DataTest, ThrowsOnInvalidFilePath) {
     // Attempt to load a non-existent file
     std::string invalidPath = "invalid/path/to/file.dat";

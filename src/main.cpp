@@ -16,6 +16,7 @@
 #include "algos/destroy/RelatedVertexRemoval.h"
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
 #include "algos/repair/GreedyInsertionWithBlinks.h"
+#include "algos/sp/PoolReplay.h"
 #include "algos/sp/SetPartitioning.h"
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
@@ -34,6 +35,72 @@
 #include "util/Logger.h"
 #include "util/RNG.h"
 #include "util/Validators.h"
+
+/**
+ * @brief Solves only the set-partitioning phase on the second-echelon pool saved by an earlier execution.
+ *
+ * Loads the pool (optionally capped to the routes with the lowest solution cost), builds the starting solution
+ * (the cheapest ILS solution of the saved file, or a best known solution from a solution file), makes sure the
+ * routes of that solution are in the pool, and runs the same model, callbacks and ILS-improved incumbents as
+ * the normal run for `params.replaySpTimeLimit` seconds. The result file records the pool size, the starting
+ * cost, the final cost and the termination status; incumbents appear in the log as "SP: New incumbent".
+ *
+ * @param data Problem data of the instance
+ * @param params Execution parameters (`replay*` fields)
+ * @param routePools Pools to fill (second echelon only)
+ * @param ils ILS used by the incumbent callback
+ */
+void replaySetPartitioning(
+    const Data& data, const ExecutionParameters& params, RoutePools& routePools, IteratedLocalSearchAlgo& ils
+) {
+    const auto saved = PoolReplay::readJson(params.replayPoolFile);
+    const size_t savedSize = PoolReplay::loadPool(saved, data, params.replayPoolCap, routePools.se);
+
+    Solution start = [&] {
+        if (params.replayStart == "ils") {
+            return PoolReplay::buildSolution(PoolReplay::cheapestSolutionOf(saved, "ILS"), data);
+        }
+        const auto bks = PoolReplay::readJson(params.replayStart);
+        return PoolReplay::buildSolution(bks.at("solutions").at(0).at("solution"), data);
+    }();
+    Validators::validateSolution(start, data);
+    PoolReplay::addSolutionRoutes(start, routePools.se);
+
+    SPDLOG_LOGGER_INFO(
+        Logger::algo(),
+        "Replay: pool {} of {} routes, start cost {}, SP limit {} s",
+        routePools.se.routes.size(),
+        savedSize,
+        start.costViol.cost,
+        params.replaySpTimeLimit
+    );
+
+    // The searches started from SP incumbents must end with the SP time limit
+    ils.deadlineMs = static_cast<int>(data.elapsedTime()) + params.replaySpTimeLimit * 1000;
+
+    SetPartitioning setPartitioning(data, routePools.se, ils);
+    const auto spResult = setPartitioning.run(start, params.replaySpTimeLimit);
+    Validators::validateSolution(*spResult.solution, data);
+
+    nlohmann::ordered_json result;
+    result["instance"] = params.instancePath;
+    result["pool_file"] = params.replayPoolFile;
+    result["start"] = params.replayStart;
+    result["pool_cap"] = params.replayPoolCap;
+    result["pool_saved_routes"] = savedSize;
+    result["pool_used_routes"] = routePools.se.routes.size();
+    result["start_cost"] = start.costViol.cost;
+    result["sp_time_limit_s"] = params.replaySpTimeLimit;
+    result["sp_status"] = spResult.terminationStatus;
+    result["sp_time_ms"] = spResult.executionTime;
+    result["final_cost"] = spResult.solution->costViol.cost;
+
+    std::ofstream output(params.outputFile);
+    if (!output.is_open()) {
+        throw std::runtime_error("Failed to open output file: " + params.outputFile.string());
+    }
+    output << result.dump(2);
+}
 
 void run(const Data& data, const ExecutionParameters& params) {
     Logger::init(params.logLevel, params.outputFile);
@@ -100,6 +167,11 @@ void run(const Data& data, const ExecutionParameters& params) {
 
     RoutePools routePools;
     IteratedLocalSearchAlgo ils(rng, repair, interRVND, perturbation, routePools, context, params);
+
+    if (!params.replayPoolFile.empty()) {
+        replaySetPartitioning(data, params, routePools, ils);
+        return;
+    }
 
     // Run ILS (full time budget when SP is disabled)
     const auto ilsTimeLimit = params.runSp ? params.timeLimit * 0.8 : params.timeLimit;  // at least 20% of time for SP

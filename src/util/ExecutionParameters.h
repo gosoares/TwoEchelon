@@ -67,6 +67,15 @@ struct ExecutionParameters {
     bool useBiasedDestroy = false;   ///< add BiasedVertexRemoval (--use-biased-destroy)
     bool saveRoutePools = false;     ///< serialize final FE/SE route pools in JSON output (--save-route-pools)
 
+    // Set-partitioning replay: skips the ILS and solves only the SP over the pool saved by an earlier execution.
+    /// Output file of an earlier execution written with --save-route-pools (--replay-pool). Empty: normal run.
+    std::string replayPoolFile;
+    /// Starting solution of the replay (--replay-start): "ils" (last ILS solution of the pool file) or the path of
+    /// a solution file with `solutions[0].solution` (a best known solution).
+    std::string replayStart = "ils";
+    int replaySpTimeLimit = 180;  ///< Wall-clock limit of the replayed SP, in seconds (--replay-sp-time)
+    int replayPoolCap = 0;        ///< Keep only this many pool routes, lowest solution cost first; 0 keeps all (--replay-pool-cap)
+
     spdlog::level::level_enum logLevel;  ///< Log verbosity (-l, default "info")
 
     /**
@@ -168,6 +177,24 @@ struct ExecutionParameters {
             .default_value(false)
             .implicit_value(true);
 
+        program.add_argument("--replay-pool")
+            .help("replay only the set partitioning on the second-echelon pool saved in this output file")
+            .default_value(std::string(""));
+
+        program.add_argument("--replay-start")
+            .help("starting solution of the replay: 'ils' (last ILS solution in the pool file) or a solution file path")
+            .default_value(std::string("ils"));
+
+        program.add_argument("--replay-sp-time")
+            .help("wall-clock limit of the replayed set partitioning, in seconds")
+            .default_value(180)
+            .scan<'i', int>();
+
+        program.add_argument("--replay-pool-cap")
+            .help("keep only this many pool routes (lowest solution cost first); 0 keeps all")
+            .default_value(0)
+            .scan<'i', int>();
+
         try {
             program.parse_args(argc, argv);
         } catch (const std::runtime_error& err) {
@@ -192,6 +219,10 @@ struct ExecutionParameters {
             .useRelatedDestroy = program.get<bool>("--use-related-destroy"),
             .useBiasedDestroy = program.get<bool>("--use-biased-destroy"),
             .saveRoutePools = program.get<bool>("--save-route-pools"),
+            .replayPoolFile = program.get<std::string>("--replay-pool"),
+            .replayStart = program.get<std::string>("--replay-start"),
+            .replaySpTimeLimit = program.get<int>("--replay-sp-time"),
+            .replayPoolCap = program.get<int>("--replay-pool-cap"),
             .logLevel = spdlog::level::from_str(program.get<std::string>("log-level"))
         };
     }

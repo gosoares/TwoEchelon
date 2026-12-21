@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <numeric>
@@ -21,6 +22,11 @@
  * Cost per distance must be 1 and the fixed cost 0 on both echelons (checked with `assert`, so only in builds
  * without NDEBUG): the objective is plain total Euclidean distance. Distances are kept as unrounded doubles;
  * demands are rounded to integers. Vehicle capacities are truncated to int.
+ *
+ * Set7 files (read from a directory named "Set7") list 101, 201 or 301 customer records, but the published
+ * reference solutions (Marques et al. 2020) leave the last two records unserved. Those two records are dropped
+ * here, so the instances have 99, 199 and 299 customers and costs are comparable with the published values.
+ * Every other set is read as is.
  *
  * Vertex numbering (shared by both echelons): depot 0, satellites 1..nbSatellites, customers after them.
  */
@@ -87,10 +93,22 @@ Data Data::fromFile(const std::string& path) {
     // Initialize demands vector with zeros for depot and satellites
     std::vector<int> demands(nbSatellites + 1, 0);
 
+    // Set7 files list two customer records beyond the instance size; the last two are not part of the instance
+    constexpr int NB_TRAILING_SET7_RECORDS = 2;
+    const bool isSet7 = std::filesystem::path(path).parent_path().filename() == "Set7";
+    std::vector<std::string> customerRecords;
+
     // Read all customers coordinates and demands from a single line (demands rounded to the nearest integer)
     std::istringstream customerStream(getCleanLine(file));
     while (customerStream >> data) {
-        auto values = parseCommaLine(data);
+        customerRecords.push_back(data);
+    }
+    if (isSet7) {
+        assert(customerRecords.size() > NB_TRAILING_SET7_RECORDS);
+        customerRecords.resize(customerRecords.size() - NB_TRAILING_SET7_RECORDS);
+    }
+    for (const auto& record : customerRecords) {
+        auto values = parseCommaLine(record);
         assert(values.size() == 3);
         coordsX.push_back(values[0]);
         coordsY.push_back(values[1]);

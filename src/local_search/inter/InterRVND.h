@@ -9,6 +9,7 @@
 #include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "local_search/intra/IntraRVND.h"
+#include "util/CallStatistics.h"
 #include "util/FlatU64Set.h"
 #include "util/RNG.h"
 
@@ -36,6 +37,10 @@ struct InterRVND {
     FlatU64Set cleanPairs;
     /// Memo of route contents already at an intra-route local optimum.
     FlatU64Set intraClean;
+
+    MemoStatistics cleanPairStatistics;   ///< Lookups of `cleanPairs` when the partners of a route are listed
+    MemoStatistics intraCleanStatistics;  ///< Lookups of `intraClean` before an intra-route descent
+
     /**
      * Contents that were fully certified at the end of the last descent.
      * Certification of a descent covers every pair among the contents present
@@ -162,7 +167,7 @@ struct InterRVND {
         // cleanups of any descent) hit the memo and are skipped.
         for (int r = 0; r < static_cast<int>(solution.size()); ++r) {
             if (solution[r].empty()) continue;
-            if (this->intraClean.contains(routeSig(data, solution[r]))) continue;
+            if (this->intraCleanStatistics.record(this->intraClean.contains(routeSig(data, solution[r])))) continue;
             this->intraRVND.improve(data, context, solution, r);
             if (r < static_cast<int>(solution.size()) && !solution[r].empty()) {
                 this->intraClean.insert(routeSig(data, solution[r]));
@@ -265,7 +270,7 @@ struct InterRVND {
         auto polishRoute = [&](int x) {
             if (x < 0 || x >= static_cast<int>(solution.size())) return;
             if (solution[x].empty()) return;
-            if (this->intraClean.contains(routeSig(data, solution[x]))) return;
+            if (this->intraCleanStatistics.record(this->intraClean.contains(routeSig(data, solution[x])))) return;
             this->intraRVND.improve(data, context, solution, x);
             if (x < static_cast<int>(solution.size()) && !solution[x].empty()) {
                 this->intraClean.insert(routeSig(data, solution[x]));
@@ -488,7 +493,8 @@ struct InterRVND {
                 if (p < static_cast<int>(state.size()) && state[static_cast<size_t>(p)] == 1) continue;
                 if (solution[p].empty()) continue;
                 // The pair was already proven non-improving for these exact contents.
-                if (this->cleanPairs.contains(pairKey(sig[static_cast<size_t>(r)], sig[static_cast<size_t>(p)]))) continue;
+                const uint64_t pair = pairKey(sig[static_cast<size_t>(r)], sig[static_cast<size_t>(p)]);
+                if (this->cleanPairStatistics.record(this->cleanPairs.contains(pair))) continue;
                 if (useTiers && !phaseB && !prio[static_cast<size_t>(p)]) continue;
                 // Cold gate: geographically disjoint partners are deferred, NOT
                 // memoized as clean, so a later full sweep still certifies this
@@ -531,7 +537,7 @@ struct InterRVND {
                         if (r >= static_cast<int>(solution.size()) || p >= static_cast<int>(solution.size())) continue;
                         if (r == p || solution[r].empty() || solution[p].empty()) continue;
 
-                        if (neighborhood->explore(data, context, solution, r, p)) {
+                        if (neighborhood->search(data, context, solution, r, p)) {
                             touchedA = r;
                             touchedB = p;
                             routeImproved = true;
@@ -540,7 +546,7 @@ struct InterRVND {
                         }
 
                         if (!neighborhood->symmetric()) {
-                            if (neighborhood->explore(data, context, solution, p, r)) {
+                            if (neighborhood->search(data, context, solution, p, r)) {
                                 touchedA = p;
                                 touchedB = r;
                                 routeImproved = true;

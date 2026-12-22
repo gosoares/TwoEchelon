@@ -8,6 +8,7 @@
 #include <string>
 #include <tuple>
 
+#include "algos/SearchStatistics.h"
 #include "algos/sp/SetPartitioning.h"
 #include "data/Route.h"
 #include "data/Solution.h"
@@ -34,7 +35,8 @@ struct JsonSerializer {
         const ExecutionParameters& params,
         int execTime,
         const RoutePools& routePools,
-        const SPResult& spResult
+        const SPResult& spResult,
+        const SearchStatistics& statistics = {}
     ) {
         ordered_json j;
 
@@ -64,8 +66,16 @@ struct JsonSerializer {
             {"status", spResult.terminationStatus},
             {"execution_time", spResult.executionTime},
             {"nb_fe_routes", routePools.fe.routes.size()},
-            {"nb_se_routes", routePools.se.routes.size()}
+            {"nb_se_routes", routePools.se.routes.size()},
+            {"incumbents", ordered_json::array()}
         };
+        for (const auto& incumbent : spResult.incumbents) {
+            j["sp_result"]["incumbents"].push_back(
+                {{"time", incumbent.time}, {"cost", incumbent.cost}, {"improved_cost", incumbent.improvedCost}}
+            );
+        }
+
+        j["search_statistics"] = JsonSerializer::searchStatistics(statistics);
 
         ordered_json moveNames;
         moveNames["intra"] = MoveStatistics::moveNames.at(MoveType::Intra);
@@ -95,6 +105,75 @@ struct JsonSerializer {
             };
         }
 
+        return j;
+    }
+
+    /**
+     * @brief Serializes the statistics of the search.
+     *
+     * Times are in milliseconds. The times of the neighborhoods are estimates from a sample of their calls and are
+     * part of the two descent phases. Neighborhoods that were never called on an echelon are omitted there.
+     *
+     * @param statistics Statistics collected at the end of the ILS.
+     * @return JSON object with the phase times, restarts, memos, ruin operators and neighborhoods.
+     */
+    static ordered_json searchStatistics(const SearchStatistics& statistics) {
+        const auto memo = [](const MemoStatistics& m) {
+            return ordered_json{{"lookups", m.lookups}, {"hits", m.hits}};
+        };
+
+        ordered_json j;
+        j["time"] = {
+            {"se_descent", statistics.phaseMs(SearchPhase::SecondEchelonDescent)},
+            {"fe_rebuild", statistics.phaseMs(SearchPhase::FirstEchelonRebuild)},
+            {"fe_descent", statistics.phaseMs(SearchPhase::FirstEchelonDescent)},
+            {"perturbation", statistics.phaseMs(SearchPhase::Perturbation)}
+        };
+
+        j["restarts"] = ordered_json::array();
+        for (const auto& restart : statistics.restarts) {
+            j["restarts"].push_back(
+                {{"start", restart.startMs},
+                 {"end", restart.endMs},
+                 {"best_found", restart.bestMs},
+                 {"best_cost", restart.bestCost},
+                 {"iterations", restart.iterations},
+                 {"accepted", restart.accepted},
+                 {"new_bests", restart.newBests},
+                 {"resets", restart.resets}}
+            );
+        }
+
+        j["memos"] = {
+            {"fe_plans", memo(statistics.firstEchelonPlans)},
+            {"route_pairs", memo(statistics.cleanPairs)},
+            {"intra_routes", memo(statistics.cleanRoutes)}
+        };
+
+        j["ruins"] = ordered_json::array();
+        for (const auto& ruin : statistics.ruins) {
+            j["ruins"].push_back(
+                {{"name", ruin.name}, {"uses", ruin.uses}, {"accepted", ruin.accepted}, {"new_bests", ruin.newBests}}
+            );
+        }
+
+        const auto neighborhoods = [&statistics](CallStatistics EchelonCallStatistics::* echelon) {
+            ordered_json list = ordered_json::array();
+            for (const auto& neighborhood : statistics.neighborhoods) {
+                const CallStatistics& calls = neighborhood.calls.*echelon;
+                if (calls.calls == 0) continue;
+                list.push_back(
+                    {{"name", neighborhood.name},
+                     {"calls", calls.calls},
+                     {"successes", calls.successes},
+                     {"time", calls.estimatedMs()}}
+                );
+            }
+            return list;
+        };
+        j["neighborhoods"] = {
+            {"fe", neighborhoods(&EchelonCallStatistics::fe)}, {"se", neighborhoods(&EchelonCallStatistics::se)}
+        };
         return j;
     }
 

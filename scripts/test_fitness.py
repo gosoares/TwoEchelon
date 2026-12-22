@@ -140,6 +140,28 @@ class TestTimeCapsAndEvaluate(unittest.TestCase):
             self.assertFalse(report["early_stopped"])
             self.assertEqual(report["evaluated_jobs"], 4)
 
+    def test_search_statistics_are_copied_when_present(self) -> None:
+        def extract(data: dict) -> fitness.InstanceResult:
+            return fitness.extract_instance_result(
+                "Set5", "200-10-1", 1.0, 1, 100.0, True, None, data, 10.0, 1000
+            )
+
+        solution = {"algo": "ILS", "time": 5, "solution": {"cost": 101.0}}
+        statistics = {"time": {"se_descent": 3.0}}
+        incumbents = [{"time": 900, "cost": 101.0, "improved_cost": 100.5}]
+        result = extract({
+            "solutions": [solution],
+            "search_statistics": statistics,
+            "sp_result": {"incumbents": incumbents},
+        })
+        self.assertEqual(result.search_statistics, statistics)
+        self.assertEqual(result.sp_incumbents, incumbents)
+
+        # Output of a binary without statistics
+        result = extract({"solutions": [solution]})
+        self.assertIsNone(result.search_statistics)
+        self.assertIsNone(result.sp_incumbents)
+
     def test_cli_help_and_holdout_error(self) -> None:
         script = Path(__file__).resolve().parent / "fitness.py"
         help_out = subprocess.run(

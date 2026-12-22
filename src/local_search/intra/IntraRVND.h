@@ -44,7 +44,7 @@ inline bool IntraRVND::improve(
         this->rng.shuffle(this->neighborhoods.begin(), this->neighborhoods.end());
 
         for (const auto& neighborhood : this->neighborhoods) {
-            if (neighborhood->explore(data, context, sol, r_index)) {
+            if (neighborhood->search(data, context, sol, r_index)) {
                 improved = true;
                 foundAnyImprovement = true;
                 break;

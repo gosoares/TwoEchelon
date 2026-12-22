@@ -216,3 +216,15 @@ TEST_F(MultiDestroyAlgoTest, ExtraOperatorsAppendedAfterCoreFour) {
     EXPECT_EQ(removed[0], 20);
     EXPECT_EQ(removed[1], 40);
 }
+
+TEST_F(MultiDestroyAlgoTest, MarksOnlyTheOperatorsThatRemovedVertices) {
+    MockDestroyAlgo first({3});
+    MockDestroyAlgo second({});
+    MockDestroyAlgo third({4, 5});
+    MultiDestroyAlgo algo({first, second, third});
+    EchelonSolution<int> solution;
+
+    context.ruinOperators = 1u << 7;  // left over from an earlier perturbation
+    algo.destroy(data, context, solution);
+    EXPECT_EQ(context.ruinOperators, (1u << 0) | (1u << 2));
+}

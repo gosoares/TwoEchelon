@@ -14,7 +14,8 @@ The solution method is a **hybrid matheuristic**:
    an exact post-optimization over the heuristic's route pool.
 
 Solutions are validated (capacity, satellite demand, duplicate visits) before being written to a
-JSON output that records the full solution history, parameters, route pools, and the SP result.
+JSON output that records the full solution history, parameters, route pools, the SP result, and search
+statistics (time per component, operator success, memo hits, progress of each restart).
 
 ## Repository layout
 
@@ -57,7 +58,7 @@ Presets: `release` (O3, solution validation on), `debug` (ASan/UBSan + validatio
 ./out/build/release/2ECVRP [options] <instance.dat>
 # -t, --time-limit <s>   wall-clock limit (ILS gets ~80%, SP the remainder)
 # -s, --seed <n>         RNG seed (reproducible)
-# -o, --output <file>    result JSON (solution history, params, pools, SP result)
+# -o, --output <file>    result JSON (solution history, params, pools, SP result, search statistics)
 ```
 
 ## Test

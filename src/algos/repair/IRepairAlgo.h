@@ -52,6 +52,9 @@ struct IRepairAlgo {
      */
     void reconstructFirstEchelon(Solution& solution, const Data& data, const SearchContext& context);
 
+    /** @brief First echelon plans requested and how many of them were already known. */
+    const MemoStatistics& firstEchelonStatistics() const { return firstEchelonSplit.statistics(); }
+
    private:
     FirstEchelonSplit firstEchelonSplit;
 

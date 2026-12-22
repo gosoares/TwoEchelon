@@ -62,6 +62,7 @@ TEST(JsonSerializerTest, SerializeResultToJson) {
     spResult.solution = nullptr;
     spResult.terminationStatus = "not_run";
     spResult.executionTime = 0;
+    spResult.incumbents = {{12, 101.0, 100.5}};
 
     // Register one move of each type so that MoveStatistics::moveNames is populated
     // (the real algorithm registers moves during search; a standalone test must do it
@@ -110,6 +111,9 @@ TEST(JsonSerializerTest, SerializeResultToJson) {
     EXPECT_EQ(j["sp_result"]["status"], "not_run");
     EXPECT_EQ(j["sp_result"]["nb_fe_routes"], 1);
     EXPECT_EQ(j["sp_result"]["nb_se_routes"], 1);
+    ASSERT_EQ(j["sp_result"]["incumbents"].size(), 1);
+    EXPECT_EQ(j["sp_result"]["incumbents"][0]["time"], 12);
+    EXPECT_DOUBLE_EQ(j["sp_result"]["incumbents"][0]["improved_cost"], 100.5);
 
     // Verify move names are serialized from the registered moves
     EXPECT_FALSE(j["move_names"]["intra"].empty());
@@ -161,6 +165,40 @@ TEST(JsonSerializerTest, SerializeResultToJson) {
 
     // Cleanup
     fs::remove(params.outputFile);
+}
+
+TEST(JsonSerializerTest, SearchStatisticsToJson) {
+    SearchStatistics statistics;
+    statistics.phaseTime[static_cast<size_t>(SearchPhase::FirstEchelonRebuild)] = std::chrono::milliseconds(12);
+    statistics.restarts.push_back(
+        {.startMs = 5, .endMs = 90, .bestMs = 40, .iterations = 30, .accepted = 20, .newBests = 4, .resets = 1,
+         .bestCost = 99.5}
+    );
+    statistics.ruins.push_back({"CloseSatellite", 7, 3, 1});
+    statistics.firstEchelonPlans = {10, 6};
+
+    // A neighborhood called only on the second echelon
+    NeighborhoodStatistics neighborhood{"InterTwoOptNeigh", {}};
+    neighborhood.calls.se = {.calls = 100, .successes = 9, .timedCalls = 2, .timed = std::chrono::milliseconds(4)};
+    statistics.neighborhoods.push_back(neighborhood);
+
+    const auto j = JsonSerializer::searchStatistics(statistics);
+    EXPECT_DOUBLE_EQ(j["time"]["fe_rebuild"], 12.0);
+    EXPECT_DOUBLE_EQ(j["time"]["se_descent"], 0.0);
+    ASSERT_EQ(j["restarts"].size(), 1);
+    EXPECT_EQ(j["restarts"][0]["best_found"], 40);
+    EXPECT_EQ(j["restarts"][0]["accepted"], 20);
+    EXPECT_DOUBLE_EQ(j["restarts"][0]["best_cost"], 99.5);
+    EXPECT_EQ(j["memos"]["fe_plans"]["lookups"], 10);
+    EXPECT_EQ(j["memos"]["fe_plans"]["hits"], 6);
+    ASSERT_EQ(j["ruins"].size(), 1);
+    EXPECT_EQ(j["ruins"][0]["name"], "CloseSatellite");
+    EXPECT_EQ(j["ruins"][0]["new_bests"], 1);
+
+    EXPECT_TRUE(j["neighborhoods"]["fe"].empty());
+    ASSERT_EQ(j["neighborhoods"]["se"].size(), 1);
+    EXPECT_EQ(j["neighborhoods"]["se"][0]["successes"], 9);
+    EXPECT_DOUBLE_EQ(j["neighborhoods"]["se"][0]["time"], 200.0);  // 2 ms per timed call, 100 calls
 }
 
 TEST(JsonSerializerTest, RoutePoolSortedDeterministically) {

@@ -109,12 +109,28 @@ struct MultiDestroyAlgo : public DestroyAlgo {
     }
 
     /**
+     * @brief Runs one operator and marks it in `context.ruinOperators` if it removed vertices.
+     *
+     * @param index Position of the operator in `algorithms`.
+     * @return Vertices removed by the operator.
+     */
+    template <typename V>
+    std::vector<V> apply(
+        std::size_t index, const EchelonData& data, SearchContext& context, EchelonSolution<V>& solution
+    ) {
+        auto removed = algorithms[index].get().destroy(data, context, solution);
+        if (!removed.empty()) context.ruinOperators |= 1u << index;
+        return removed;
+    }
+
+    /**
      * @brief Template implementation for both echelon types.
      */
     template <typename V>
     std::vector<V> destroy(const EchelonData& data, SearchContext& context, EchelonSolution<V>& solution) {
         std::vector<V> removedVertices;
         removedVertices.reserve(data.nbDestinations * 0.7);
+        context.ruinOperators = 0;
 
         if (algorithms.size() >= 4) {
             const int iwi = context.iterationsWithoutImprovement;
@@ -125,13 +141,13 @@ struct MultiDestroyAlgo : public DestroyAlgo {
             lastMode = -1;
 
             // 1. Satellite-level (DL) operators run first: CloseSatellite [1], OpenSatellites [2].
-            append(removedVertices, algorithms[1].get().destroy(data, context, solution));
-            append(removedVertices, algorithms[2].get().destroy(data, context, solution));
+            append(removedVertices, apply(1, data, context, solution));
+            append(removedVertices, apply(2, data, context, solution));
 
             if (!removedVertices.empty()) {
                 // Skip customer-level ruin when a satellite change fired, except under high stagnation.
                 if (highStagnation) {
-                    append(removedVertices, algorithms[3].get().destroy(data, context, solution));
+                    append(removedVertices, apply(3, data, context, solution));
                 }
             } else {
                 // 2. Customer-level (DS) adaptive roulette over {0: string, 1: route, 2: both}.
@@ -157,32 +173,32 @@ struct MultiDestroyAlgo : public DestroyAlgo {
 
                 lastMode = mode;
                 if (mode == 0 || mode == 2) {
-                    append(removedVertices, algorithms[3].get().destroy(data, context, solution));
+                    append(removedVertices, apply(3, data, context, solution));
                 }
                 if (mode == 1 || mode == 2) {
-                    append(removedVertices, algorithms[0].get().destroy(data, context, solution));
+                    append(removedVertices, apply(0, data, context, solution));
                 }
             }
 
             // 3. Guarantee non-empty removal when possible via string -> route fallback.
             if (removedVertices.empty()) {
-                append(removedVertices, algorithms[3].get().destroy(data, context, solution));
+                append(removedVertices, apply(3, data, context, solution));
                 if (removedVertices.empty()) {
-                    append(removedVertices, algorithms[0].get().destroy(data, context, solution));
+                    append(removedVertices, apply(0, data, context, solution));
                 }
             }
 
             // 4. Append any extra operators registered beyond the core four.
             for (std::size_t i = 4; i < algorithms.size(); ++i) {
-                append(removedVertices, algorithms[i].get().destroy(data, context, solution));
+                append(removedVertices, apply(i, data, context, solution));
             }
 
             return removedVertices;
         }
 
         // Sequential fallback for small (< 4) operator lists.
-        for (DestroyAlgo& algo : algorithms) {
-            auto newlyRemoved = algo.destroy(data, context, solution);
+        for (std::size_t i = 0; i < algorithms.size(); ++i) {
+            auto newlyRemoved = apply(i, data, context, solution);
             removedVertices.insert(
                 removedVertices.end(),
                 std::make_move_iterator(newlyRemoved.begin()),

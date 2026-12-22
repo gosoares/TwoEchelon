@@ -1,5 +1,6 @@
 #pragma once
 
+#include "algos/SearchStatistics.h"
 #include "algos/perturbation/IPerturbationAlgo.h"
 #include "algos/repair/IRepairAlgo.h"
 #include "data/CostViol.h"
@@ -28,6 +29,8 @@ struct IteratedLocalSearchAlgo {
     RoutePools& routePools;  ///< Route pools for storing routes
 
     SolutionHistory solutionHistory;
+
+    SearchStatistics statistics;  ///< Phase times, restarts and ruin outcomes of every search run so far
 
     const int nbRestarts;                  ///< Maximum number of iterations for the ILS algorithm
     const int maxNoImprovementIterations;  ///< Maximum iterations without improvement before termination

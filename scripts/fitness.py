@@ -414,6 +414,9 @@ class InstanceResult:
     nb_se_routes: int | None
     ls_moves: int | None
     peak_rss_mb: float | None
+    # Copied from the solver output; None for binaries that do not write them
+    search_statistics: dict | None = None  # phase times, restarts, memos, ruin operators, neighborhoods
+    sp_incumbents: list[dict] | None = None  # set-partitioning incumbents: time, cost, improved_cost
 
 
 def run_solver_once(
@@ -488,6 +491,7 @@ def extract_instance_result(
         gap, ils_gap, auc_gap, False, None,
         sp.get("status"), sp.get("execution_time"), data.get("execution_time"),
         len(ils_entries), sp.get("nb_se_routes"), count_ls_moves(solutions), peak_mb,
+        data.get("search_statistics"), sp.get("incumbents"),
     )
 
 

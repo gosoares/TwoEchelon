@@ -81,6 +81,7 @@ set(DATA
 set(ALGORITHMS
     src/algos/RestrictedCandidateList.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
+    src/algos/SearchStatistics.h
     src/algos/SimulatedAnnealing.h
     
     src/algos/repair/IRepairAlgo.h src/algos/repair/IRepairAlgo.cpp
@@ -137,6 +138,7 @@ set(NEIGHBORHOODS
 )
 
 set(UTILS
+    src/util/CallStatistics.h
     src/util/ExecutionParameters.h
     src/util/FlatU64Set.h
     src/util/RNG.h src/util/RNG.cpp
@@ -144,6 +146,7 @@ set(UTILS
     src/util/Formatters.h
     src/util/Logger.h
     src/util/JsonSerializer.h
+    src/util/TypeName.h
 )
 
 # Main executable

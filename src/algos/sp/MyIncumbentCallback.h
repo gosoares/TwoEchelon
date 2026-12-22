@@ -28,7 +28,11 @@ struct MyIncumbentCallback : public IloCplex::IncumbentCallbackI {
         }
 
         Solution modelSolution = *(data.recoverSolution(data.xValues, data.yValues, data.WValues));
+        const double modelCost = modelSolution.costViol.cost;
         Solution solution = ilsAlgo.runIteration(data.data, modelSolution);
+        data.incumbents.push_back(
+            {static_cast<int>(data.data.elapsedTime()), modelCost, solution.costViol.cost}
+        );
 
         checkSolution(solution);
         checkSolution(modelSolution);

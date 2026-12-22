@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <ranges>
 #include <type_traits>
 #include <unordered_set>
@@ -36,6 +37,12 @@ struct SearchContext {
      * Managed by ILS. Used to periodically trigger the grace period condition.
      */
     int iterationsSinceGraceTrigger = 0;
+
+    /**
+     * @brief Ruin operators that removed vertices in the last perturbation (bit i: operator registered at position i).
+     * Set by the ruin coordinator and read by the ILS, which credits the outcome of the iteration to them.
+     */
+    uint32_t ruinOperators = 0;
 
     // --- Satellite Availability Management ---
 

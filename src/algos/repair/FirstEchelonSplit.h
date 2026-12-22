@@ -7,6 +7,7 @@
 
 #include "data/EchelonData.h"
 #include "data/Vertex.h"
+#include "util/CallStatistics.h"
 
 /**
  * @brief Builds first-echelon routes by optimally splitting a tour of the satellites.
@@ -39,11 +40,15 @@ class FirstEchelonSplit {
             cachedData = &data;
         }
         auto entry = cache.find(demands);
-        if (entry == cache.end()) entry = cache.emplace(demands, build(data, demands)).first;
+        if (!cacheStatistics.record(entry != cache.end())) entry = cache.emplace(demands, build(data, demands)).first;
         return entry->second;
     }
 
+    /** @brief Calls of `solve` and how many of them were answered from the memo. */
+    const MemoStatistics& statistics() const { return cacheStatistics; }
+
    private:
+    MemoStatistics cacheStatistics;
     std::map<std::vector<int>, Plan> cache;
     const EchelonData* cachedData = nullptr;
 

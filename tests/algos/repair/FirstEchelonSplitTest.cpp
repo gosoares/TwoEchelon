@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numeric>
 #include <random>
 
 #include "algos/repair/FirstEchelonSplit.h"
@@ -48,6 +51,40 @@ void expectValid(const EchelonData& data, const std::vector<int>& demands, const
         EXPECT_LE(load, data.vehicleCapacity);
     }
     for (int satellite : data.destinations) EXPECT_EQ(delivered[satellite], demands[satellite]);
+}
+
+/**
+ * Cheapest cost over all visiting orders when a route may start and stop after any single unit of
+ * demand, with at most `data.nbVehicles` routes. Exhaustive, for small cases only.
+ */
+double exhaustiveCost(const EchelonData& data, const std::vector<int>& demands) {
+    const double inf = std::numeric_limits<double>::max();
+    std::vector<int> order(demands.size() - 1);
+    std::iota(order.begin(), order.end(), 1);
+    double cheapest = inf;
+    do {
+        std::vector<int> units;  // satellite of each unit of demand along the order
+        for (int satellite : order) units.insert(units.end(), demands[satellite], satellite);
+        const size_t n = units.size();
+
+        std::vector<double> best(n + 1, inf);  // cheapest way to deliver the first units with the routes so far
+        best[0] = 0;
+        for (int route = 0; route < data.nbVehicles; ++route) {
+            std::vector<double> next = best;
+            for (size_t from = 0; from < n; ++from) {
+                if (best[from] == inf) continue;
+                double length = data.distance(0, units[from]);
+                const size_t last = std::min(n, from + data.vehicleCapacity);
+                for (size_t to = from + 1; to <= last; ++to) {
+                    if (to > from + 1) length += data.distance(units[to - 2], units[to - 1]);
+                    next[to] = std::min(next[to], best[from] + length + data.distance(units[to - 1], 0));
+                }
+            }
+            best = std::move(next);
+        }
+        cheapest = std::min(cheapest, best[n]);
+    } while (std::next_permutation(order.begin(), order.end()));
+    return cheapest;
 }
 
 }  // namespace
@@ -123,4 +160,34 @@ TEST(FirstEchelonSplit, StaysValidOnRandomInstancesAndNeverCostsMoreThanSeparate
         }
         if (trips <= data.nbVehicles) EXPECT_LE(cost(data, plan), separate + 1e-6);
     }
+}
+
+TEST(FirstEchelonSplit, MatchesTheExhaustiveOptimumWithLooseAndTightFleets) {
+    std::mt19937 gen(11);
+    std::uniform_real_distribution<double> coordinate(0, 100);
+    FirstEchelonSplit split;
+    int bindingFleets = 0;
+    for (int trial = 0; trial < 200; ++trial) {
+        const int satellites = 2 + trial % 4;  // few enough for all visiting orders to be enumerated
+        std::vector<std::pair<double, double>> points;
+        for (int i = 0; i <= satellites; ++i) points.emplace_back(coordinate(gen), coordinate(gen));
+        std::vector<int> demands(satellites + 1, 0);
+        for (int i = 1; i <= satellites; ++i) demands[i] = 1 + static_cast<int>(gen() % 11);
+        const int total = std::accumulate(demands.begin(), demands.end(), 0);
+        const int capacity = 7;
+        const int fewest = (total + capacity - 1) / capacity;
+
+        const auto tight = makeData(points, capacity, fewest);
+        const auto tightPlan = split.solve(tight, demands);
+        expectValid(tight, demands, tightPlan);
+        EXPECT_NEAR(cost(tight, tightPlan), exhaustiveCost(tight, demands), 1e-6);
+
+        const auto loose = makeData(points, capacity, 2 * fewest);
+        const auto loosePlan = split.solve(loose, demands);
+        expectValid(loose, demands, loosePlan);
+        EXPECT_NEAR(cost(loose, loosePlan), exhaustiveCost(loose, demands), 1e-6);
+
+        if (cost(loose, loosePlan) < cost(tight, tightPlan) - 1e-6) ++bindingFleets;
+    }
+    EXPECT_GT(bindingFleets, 0);  // the fleet limit must have mattered in some trials
 }

@@ -123,15 +123,72 @@ SearchStatistics collectStatistics(
 
     const InterRVND& descent = ils.localSearchAlgo;
     statistics.firstEchelonPlans = repair.firstEchelonStatistics();
-    statistics.cleanPairs = descent.cleanPairStatistics;
-    statistics.cleanRoutes = descent.intraCleanStatistics;
-    for (const auto& neighborhood : descent.neighborhoods) {
-        statistics.neighborhoods.push_back({typeName(*neighborhood), neighborhood->statistics});
+    statistics.cleanPairs = ils.feDescentState.cleanPairStatistics + ils.seDescentState.cleanPairStatistics;
+    statistics.cleanRoutes = ils.feDescentState.intraCleanStatistics + ils.seDescentState.intraCleanStatistics;
+    for (const auto* echelon : {&descent.feNeighborhoods, &descent.seNeighborhoods}) {
+        for (const auto* tier : {&echelon->core, &echelon->deferred}) {
+            for (const auto& neighborhood : *tier) {
+                statistics.neighborhoods.push_back({typeName(*neighborhood), neighborhood->statistics});
+            }
+        }
     }
     for (const auto& neighborhood : descent.intraRVND.neighborhoods) {
         statistics.neighborhoods.push_back({typeName(*neighborhood), neighborhood->statistics});
     }
     return statistics;
+}
+
+/**
+ * @brief Creates one inter-route neighborhood of each listed type.
+ * @tparam Ns Neighborhood types, in registration order
+ */
+template <typename... Ns>
+std::vector<std::unique_ptr<InterNeighborhood>> makeNeighborhoods() {
+    std::vector<std::unique_ptr<InterNeighborhood>> neighborhoods;
+    (neighborhoods.emplace_back(std::make_unique<Ns>()), ...);
+    return neighborhoods;
+}
+
+/**
+ * @brief Inter-route neighborhoods of the supply routes, in a single tier.
+ *
+ * On these routes SWAP* exchanges one stop for one stop only. It covers InterSwapNeigh<1, 1>, which is left out,
+ * but not the exchanges of longer blocks.
+ */
+InterRVND::Neighborhoods firstEchelonNeighborhoods() {
+    return {
+        .core = makeNeighborhoods<
+            InterSwapNeigh<1, 2>,
+            InterSwapNeigh<2, 2>,
+            InterSwapNeigh<1, 3>,
+            InterSwapNeigh<2, 3>,
+            InterSwapNeigh<3, 3>,
+            InterReinsertionNeigh<1>,
+            InterReinsertionNeigh<2>,
+            InterReinsertionNeigh<3>,
+            InterTwoOptNeigh,
+            InterSwapStarNeigh>(),
+        .deferred = {}
+    };
+}
+
+/**
+ * @brief Inter-route neighborhoods of the customer routes, with the long-block moves in the second tier.
+ *
+ * On these routes SWAP* also exchanges blocks of two customers, in either orientation, so it covers
+ * InterSwapNeigh<1, 1>, <1, 2> and <2, 2>, which are left out. Moves of longer blocks seldom improve a solution and
+ * run only when the first tier finds nothing (Accorsi & Vigo 2021; Bezerra et al. 2023).
+ */
+InterRVND::Neighborhoods secondEchelonNeighborhoods() {
+    return {
+        .core = makeNeighborhoods<InterReinsertionNeigh<1>, InterTwoOptNeigh, InterSwapStarNeigh>(),
+        .deferred = makeNeighborhoods<
+            InterSwapNeigh<1, 3>,
+            InterSwapNeigh<2, 3>,
+            InterSwapNeigh<3, 3>,
+            InterReinsertionNeigh<2>,
+            InterReinsertionNeigh<3>>()
+    };
 }
 
 void run(const Data& data, const ExecutionParameters& params) {
@@ -175,21 +232,8 @@ void run(const Data& data, const ExecutionParameters& params) {
     intraNeighs.emplace_back(std::make_unique<NewRouteReinsertionNeigh<2>>());
     intraNeighs.emplace_back(std::make_unique<IntraTwoOptNeigh>());
 
-    std::vector<std::unique_ptr<InterNeighborhood>> interNeighs;
-    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 1>>());
-    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
-    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<2, 2>>());
-    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 3>>());
-    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<2, 3>>());
-    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<3, 3>>());
-    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
-    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
-    interNeighs.emplace_back(std::make_unique<InterReinsertionNeigh<3>>());
-    interNeighs.emplace_back(std::make_unique<InterTwoOptNeigh>());
-    interNeighs.emplace_back(std::make_unique<InterSwapStarNeigh>());
-
     IntraRVND intraRVND(rng, intraNeighs);
-    InterRVND interRVND(rng, interNeighs, intraRVND);
+    InterRVND interRVND(rng, firstEchelonNeighborhoods(), secondEchelonNeighborhoods(), intraRVND);
 
     SearchContext context(data.satellites, params.gracePeriodThreshold);
 

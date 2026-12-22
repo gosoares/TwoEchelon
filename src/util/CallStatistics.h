@@ -83,4 +83,9 @@ struct MemoStatistics {
         hits += hit;
         return hit;
     }
+
+    /** @brief Lookups and hits of two memos together. */
+    MemoStatistics operator+(const MemoStatistics& other) const {
+        return {lookups + other.lookups, hits + other.hits};
+    }
 };

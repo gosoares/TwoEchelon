@@ -14,9 +14,15 @@
  *
  * For a given visiting order ("giant tour") of the satellites, the demands are laid out on a load
  * axis and cut into consecutive truckloads, so that a satellite may be served by several vehicles
- * (split deliveries). The cheapest cutting is a shortest path over the candidate boundaries, with
- * one layer per route when the fleet limit is binding. Orders are enumerated for up to
+ * (split deliveries). The cheapest cutting is a shortest path over the satellite ends, with one
+ * layer per route when the fleet limit is binding. Orders are enumerated for up to
  * MAX_ENUMERATED satellites and improved by relocate, swap and reversal moves otherwise.
+ *
+ * Cuts inside a satellite's demand need no state of their own. By the triangle inequality, such a
+ * cut can move forward along the load axis, at no extra distance and with no extra route, until the
+ * route before it is full or the cut reaches a satellite end. An optimal cutting is therefore a
+ * sequence of chains: each chain starts at a satellite end, all its routes but the last are full,
+ * and the last one stops at a satellite end.
  *
  * The result depends only on the demand vector, so it is memoised.
  */
@@ -52,9 +58,20 @@ class FirstEchelonSplit {
     std::map<std::vector<int>, Plan> cache;
     const EchelonData* cachedData = nullptr;
 
-    // Scratch buffers of the split
-    std::vector<int> load, cuts, firstPos, lastPos, pred, used;
-    std::vector<double> path, best;
+    // Scratch buffers of the split, indexed by the number s of tour satellites already served
+    std::vector<int> load;        ///< demand of the first s satellites of the tour
+    std::vector<double> path;     ///< tour length from the first to the s-th satellite
+    std::vector<double> toDepot;  ///< distance between the s-th satellite and the depot
+
+    /** Cheapest way found to serve a tour prefix that ends at a satellite end. */
+    struct Label {
+        double cost;
+        int routes;       ///< number of routes used
+        int start;        ///< satellite end where the last chain starts
+        int startRoutes;  ///< number of routes used before that chain
+    };
+    std::vector<Label> labels;   ///< one label per satellite end, fleet limit ignored
+    std::vector<Label> layered;  ///< one label per route count and satellite end
 
     Plan build(const EchelonData& data, const std::vector<int>& demands) {
         std::vector<int> active;  // satellites with demand, sorted by id
@@ -106,108 +123,113 @@ class FirstEchelonSplit {
     /** @brief Cost of the cheapest split of `tour`; fills `plan` with its routes if given. */
     double split(const EchelonData& data, const std::vector<int>& demands, const std::vector<int>& tour, Plan* plan) {
         const int m = static_cast<int>(tour.size());
-        const int capacity = data.vehicleCapacity;
         const int maxRoutes = data.nbVehicles;
-        const double inf = std::numeric_limits<double>::max();
+        const Label unreached{std::numeric_limits<double>::max(), 0, -1, 0};
 
-        load.assign(m + 1, 0);    // load[s]: demand of the first s satellites of the tour
-        path.assign(m + 1, 0.0);  // path[s]: tour length from the first to the s-th satellite
+        load.assign(m + 1, 0);
+        path.assign(m + 1, 0.0);
+        toDepot.assign(m + 1, 0.0);
         for (int s = 1; s <= m; ++s) {
             load[s] = load[s - 1] + demands[tour[s - 1]];
             if (s > 1) path[s] = path[s - 1] + data.distance(tour[s - 2], tour[s - 1]);
-        }
-        const int total = load[m];
-
-        // Candidate route boundaries on the load axis: satellite ends shifted by whole truckloads
-        cuts.clear();
-        for (int s = 0; s <= m; ++s) {
-            for (int x = load[s]; x <= total; x += capacity) cuts.push_back(x);
-            for (int x = load[s] - capacity; x >= 0; x -= capacity) cuts.push_back(x);
-        }
-        std::sort(cuts.begin(), cuts.end());
-        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
-        const int n = static_cast<int>(cuts.size());
-
-        // First and last tour positions served by a route starting / ending at each boundary
-        firstPos.assign(n, m);
-        lastPos.assign(n, 1);
-        for (int i = 0, a = 1, b = 1; i < n; ++i) {
-            while (a < m && load[a] <= cuts[i]) ++a;
-            while (b < m && load[b] < cuts[i]) ++b;
-            firstPos[i] = a;
-            lastPos[i] = b;
+            toDepot[s] = data.distance(tour[s - 1], 0);
         }
 
-        auto routeCost = [&](int i, int j) {
-            const int a = firstPos[i];
-            const int b = lastPos[j];
-            return data.distance(0, tour[a - 1]) + path[b] - path[a] + data.distance(tour[b - 1], 0);
-        };
-
-        // Shortest path over the boundaries, ignoring the fleet limit
-        best.assign(n, inf);
-        pred.assign(n, -1);
-        used.assign(n, 0);
-        best[0] = 0.0;
-        for (int j = 1; j < n; ++j) {
-            for (int i = j - 1; i >= 0 && cuts[j] - cuts[i] <= capacity; --i) {
-                if (best[i] == inf) continue;
-                const double cost = best[i] + routeCost(i, j);
-                if (cost < best[j] - 1e-9) {
-                    best[j] = cost;
-                    pred[j] = i;
-                    used[j] = used[i] + 1;
-                }
-            }
+        // Shortest path over the satellite ends, ignoring the fleet limit
+        labels.assign(m + 1, unreached);
+        labels[0].cost = 0.0;
+        for (int s = 0; s < m; ++s) {
+            const int before = labels[s].routes;
+            extendChain(data.vehicleCapacity, s, labels[s].cost, [&](int end, int chainRoutes, double cost) {
+                if (cost < labels[end].cost - 1e-9) labels[end] = {cost, before + chainRoutes, s, before};
+                return true;
+            });
         }
-        if (used[n - 1] <= maxRoutes) {
+        if (labels[m].routes <= maxRoutes) {
             if (plan) {
                 plan->clear();
-                for (int j = n - 1; j > 0; j = pred[j]) addRoute(tour, pred[j], j, *plan);
+                for (int end = m; end > 0; end = labels[end].start) {
+                    addChain(data.vehicleCapacity, tour, labels[end].start, end, *plan);
+                }
             }
-            return best[n - 1];
+            return labels[m].cost;
         }
 
         // The fleet limit is binding: one layer per route
-        std::vector<double> layer((maxRoutes + 1) * n, inf);
-        std::vector<int> from((maxRoutes + 1) * n, -1);
-        layer[0] = 0.0;
-        double bestTotal = inf;
-        int bestRoutes = 0;
-        for (int r = 1; r <= maxRoutes; ++r) {
-            for (int j = 1; j < n; ++j) {
-                for (int i = j - 1; i >= 0 && cuts[j] - cuts[i] <= capacity; --i) {
-                    const double previous = layer[(r - 1) * n + i];
-                    if (previous == inf) continue;
-                    const double cost = previous + routeCost(i, j);
-                    if (cost < layer[r * n + j] - 1e-9) {
-                        layer[r * n + j] = cost;
-                        from[r * n + j] = i;
-                    }
-                }
+        const int width = m + 1;
+        layered.assign((maxRoutes + 1) * width, unreached);
+        layered[0].cost = 0.0;
+        for (int s = 0; s < m; ++s) {
+            for (int before = 0; before < maxRoutes; ++before) {
+                const double startCost = layered[before * width + s].cost;
+                if (startCost == unreached.cost) continue;
+                extendChain(data.vehicleCapacity, s, startCost, [&](int end, int chainRoutes, double cost) {
+                    const int routes = before + chainRoutes;
+                    if (routes > maxRoutes) return false;
+                    Label& label = layered[routes * width + end];
+                    if (cost < label.cost - 1e-9) label = {cost, routes, s, before};
+                    return true;
+                });
             }
-            if (layer[r * n + n - 1] < bestTotal) {
-                bestTotal = layer[r * n + n - 1];
-                bestRoutes = r;
-            }
+        }
+        int bestRoutes = 1;
+        for (int r = 2; r <= maxRoutes; ++r) {
+            if (layered[r * width + m].cost < layered[bestRoutes * width + m].cost) bestRoutes = r;
         }
         if (plan) {
             plan->clear();
-            for (int j = n - 1, r = bestRoutes; r > 0; --r) {
-                const int i = from[r * n + j];
-                addRoute(tour, i, j, *plan);
-                j = i;
+            for (int end = m, routes = bestRoutes; end > 0;) {
+                const Label& label = layered[routes * width + end];
+                addChain(data.vehicleCapacity, tour, label.start, end, *plan);
+                end = label.start;
+                routes = label.startRoutes;
             }
         }
-        return bestTotal;
+        return layered[bestRoutes * width + m].cost;
     }
 
-    /** @brief Append the route covering the load interval between boundaries i and j. */
-    void addRoute(const std::vector<int>& tour, int i, int j, Plan& plan) const {
-        plan.emplace_back();
-        for (int s = firstPos[i]; s <= lastPos[j]; ++s) {
-            const int quantity = std::min(load[s], cuts[j]) - std::max(load[s - 1], cuts[i]);
-            if (quantity > 0) plan.back().push_back(FeVertex{tour[s - 1], quantity});
+    /**
+     * @brief Enumerate the chains of routes that start at satellite end `start`.
+     *
+     * All routes of a chain leave full except the last one, which stops at a satellite end.
+     * @param capacity Vehicle capacity.
+     * @param start Number of tour satellites served before the chain.
+     * @param cost Cost of serving them.
+     * @param reach Called as reach(end, routes, cost) for every satellite end that a chain of
+     * `routes` routes can stop at; returns false to abandon longer chains.
+     */
+    template <typename Reach>
+    void extendChain(int capacity, int start, double cost, Reach&& reach) const {
+        const int m = static_cast<int>(load.size()) - 1;
+        int served = load[start];  // load served before the current route
+        int first = start + 1;     // first satellite of the current route
+        for (int routes = 1;; ++routes) {
+            const double base = cost + toDepot[first] - path[first];
+            int end = first;
+            for (; end <= m && load[end] <= served + capacity; ++end) {
+                if (!reach(end, routes, base + path[end] + toDepot[end])) return;
+            }
+            // Stop at the end of the tour, or when the full route ends exactly at a satellite end
+            if (end > m || load[end - 1] == served + capacity) return;
+
+            // Fill the route with part of the demand of satellite `end`; the next route serves the rest
+            cost = base + path[end] + toDepot[end];
+            served += capacity;
+            first = end;
+        }
+    }
+
+    /** @brief Append the routes of the chain between two satellite ends, last route first. */
+    void addChain(int capacity, const std::vector<int>& tour, int start, int end, Plan& plan) const {
+        const int nbRoutes = (load[end] - load[start] + capacity - 1) / capacity;
+        for (int r = nbRoutes - 1; r >= 0; --r) {
+            const int from = load[start] + r * capacity;
+            const int to = std::min(from + capacity, load[end]);
+            plan.emplace_back();
+            for (int s = start + 1; s <= end; ++s) {
+                const int quantity = std::min(load[s], to) - std::max(load[s - 1], from);
+                if (quantity > 0) plan.back().push_back(FeVertex{tour[s - 1], quantity});
+            }
         }
     }
 

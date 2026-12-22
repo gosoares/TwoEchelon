@@ -12,6 +12,7 @@
 #include "local_search/inter/InterRVND.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
 #include "local_search/inter/InterSwapNeigh.h"
+#include "local_search/inter/InterSwapStarNeigh.h"
 #include "local_search/intra/IntraRVND.h"
 #include "local_search/intra/IntraSwapNeigh.h"
 #include "util/RNG.h"
@@ -216,4 +217,160 @@ TEST(InterRVND, ColdGatePeriodicFullSweepCertifiesDisjointRoutes) {
     std::multiset<int> expected;
     for (int c = 3; c < 3 + nbCust; ++c) expected.insert(c);
     EXPECT_EQ(served(solution), expected);
+}
+
+// Alternating FE and SE descents on the same InterRVND object (as in main.cpp) must keep
+// independent certification sets and independent full-sweep counters per echelon.
+TEST(InterRVND, AlternatingEchelonsKeepIndependentCertificationAndSweepPeriod) {
+    // 2 satellites (1, 2), 32 customers (3..34), 16 routes of 2 customers each (same disjoint setup).
+    constexpr int nbSat = 2;
+    constexpr int nbCust = 32;
+    constexpr int N = 1 + nbSat + nbCust;
+    std::vector<std::vector<double>> dist(N, std::vector<double>(N, 0.0));
+    std::vector<double> pos(N, 0.0);
+    pos[1] = 0.0;
+    pos[2] = 1000.0;
+    for (int i = 0; i < 16; ++i) pos[3 + i] = 1.0 + i * 0.1;
+    for (int i = 0; i < 16; ++i) pos[19 + i] = 1001.0 + i * 0.1;
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j) dist[i][j] = std::abs(pos[i] - pos[j]);
+
+    EchelonData seData(
+        nbSat,
+        nbCust,
+        16,
+        16,
+        100,
+        dist,
+        std::vector<int>(N, 10),
+        std::views::iota(1, 3),
+        std::views::iota(3, 3 + nbCust)
+    );
+    EchelonData feData(
+        1,
+        2,
+        2,
+        2,
+        200,
+        {{0, 10, 20}, {10, 0, 15}, {20, 15, 0}},
+        {0, 100, 100},
+        std::views::iota(0, 1),
+        std::views::iota(1, 3),
+        2
+    );
+
+    Rvnd rvnd;
+    SearchContext seCtx(std::views::iota(1, 3), 50);
+    SearchContext feCtx(std::views::iota(0, 1), 50);
+
+    // Part A: FE descent must not invalidate SE's certified routes.
+    const auto smallSeData = rvndData();
+    SearchContext smallSeCtx(std::views::iota(1, 2), 50);
+    EchelonSolution<int> smallSe;
+    mixedRoutes(smallSeData, smallSe);
+    ASSERT_TRUE(rvnd.inter->improve(smallSeData, smallSeCtx, smallSe));
+
+    EchelonSolution<FeVertex> feSol;
+    feSol.newRoute(0, {FeVertex{1, 100}}).syncStats(feData);
+    feSol.newRoute(0, {FeVertex{2, 100}}).syncStats(feData);
+    rvnd.inter->improve(feData, feCtx, feSol);
+
+    uint64_t seCallsBefore = 0;
+    for (const auto& n : rvnd.inter->neighborhoods) seCallsBefore += n->statistics.se.calls;
+    EXPECT_FALSE(rvnd.inter->improve(smallSeData, smallSeCtx, smallSe));
+    uint64_t seCallsAfter = 0;
+    for (const auto& n : rvnd.inter->neighborhoods) seCallsAfter += n->statistics.se.calls;
+    EXPECT_EQ(seCallsAfter, seCallsBefore);
+
+    // Part B: 1-to-1 interleaved FE descents must not break SE's FULL_SWEEP_PERIOD parity.
+    Rvnd rvndSweep;
+    EchelonSolution<int> seSol;
+    seSol.newRoute(1, {19, 4}).syncStats(seData);
+    for (int r = 1; r < 8; ++r) seSol.newRoute(1, {3 + 2 * r, 4 + 2 * r}).syncStats(seData);
+    seSol.newRoute(2, {3, 20}).syncStats(seData);
+    for (int r = 1; r < 8; ++r) seSol.newRoute(2, {19 + 2 * r, 20 + 2 * r}).syncStats(seData);
+
+    const double initialCost = totalCost(seSol);
+    bool improved = false;
+    for (uint64_t step = 0; step < InterRVND::FULL_SWEEP_PERIOD; ++step) {
+        if (rvndSweep.inter->improve(seData, seCtx, seSol)) improved = true;
+        rvndSweep.inter->improve(feData, feCtx, feSol);
+    }
+
+    EXPECT_TRUE(improved);
+    EXPECT_LT(totalCost(seSol), initialCost - 1000.0);
+}
+
+// Customer routes skip SWAP*-covered short swaps (<1,1>, <1,2>, <2,2>) while supply routes keep them.
+TEST(InterRVND, SkipsSwapStarCoveredSwapsOnlyOnSecondEchelon) {
+    RNG rng{42};
+    std::vector<std::unique_ptr<IntraNeighborhood>> intraNeighs;
+    intraNeighs.emplace_back(std::make_unique<IntraSwapNeigh<1, 1>>());
+    IntraRVND intra(rng, intraNeighs);
+
+    std::vector<std::unique_ptr<InterNeighborhood>> interNeighs;
+    interNeighs.emplace_back(std::make_unique<InterSwapStarNeigh>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 1>>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<2, 2>>());
+    interNeighs.emplace_back(std::make_unique<InterSwapNeigh<1, 3>>());
+    InterRVND inter(rng, interNeighs, intra);
+
+    const auto seData = rvndData();
+    SearchContext seCtx(std::views::iota(1, 2), 50);
+    EchelonSolution<int> seSol;
+    mixedRoutes(seData, seSol);
+
+    EXPECT_TRUE(inter.improve(seData, seCtx, seSol));
+    EXPECT_GT(inter.neighborhoods[0]->statistics.se.calls, 0);
+    EXPECT_EQ(inter.neighborhoods[1]->statistics.se.calls, 0);
+    EXPECT_EQ(inter.neighborhoods[2]->statistics.se.calls, 0);
+    EXPECT_EQ(inter.neighborhoods[3]->statistics.se.calls, 0);
+    EXPECT_GT(inter.neighborhoods[4]->statistics.se.calls, 0);
+
+    EchelonData feData(
+        1,
+        2,
+        2,
+        2,
+        200,
+        {{0, 10, 20}, {10, 0, 15}, {20, 15, 0}},
+        {0, 100, 100},
+        std::views::iota(0, 1),
+        std::views::iota(1, 3),
+        2
+    );
+    SearchContext feCtx(std::views::iota(0, 1), 50);
+    EchelonSolution<FeVertex> feSol;
+    feSol.newRoute(0, {FeVertex{1, 100}}).syncStats(feData);
+    feSol.newRoute(0, {FeVertex{2, 100}}).syncStats(feData);
+
+    inter.improve(feData, feCtx, feSol);
+    EXPECT_GT(inter.neighborhoods[1]->statistics.fe.calls, 0);
+    EXPECT_GT(inter.neighborhoods[2]->statistics.fe.calls, 0);
+    EXPECT_GT(inter.neighborhoods[3]->statistics.fe.calls, 0);
+}
+
+// Emptying and removing a route keeps mirror alignment, serves all customers once, and converges cleanly.
+TEST(InterRVND, PreservesSurvivingRouteStatesOnRouteRemoval) {
+    const auto data = rvndData();
+    Rvnd rvnd;
+    SearchContext context(std::views::iota(1, 2), 50);
+    EchelonSolution<int> solution;
+    solution.newRoute(1, {3}).syncStats(data);
+    solution.newRoute(1, {4}).syncStats(data);
+    solution.newRoute(1, {5, 6}).syncStats(data);
+
+    const double before = totalCost(solution);
+    EXPECT_TRUE(rvnd.inter->improve(data, context, solution));
+    EXPECT_LT(solution.size(), 3u);
+    EXPECT_LT(totalCost(solution), before);
+    EXPECT_EQ(served(solution), (std::multiset<int>{3, 4, 5, 6}));
+
+    uint64_t callsBefore = 0;
+    for (const auto& n : rvnd.inter->neighborhoods) callsBefore += n->statistics.se.calls;
+    EXPECT_FALSE(rvnd.inter->improve(data, context, solution));
+    uint64_t callsAfter = 0;
+    for (const auto& n : rvnd.inter->neighborhoods) callsAfter += n->statistics.se.calls;
+    EXPECT_EQ(callsAfter, callsBefore);
 }

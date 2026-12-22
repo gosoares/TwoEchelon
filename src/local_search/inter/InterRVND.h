@@ -1,11 +1,17 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "InterNeighborhood.h"
+#include "InterReinsertionNeigh.h"
+#include "InterSwapNeigh.h"
+#include "InterSwapStarNeigh.h"
 #include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "local_search/intra/IntraRVND.h"
@@ -14,23 +20,29 @@
 #include "util/RNG.h"
 
 /**
- * Random Variable Neighborhood Descent for inter-route improvements.
- * Explores neighborhoods between pairs of routes to find better solutions.
- * After each successful inter-route move, applies intra-route optimization
- * on both modified routes. Uses random shuffling of neighborhoods and route
- * pairs to diversify the search.
+ * @brief Random Variable Neighborhood Descent for inter-route improvements.
  *
- * The descent is called after every perturbation, which touches only a few routes, so two
- * bounded memos keyed by a content signature of the routes avoid re-proving what is known:
- * route contents already at an intra-route local optimum are not descended again, and route
- * pairs with no improving move in any neighbourhood are not re-explored until one changes.
+ * Explores neighborhoods between pairs of routes to find improving moves and applies
+ * intra-route RVND after each accepted move. Three mechanisms avoid redundant work
+ * across consecutive descents:
+ *  - Separate per-echelon route tables mirror each solution (stops, content signature,
+ *    certification state, and vertex-to-route ownership) across alternating first- and
+ *    second-echelon descents, so unchanged routes are never rehashed and surviving route
+ *    states are preserved when an emptied route is removed.
+ *  - Per-echelon neighborhood schedules built at construction run core moves in random
+ *    order (with move-to-front momentum for the last improving neighborhood) before
+ *    deferred long-block moves, and omit short swaps already covered by SWAP* on
+ *    second-echelon customer routes while keeping all neighborhoods on supply routes.
+ *  - Two bounded memos keyed by route signatures remember intra-route local optima and
+ *    route pairs already proven non-improving; on many-route customer solutions, unproven
+ *    partners are explored in decreasing order of near-neighbor proximity.
  */
 struct InterRVND {
-    RNG& rng;  // Random number generator for shuffling neighborhoods and route pairs
-    std::vector<std::unique_ptr<InterNeighborhood>> neighborhoods;  // Collection of inter-route neighborhood operations
-    IntraRVND& intraRVND;  // Reference to intra-route optimizer for post-move improvements
+    RNG& rng;  ///< Random number generator for shuffling neighborhoods and route pairs
+    std::vector<std::unique_ptr<InterNeighborhood>> neighborhoods;  ///< Inter-route neighborhood operators
+    IntraRVND& intraRVND;  ///< Intra-route optimizer applied after accepted moves
 
-    ///< Pairs of route indices (i,j) where i < j, used for route-based local search moves
+    /// Pairs of route indices (i, j) where i < j, used for route-based local search moves.
     std::vector<std::pair<int, int>> routePairs;
 
     /// Memo of route-content pairs with no improving inter-route move.
@@ -38,58 +50,36 @@ struct InterRVND {
     /// Memo of route contents already at an intra-route local optimum.
     FlatU64Set intraClean;
 
-    MemoStatistics cleanPairStatistics;   ///< Lookups of `cleanPairs` when the partners of a route are listed
-    MemoStatistics intraCleanStatistics;  ///< Lookups of `intraClean` before an intra-route descent
+    MemoStatistics cleanPairStatistics;   ///< Lookups of `cleanPairs` when listing pivot partners
+    MemoStatistics intraCleanStatistics;  ///< Lookups of `intraClean` before intra-route descent
 
-    /**
-     * Contents that were fully certified at the end of the last descent.
-     * Certification of a descent covers every pair among the contents present
-     * at its end, so a route whose content is in this list can start the next
-     * descent already clean: its pairs with other certified contents are
-     * proven, and its pairs with new contents are explored from the new
-     * contents' side.
-     */
-    std::vector<uint64_t> certifiedContents;
-
-    /// Neighborhood that found the last improving move (move-to-front momentum).
-    int lastWinNeigh = -1;
-
-    /**
-     * Contents whose cold (geographically unrelated) partners were gated out
-     * of a Phase B certification instead of being exactly proven. They resume
-     * the pending cold proof in the next descent (state 2) rather than being
-     * marked certified, so a later full sweep still reaches those pairs.
-     */
-    std::vector<uint64_t> coldPendingContents;
-
-    /// Extended granular depth of the Phase B cold gate (Toth & Vigo 2003;
-    /// Vidal 2022 HGS-CVRP): a cold partner is explored only if it serves the
-    /// same satellite, is infeasible, or holds one of the GAMMA_COLD_GATE
-    /// nearest neighbors of a customer of the pivot. Geographically disjoint
-    /// pairs almost never admit an improving move, yet proving them clean
-    /// under all neighborhoods is the dominant descent cost on 200-300
-    /// customer instances.
+    /// Minimum route count at which Phase A restricts pivots to geographically close partners.
+    static constexpr int GRANULAR_MIN_R = 9;
+    /// Nearest-neighbor depth defining close partners during the Phase A hot cascade.
+    static constexpr size_t GAMMA_HOT = 12;
+    /// Extended granular depth used by the Phase B cold gate (Toth & Vigo 2003; Vidal 2022).
     static constexpr size_t GAMMA_COLD_GATE = 20;
-    /// The cold gate only pays off on many-route solutions; below this route
-    /// count Phase B stays exactly exhaustive (this also keeps the first
-    /// echelon, R <= 10, fully exact).
+    /// Minimum route count for Phase B cold-pair deferral; first-echelon solutions stay exact.
     static constexpr int COLD_GATE_MIN_R = 16;
-    /// Every FULL_SWEEP_PERIOD-th descent disables the cold gate and
-    /// certifies every pending pair exactly, so long-range moves stay
-    /// reachable without paying the O(R^2) cold proof every descent.
+    /// Every FULL_SWEEP_PERIOD-th descent of an echelon disables the cold gate to certify all deferred pairs.
     static constexpr uint64_t FULL_SWEEP_PERIOD = 10;
-    /// Descents run so far; drives the periodic full sweep.
-    uint64_t descentCount = 0;
-
-    /// Memos are compacted (keeping only entries describing the current route
-    /// contents) when they reach this size, which bounds the memory they use.
+    /// Memos are compacted to entries matching current routes once they exceed this size.
     static constexpr size_t MAX_MEMO_SIZE = 400000;
 
+    /**
+     * @brief Construct an inter-route RVND optimizer and precompute per-echelon schedules.
+     * @param rng Random number generator used for neighborhood, pivot, and tie-break shuffling.
+     * @param neighborhoods Inter-route neighborhoods owned by this descent.
+     * @param intraRVND Intra-route optimizer invoked on newly modified routes.
+     */
     explicit InterRVND(RNG& rng, std::vector<std::unique_ptr<InterNeighborhood>>& neighborhoods, IntraRVND& intraRVND)
         : rng(rng)
         , neighborhoods(std::move(neighborhoods))
-        , intraRVND(intraRVND) {};
+        , intraRVND(intraRVND) {
+        this->buildSchedules();
+    }
 
+    /** @brief SplitMix64 finalizer used to combine route and pair signatures. */
     static uint64_t mix64(uint64_t x) {
         x ^= x >> 33;
         x *= 0xff51afd7ed558ccdULL;
@@ -99,7 +89,13 @@ struct InterRVND {
         return x;
     }
 
-    /// Content signature of a route: source, visiting order and delivered quantities.
+    /**
+     * @brief Compute a content signature of a route (source, visiting order, and delivered quantities).
+     * @tparam Rt Route type (`Route<int>` or `Route<FeVertex>`).
+     * @param data Echelon data providing delivered demands.
+     * @param route Route to hash.
+     * @return 64-bit content hash.
+     */
     template <typename Rt>
     static uint64_t routeSig(const EchelonData& data, const Rt& route) {
         uint64_t h = mix64(static_cast<uint64_t>(route.source) + 0x1234567ULL);
@@ -111,503 +107,83 @@ struct InterRVND {
         return h;
     }
 
-    /// Order-independent key of a pair of route signatures.
+    /**
+     * @brief Compute an order-independent hash key for an unordered pair of route signatures.
+     * @param a First route signature.
+     * @param b Second route signature.
+     * @return 64-bit unordered pair key.
+     */
     static uint64_t pairKey(uint64_t a, uint64_t b) {
         if (a > b) std::swap(a, b);
         return mix64(a * 0x9e3779b97f4a7c15ULL + b + 0x7f4a7c15ULL);
     }
 
     /**
-     * Two-phase certification descent.
+     * @brief Run two-phase certification descent on one echelon solution.
      *
-     * Phase A (hot cascade): routes whose content changed are pivoted against
-     * hot partners only (same satellite, infeasible, or sharing one of the 12
-     * nearest neighbors of a customer of the pivot). Improving moves cascade
-     * here at granular cost; the expensive geographically unrelated partners
-     * are NOT re-proven after every cascade step.
+     * Dirty routes are first explored against close partners, cascading immediately after
+     * each accepted move (Phase A). Once no dirty route remains, hot-clean routes are
+     * certified against their remaining distant partners (Phase B). On many-route solutions,
+     * geographically disjoint pairs are deferred (recorded as pending, never memoized as
+     * clean) until every `FULL_SWEEP_PERIOD`-th descent of that echelon certifies them.
      *
-     * Phase B (cold certification): once no hot-dirty route remains, each
-     * hot-clean route is certified against its remaining (cold) partners under
-     * all neighborhoods. A cold move re-triggers Phase A. On many-route
-     * solutions the cold proof is granular: partners that share the pivot's
-     * satellite, are infeasible, or hold one of the GAMMA_COLD_GATE nearest
-     * neighbors of a pivot customer are explored; geographically disjoint
-     * pairs are deferred (recorded as pending, never memoized as clean), and
-     * a periodic full sweep certifies them exactly. The descent therefore ends
-     * with every pair of co-present contents either exactly explored under
-     * every neighborhood with no improving move, or explicitly pending for a
-     * full sweep — the same local-optimality guarantee at a fraction of the
-     * cost, because intermediate cascade contents never pay the O(R) cold proof
-     * and disjoint pairs never pay it on every descent.
-     *
-     * @param data The echelon data containing distance information
-     * @param context The search context containing dynamic search information
-     * @param solution The echelon solution to be improved
-     * @return true if any improvement was found, false otherwise
+     * @tparam V Vertex type (`int` for customer routes, `FeVertex` for first-echelon routes).
+     * @param data Echelon data containing distances, demands, and near-neighbor lists.
+     * @param context Dynamic search context (satellite availability and grace periods).
+     * @param solution Echelon solution improved in place.
+     * @return true if at least one improving inter-route move was applied.
      */
     template <typename V>
     bool improve(const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution) {
-        bool foundAnyImprovement = false;
+        constexpr bool customerRoutes = std::is_same_v<V, int>;
+        Echelon& ech = customerRoutes ? this->customerEchelon : this->supplyEchelon;
+        const bool fullSweep = (++ech.descentCount % FULL_SWEEP_PERIOD) == 0;
 
-        // Periodic full sweep: every FULL_SWEEP_PERIOD-th descent disables the
-        // granular cold gate so every deferred (gated) pair is certified exactly.
-        ++this->descentCount;
-        const bool fullSweep = (this->descentCount % FULL_SWEEP_PERIOD) == 0;
+        this->openDescent(data, context, solution, ech, fullSweep);
 
-        // Bounded intra memo: compact to the entries describing current contents.
-        if (this->intraClean.count > MAX_MEMO_SIZE) {
-            FlatU64Set kept;
-            const int Rv = static_cast<int>(solution.size());
-            for (int i = 0; i < Rv; ++i) { const uint64_t s = routeSig(data, solution[i]); if (this->intraClean.contains(s)) kept.insert(s); }
-            this->intraClean = std::move(kept);
-        }
-
-        // Initial intra-route RVND on every route whose contents are not yet at
-        // a local optimum. Contents polished earlier (initial loop or post-move
-        // cleanups of any descent) hit the memo and are skipped.
-        for (int r = 0; r < static_cast<int>(solution.size()); ++r) {
-            if (solution[r].empty()) continue;
-            if (this->intraCleanStatistics.record(this->intraClean.contains(routeSig(data, solution[r])))) continue;
-            this->intraRVND.improve(data, context, solution, r);
-            if (r < static_cast<int>(solution.size()) && !solution[r].empty()) {
-                this->intraClean.insert(routeSig(data, solution[r]));
-            }
-        }
-
-        // Content signatures of the current routes.
-        const int R0 = static_cast<int>(solution.size());
-        std::vector<uint64_t> sig(static_cast<size_t>(R0), 0);
-        for (int i = 0; i < R0; ++i) sig[static_cast<size_t>(i)] = routeSig(data, solution[i]);
-
-        // Bounded pair memo: compact to the pairs of current route contents,
-        // avoiding the abrupt full-flush re-proof spikes of a hard clear.
-        if (this->cleanPairs.count > MAX_MEMO_SIZE) {
-            FlatU64Set kept;
-            for (int i = 0; i < R0; ++i) {
-                for (int j = i + 1; j < R0; ++j) {
-                    const uint64_t k = pairKey(sig[static_cast<size_t>(i)], sig[static_cast<size_t>(j)]); if (this->cleanPairs.contains(k)) kept.insert(k);
-                }
-            }
-            this->cleanPairs = std::move(kept);
-        }
-
-        // Route certification states, in exact index correspondence with routes:
-        //   0 = CLEAN      fully certified against every co-present content,
-        //   1 = HOT_DIRTY   content changed, needs exploration against hot partners,
-        //   2 = HOT_CLEAN   hot partners proven, cold certification pending,
-        //   3 = GATED      cold partners gated out this descent, pending a full sweep.
-        std::vector<uint8_t> state(static_cast<size_t>(R0), 1);
-        for (int i = 0; i < R0; ++i) {
-            if (solution[i].empty()) {
-                state[static_cast<size_t>(i)] = 0;
-                continue;
-            }
-            for (uint64_t c : this->certifiedContents) {
-                if (c == sig[static_cast<size_t>(i)]) {
-                    state[static_cast<size_t>(i)] = 0;
-                    break;
-                }
-            }
-            if (state[static_cast<size_t>(i)] == 1) {
-                // Content was hot-proven but its cold partners were gated out of
-                // the last descent's Phase B: resume the pending cold proof
-                // (state 2) instead of re-running the hot phase.
-                for (uint64_t c : this->coldPendingContents) {
-                    if (c == sig[static_cast<size_t>(i)]) {
-                        state[static_cast<size_t>(i)] = 2;
-                        break;
-                    }
-                }
-            }
-        }
-
-        std::vector<int> candidates;
-        std::vector<int> partners;
-        std::vector<char> prio;
-        std::vector<int> vertexToRoute;
-        bool mapStale = true;
-
-        // Content signatures of the previous refresh, used to detect routes
-        // silently modified by a compound move (e.g. a third route of swap*).
-        std::vector<uint64_t> oldSig;
-        bool sigStale = false;
-        // Whether oldSig is index-aligned with the solution (no route insertion
-        // or removal happened since the last refresh).
-        bool sigDiffOk = true;
-
-        // Route to retry first after a successful move (localized cascade bias).
-        int forcedRoute = -1;
-
-        // Neighborhood visiting order (indices into this->neighborhoods).
-        std::vector<int> neighOrder;
-
-        // Conservative reset: everything must be re-explored once. Used after
-        // route insertions/removals, where index bookkeeping becomes unreliable.
-        auto markAllDirty = [&]() {
-            for (auto& s : state) s = 1;
-            mapStale = true;
-            sigStale = true;
-            sigDiffOk = false;
-        };
-
-        // Keep the state vector in exact index correspondence with the routes.
-        auto syncNewRoutes = [&]() -> bool {
-            bool changed = false;
-            while (state.size() < solution.size()) {
-                state.push_back(1);
-                changed = true;
-            }
-            if (state.size() != solution.size()) {
-                state.resize(solution.size(), 1);
-                changed = true;
-            }
-            if (changed) markAllDirty();
-            return changed;
-        };
-
-        // Intra-route polish with memo: skip contents already at an intra local
-        // optimum, and cache freshly polished contents so later descents skip them.
-        auto polishRoute = [&](int x) {
-            if (x < 0 || x >= static_cast<int>(solution.size())) return;
-            if (solution[x].empty()) return;
-            if (this->intraCleanStatistics.record(this->intraClean.contains(routeSig(data, solution[x])))) return;
-            this->intraRVND.improve(data, context, solution, x);
-            if (x < static_cast<int>(solution.size()) && !solution[x].empty()) {
-                this->intraClean.insert(routeSig(data, solution[x]));
-            }
-        };
-
-        // Apply post-move cleanup: polish the touched routes, re-dirty them, and
-        // retry the lower-index one first (cascade bias). a and b are the two
-        // routes reported by the successful neighborhood; a compound move may
-        // have silently modified a third route, which the signature diff at the
-        // next refresh will catch and re-dirty.
-        auto cleanupMove = [&](int a, int b) {
-            const bool structural = syncNewRoutes();
-            mapStale = true;
-            sigStale = true;
-            forcedRoute = -1;
-
-            if (a > b) std::swap(a, b);
-
-            if (a == b) {
-                bool removed = false;
-                if (a >= 0 && a < static_cast<int>(solution.size())) {
-                    if (solution[a].empty()) {
-                        solution.removeRoute(a);
-                        if (a < static_cast<int>(state.size())) state.erase(state.begin() + a);
-                        removed = true;
-                    } else {
-                        polishRoute(a);
-                        if (a < static_cast<int>(state.size())) state[static_cast<size_t>(a)] = 1;
-                    }
-                }
-                if (state.size() != solution.size()) {
-                    state.resize(solution.size(), 1);
-                    markAllDirty();
-                } else if (removed || structural) {
-                    // Indices shifted: re-explore everything once (memo hits make it cheap).
-                    markAllDirty();
-                } else if (a >= 0 && a < static_cast<int>(state.size()) && state[static_cast<size_t>(a)] == 1) {
-                    forcedRoute = a;
-                }
-                return;
-            }
-
-            bool removedB = false;
-            bool removedA = false;
-
-            // Remove/repair the higher-index route first so the lower index stays valid.
-            if (b >= 0 && b < static_cast<int>(solution.size())) {
-                if (solution[b].empty()) {
-                    solution.removeRoute(b);
-                    if (b < static_cast<int>(state.size())) state.erase(state.begin() + b);
-                    removedB = true;
-                } else {
-                    polishRoute(b);
-                }
-            }
-
-            if (a >= 0 && a < static_cast<int>(solution.size())) {
-                if (solution[a].empty()) {
-                    solution.removeRoute(a);
-                    if (a < static_cast<int>(state.size())) state.erase(state.begin() + a);
-                    removedA = true;
-                } else {
-                    polishRoute(a);
-                }
-            }
-
-            if (removedA || removedB || structural) {
-                if (state.size() != solution.size()) state.resize(solution.size(), 1);
-                markAllDirty();
-                return;
-            }
-
-            // Mark surviving touched routes hot-dirty.
-            if (a >= 0 && a < static_cast<int>(state.size())) state[static_cast<size_t>(a)] = 1;
-            if (b >= 0 && b < static_cast<int>(state.size())) state[static_cast<size_t>(b)] = 1;
-
-            // Cascade: retry the surviving touched route first (prefer the lower
-            // index, which just received intra polish).
-            if (a >= 0 && a < static_cast<int>(state.size()) && state[static_cast<size_t>(a)] == 1) {
-                forcedRoute = a;
-            } else if (b >= 0 && b < static_cast<int>(state.size()) && state[static_cast<size_t>(b)] == 1) {
-                forcedRoute = b;
-            }
-        };
+        bool improved = false;
+        int forced = -1;  // Lower-index touched route to retry first after a move (cascade bias)
 
         while (true) {
-            if (syncNewRoutes()) forcedRoute = -1;
+            bool cold = false;
+            const int r = this->selectPivot(ech, solution, forced, cold);
+            forced = -1;
+            if (r < 0) break;
+
             const int R = static_cast<int>(solution.size());
+            const bool granular = R >= GRANULAR_MIN_R;
+            const bool gate = granular && cold && !fullSweep && R >= COLD_GATE_MIN_R;
+            const bool ranked = granular && customerRoutes;
 
-            // Refresh content signatures, diffed against the previous signatures
-            // so that routes silently modified by a compound move (a third route
-            // touched by swap*) are re-dirtied and intra-polished before they
-            // take part in any further exploration or certification.
-            if (sigStale) {
-                oldSig.swap(sig);
-                sig.assign(static_cast<size_t>(R), 0);
-                for (int ri = 0; ri < R; ++ri) sig[static_cast<size_t>(ri)] = routeSig(data, solution[ri]);
-                if (sigDiffOk && static_cast<int>(oldSig.size()) == R) {
-                    for (int ri = 0; ri < R; ++ri) {
-                        if (sig[static_cast<size_t>(ri)] != oldSig[static_cast<size_t>(ri)] &&
-                            ri < static_cast<int>(state.size()) &&
-                            state[static_cast<size_t>(ri)] != 1 &&
-                            !solution[ri].empty()) {
-                            state[static_cast<size_t>(ri)] = 1;
-                            polishRoute(ri);
-                            if (ri < static_cast<int>(solution.size()) && !solution[ri].empty()) {
-                                sig[static_cast<size_t>(ri)] = routeSig(data, solution[ri]);
-                            }
-                        }
-                    }
-                }
-                sigDiffOk = true;
-                sigStale = false;
-            }
+            const bool gated = this->listPartners(data, solution, ech, r, cold, gate, ranked);
 
-            // Phase A has priority: while any route is hot-dirty, cascades run
-            // against hot partners only. Phase B certifies the cold partners of
-            // hot-clean routes once the hot descent has converged.
-            candidates.clear();
-            for (int i = 0; i < R; ++i) {
-                if (i < static_cast<int>(state.size()) && state[static_cast<size_t>(i)] == 1 && !solution[i].empty()) {
-                    candidates.push_back(i);
-                }
-            }
-            bool phaseB = false;
-            if (candidates.empty()) {
-                phaseB = true;
-                for (int i = 0; i < R; ++i) {
-                    if (i < static_cast<int>(state.size()) && state[static_cast<size_t>(i)] == 2 && !solution[i].empty()) {
-                        candidates.push_back(i);
-                    }
-                }
-                if (candidates.empty()) break;
-            }
-
-            // Prefer the forced cascade route when it is still hot-dirty; this
-            // exploits freshly freed slack/geometry right after a move.
-            int r;
-            if (!phaseB && forcedRoute >= 0 && forcedRoute < R &&
-                forcedRoute < static_cast<int>(state.size()) &&
-                state[static_cast<size_t>(forcedRoute)] == 1 &&
-                !solution[forcedRoute].empty()) {
-                r = forcedRoute;
-            } else {
-                this->rng.shuffle(candidates.begin(), candidates.end());
-                r = candidates.front();
-            }
-            forcedRoute = -1;
-
-            // Hot-partner classification for many-route solutions: partners that
-            // share r's source, are infeasible, or hold one of r's closest
-            // vertices. Small solutions skip this entirely and every partner is
-            // hot, so the descent degenerates to the exact exhaustive scheme.
-            // In Phase B the same flags act as a granular cold gate (extended
-            // depth): geographically disjoint partners are deferred instead of
-            // being exactly proven, and a periodic full sweep certifies them.
-            const bool useTiers = R > 8;
-            const bool coldGate = useTiers && phaseB && !fullSweep && R >= COLD_GATE_MIN_R;
-            if (useTiers && (!phaseB || coldGate)) {
-                if (mapStale) {
-                    // Rebuild the vertex -> route index map (lazily sized by vertex id).
-                    for (size_t i = 0; i < vertexToRoute.size(); ++i) vertexToRoute[i] = -1;
-                    for (int ri = 0; ri < R; ++ri) {
-                        const int len = static_cast<int>(solution[ri].size());
-                        for (int i = 0; i < len; ++i) {
-                            const int vid = solution[ri].id(i);
-                            if (vid < 0) continue;
-                            if (vid >= static_cast<int>(vertexToRoute.size())) {
-                                vertexToRoute.resize(static_cast<size_t>(vid) + 1, -1);
-                            }
-                            vertexToRoute[static_cast<size_t>(vid)] = ri;
-                        }
-                    }
-                    mapStale = false;
-                }
-
-                prio.assign(static_cast<size_t>(R), 0);
-                const bool rInfeasible = !solution[r].isFeasible();
-                for (int p = 0; p < R; ++p) {
-                    if (p == r) continue;
-                    if (rInfeasible || !solution[p].isFeasible() || solution[p].source == solution[r].source) {
-                        prio[static_cast<size_t>(p)] = 1;
-                    }
-                }
-
-                // Granular closeness: flag partners containing one of r's nearest
-                // vertices. The hot phase uses the tight granular depth (12);
-                // the cold gate uses the extended depth so that only truly
-                // disjoint pairs are deferred to a full sweep.
-                const size_t gammaLim = phaseB ? GAMMA_COLD_GATE : static_cast<size_t>(12);
-                const int rLen = static_cast<int>(solution[r].size());
-                const int nbrTables = static_cast<int>(data.neighborsByDistance.size());
-                for (int i = 0; i < rLen; ++i) {
-                    const int vid = solution[r].id(i);
-                    if (vid < 0 || vid >= nbrTables) continue;
-                    const auto& nbrs = data.neighborsByDistance[static_cast<size_t>(vid)];
-                    size_t lim = nbrs.size();
-                    if (lim > gammaLim) lim = gammaLim;
-                    for (size_t k = 0; k < lim; ++k) {
-                        const int nv = static_cast<int>(nbrs[k]);
-                        if (nv < 0 || nv >= static_cast<int>(vertexToRoute.size())) continue;
-                        const int pr = vertexToRoute[static_cast<size_t>(nv)];
-                        if (pr >= 0 && pr < R && pr != r) prio[static_cast<size_t>(pr)] = 1;
-                    }
-                }
-            }
-
-            // Partner list, built once per pivot and shared by all neighborhoods:
-            // without a successful move neither the contents nor the route set
-            // change. Hot-dirty partners are skipped: they will test this route
-            // when they are processed as a pivot themselves, so no pair is ever
-            // checked twice. In Phase A only hot partners are listed; the cold
-            // ones are deferred to this route's Phase B certification. In
-            // Phase B the memo filter leaves exactly the unproven (cold) pairs.
-            partners.clear();
-            bool gatedAny = false;
-            for (int p = 0; p < R; ++p) {
-                if (p == r) continue;
-                if (p < static_cast<int>(state.size()) && state[static_cast<size_t>(p)] == 1) continue;
-                if (solution[p].empty()) continue;
-                // The pair was already proven non-improving for these exact contents.
-                const uint64_t pair = pairKey(sig[static_cast<size_t>(r)], sig[static_cast<size_t>(p)]);
-                if (this->cleanPairStatistics.record(this->cleanPairs.contains(pair))) continue;
-                if (useTiers && !phaseB && !prio[static_cast<size_t>(p)]) continue;
-                // Cold gate: geographically disjoint partners are deferred, NOT
-                // memoized as clean, so a later full sweep still certifies this
-                // pair exactly and the deferral is never silently dropped.
-                if (coldGate && !prio[static_cast<size_t>(p)]) {
-                    gatedAny = true;
-                    continue;
-                }
-                partners.push_back(p);
-            }
-
-            bool routeImproved = false;
-            int touchedA = -1;
-            int touchedB = -1;
-
-            if (!partners.empty()) {
-                // Neighborhood visiting order: random (classic RVND
-                // diversification), with the last successful neighborhood moved
-                // to the front so productive move types (e.g. ejection chains)
-                // are retried first during cascades. Full coverage is unchanged:
-                // every neighborhood still runs before a pivot is certified.
-                neighOrder.clear();
-                for (size_t i = 0; i < this->neighborhoods.size(); ++i) neighOrder.push_back(static_cast<int>(i));
-                this->rng.shuffle(neighOrder.begin(), neighOrder.end());
-                if (this->lastWinNeigh >= 0 && this->lastWinNeigh < static_cast<int>(neighOrder.size())) {
-                    for (size_t i = 0; i < neighOrder.size(); ++i) {
-                        if (neighOrder[i] == this->lastWinNeigh) {
-                            for (size_t j = i; j > 0; --j) neighOrder[j] = neighOrder[j - 1];
-                            neighOrder[0] = this->lastWinNeigh;
-                            break;
-                        }
-                    }
-                }
-
-                for (int ni : neighOrder) {
-                    if (ni < 0 || ni >= static_cast<int>(this->neighborhoods.size())) continue;
-                    const auto& neighborhood = this->neighborhoods[static_cast<size_t>(ni)];
-
-                    for (int p : partners) {
-                        if (r >= static_cast<int>(solution.size()) || p >= static_cast<int>(solution.size())) continue;
-                        if (r == p || solution[r].empty() || solution[p].empty()) continue;
-
-                        if (neighborhood->search(data, context, solution, r, p)) {
-                            touchedA = r;
-                            touchedB = p;
-                            routeImproved = true;
-                            this->lastWinNeigh = ni;
-                            break;
-                        }
-
-                        if (!neighborhood->symmetric()) {
-                            if (neighborhood->search(data, context, solution, p, r)) {
-                                touchedA = p;
-                                touchedB = r;
-                                routeImproved = true;
-                                this->lastWinNeigh = ni;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (routeImproved) break;
-                }
-            }
-
-            if (routeImproved) {
-                cleanupMove(touchedA, touchedB);
-                foundAnyImprovement = true;
+            int a = -1;
+            int b = -1;
+            if (!this->partners.empty() && this->explore(data, context, solution, ech, r, a, b)) {
+                forced = this->commitMove(data, context, solution, ech, a, b);
+                improved = true;
                 continue;
             }
 
-            // The pivot was fully explored against every listed partner under
-            // every neighborhood: memoize those pairs and advance the
-            // certification state. With tiers off (small solutions) the pivot
-            // already covered every partner, so it is fully certified at once.
-            for (int p : partners) {
-                if (p < 0 || p >= static_cast<int>(solution.size()) || p == r) continue;
-                if (solution[p].empty()) continue;
-                this->cleanPairs.insert(pairKey(sig[static_cast<size_t>(r)], sig[static_cast<size_t>(p)]));
+            // Pivot was exhausted against every listed partner under every scheduled neighborhood.
+            for (const int p : this->partners) {
+                this->cleanPairs.insert(pairKey(ech.routes[r].sig, ech.routes[p].sig));
             }
-            if (r >= 0 && r < static_cast<int>(state.size())) {
-                if (phaseB) {
-                    // Gated pairs were deferred, not proven: keep the content
-                    // cold-pending (state 3) so a later full sweep certifies it
-                    // exactly instead of the gate dropping the pair forever.
-                    state[static_cast<size_t>(r)] = gatedAny ? 3 : 0;
-                } else {
-                    state[static_cast<size_t>(r)] = useTiers ? 2 : 0;
-                }
-            }
+            ech.routes[r].state = cold ? (gated ? State::Gated : State::Clean)
+                                       : (granular ? State::HotClean : State::Clean);
         }
 
-        // Record the certification outcome per content: only contents that were
-        // exactly certified may start the next descent clean; contents whose
-        // cold partners were gated out stay pending and resume their cold proof
-        // (state 2) next descent, so the periodic full sweep still reaches them.
-        this->certifiedContents.clear();
-        this->coldPendingContents.clear();
-        for (int i = 0; i < static_cast<int>(solution.size()); ++i) {
-            if (solution[i].empty()) continue;
-            if (i >= static_cast<int>(state.size())) continue;
-            const uint64_t s = routeSig(data, solution[i]);
-            if (state[static_cast<size_t>(i)] == 0) {
-                this->certifiedContents.push_back(s);
-            } else if (state[static_cast<size_t>(i)] >= 2) {
-                this->coldPendingContents.push_back(s);
-            }
-        }
-
-        return foundAnyImprovement;
+        this->closeDescent(ech, solution);
+        return improved;
     }
 
-    /** @brief Synchronize `this->routePairs` with the current routes */
+    /**
+     * @brief Build and shuffle all route index pairs for external callers.
+     * @tparam V Vertex type of the solution.
+     * @param sol Echelon solution whose route indices are paired.
+     * @param symmetric If false, include both (i, j) and (j, i).
+     * @return Reference to the shuffled `routePairs` buffer.
+     */
     template <typename V>
     const std::vector<std::pair<int, int>>& shuffledRoutePairs(const EchelonSolution<V>& sol, bool symmetric) {
         this->routePairs.clear();
@@ -618,7 +194,6 @@ struct InterRVND {
         }
 
         if (!symmetric) {
-            // If not symmetric, we can also add the reverse pairs
             for (int i = 1; i < sol.size(); ++i) {
                 for (int j = 0; j < i; ++j) {
                     this->routePairs.emplace_back(i, j);
@@ -628,5 +203,469 @@ struct InterRVND {
 
         this->rng.shuffle(this->routePairs.begin(), this->routePairs.end());
         return this->routePairs;
+    }
+
+   private:
+    /// Certification state of one route inside a descent.
+    enum class State : uint8_t {
+        Clean,     ///< Certified against every co-present route
+        Dirty,     ///< Contents changed: needs exploration against close partners
+        HotClean,  ///< Close partners proven, distant partners pending Phase B
+        Gated,     ///< Distant partners deferred to the next full sweep
+    };
+
+    /// Persistent mirror of one route in an echelon solution.
+    struct RouteRecord {
+        int source = -1;
+        uint64_t sig = 0;
+        State state = State::Dirty;
+        std::vector<int> stops;  ///< Customer ids (stride 1) or (id, demand) pairs (stride 2)
+    };
+
+    /// Two-tier neighborhood visiting schedule for one echelon.
+    struct Schedule {
+        std::vector<int> core;      ///< Explored first in random order
+        std::vector<int> deferred;  ///< Low-yield long-block moves explored after core moves fail
+    };
+
+    /// Persistent state kept per echelon so alternating FE and SE descents never clobber each other.
+    struct Echelon {
+        std::vector<RouteRecord> routes;
+        std::vector<int> owner;             ///< Current route index of each vertex id
+        std::vector<uint64_t> certified;    ///< Sorted signatures fully certified by the last descent
+        std::vector<uint64_t> coldPending;  ///< Sorted signatures whose distant partners were deferred
+        Schedule schedule;
+        const EchelonData* data = nullptr;  ///< Instance currently mirrored by `routes`
+        uint64_t descentCount = 0;          ///< Per-echelon counter driving `FULL_SWEEP_PERIOD`
+        int lastWin = -1;                   ///< Last improving neighborhood index for move-to-front momentum
+    };
+
+    Echelon supplyEchelon;    ///< First echelon (`FeVertex`)
+    Echelon customerEchelon;  ///< Second echelon (`int`)
+
+    /// Reusable descent scratch buffers.
+    std::vector<int> candidates;
+    std::vector<int> partners;
+    std::vector<int> order;
+    std::vector<int> proximity;
+
+    /** @brief Test whether a neighborhood pointer matches any of the listed concrete types. */
+    template <typename... Ns>
+    static bool isAnyOf(const InterNeighborhood* n) {
+        return (... || (dynamic_cast<const Ns*>(n) != nullptr));
+    }
+
+    /**
+     * @brief Partition neighborhoods into per-echelon visiting tiers.
+     *
+     * First-echelon truck routes visit every neighborhood in a single tier (truck SWAP*
+     * only covers 1-1 exchanges, so 1-2 and 2-2 swaps stay active there). On second-echelon
+     * customer routes, 1-1, 1-2, and 2-2 swaps are omitted when `InterSwapStarNeigh` is
+     * present because customer SWAP* subsumes them, and low-yield long-block moves
+     * (`InterSwap<1,3>`, `<2,3>`, `<3,3>`, `InterReinsertion<2>`, `<3>`) run in a second
+     * tier after core neighborhoods fail (Accorsi & Vigo 2021; Bezerra et al. 2023).
+     */
+    void buildSchedules() {
+        bool hasSwapStar = false;
+        for (const auto& n : this->neighborhoods) hasSwapStar |= isAnyOf<InterSwapStarNeigh>(n.get());
+
+        for (int i = 0; i < static_cast<int>(this->neighborhoods.size()); ++i) {
+            const InterNeighborhood* n = this->neighborhoods[i].get();
+            this->supplyEchelon.schedule.core.push_back(i);
+
+            Schedule& schedule = this->customerEchelon.schedule;
+            if (isAnyOf<
+                    InterSwapNeigh<1, 3>, InterSwapNeigh<2, 3>, InterSwapNeigh<3, 3>, InterReinsertionNeigh<2>,
+                    InterReinsertionNeigh<3>>(n)) {
+                schedule.deferred.push_back(i);
+            } else if (
+                !hasSwapStar || !isAnyOf<InterSwapNeigh<1, 1>, InterSwapNeigh<1, 2>, InterSwapNeigh<2, 2>>(n)
+            ) {
+                schedule.core.push_back(i);
+            }
+        }
+    }
+
+    /**
+     * @brief Synchronize mirror record `i` with `solution[i]` and update vertex ownership on change.
+     * @param data Echelon data providing delivered demands.
+     * @param solution Current echelon solution.
+     * @param ech Echelon state holding the route mirror.
+     * @param i Route index to compare and refresh.
+     * @return true if the route's source or stops changed (signature recomputed).
+     */
+    template <typename V>
+    bool track(const EchelonData& data, const EchelonSolution<V>& solution, Echelon& ech, int i) {
+        constexpr int stride = std::is_same_v<V, int> ? 1 : 2;
+        if (i >= static_cast<int>(ech.routes.size())) ech.routes.resize(static_cast<size_t>(i) + 1);
+
+        RouteRecord& record = ech.routes[i];
+        const auto& route = solution[i];
+        const int len = static_cast<int>(route.size());
+
+        bool same = record.source == route.source && static_cast<int>(record.stops.size()) == len * stride;
+        for (int k = 0; same && k < len; ++k) {
+            same = record.stops[k * stride] == route.id(k);
+            if constexpr (stride == 2) same = same && record.stops[k * stride + 1] == route.demand(k, data);
+        }
+        if (same) return false;
+
+        record.source = route.source;
+        record.sig = routeSig(data, route);
+        record.stops.resize(static_cast<size_t>(len * stride));
+        for (int k = 0; k < len; ++k) {
+            const int vertex = route.id(k);
+            record.stops[k * stride] = vertex;
+            if constexpr (stride == 2) record.stops[k * stride + 1] = route.demand(k, data);
+            own(ech, vertex, i);
+        }
+        return true;
+    }
+
+    /** @brief Record that `vertex` currently belongs to route index `route`. */
+    static void own(Echelon& ech, int vertex, int route) {
+        if (vertex < 0) return;
+        if (vertex >= static_cast<int>(ech.owner.size())) ech.owner.resize(static_cast<size_t>(vertex) + 1, -1);
+        ech.owner[vertex] = route;
+    }
+
+    /** @brief Rebuild `ech.owner` from all mirrored route records after index shifts or split stops. */
+    static void reindex(Echelon& ech, int stride) {
+        for (int r = 0; r < static_cast<int>(ech.routes.size()); ++r) {
+            const auto& stops = ech.routes[r].stops;
+            for (size_t k = 0; k < stops.size(); k += static_cast<size_t>(stride)) own(ech, stops[k], r);
+        }
+    }
+
+    /**
+     * @brief Apply intra-route RVND to route `i` unless its current signature is memoized as optimal.
+     * @param data Echelon data.
+     * @param context Dynamic search context.
+     * @param solution Echelon solution.
+     * @param ech Echelon mirror state (record `i` must be up to date).
+     * @param i Route index to polish.
+     */
+    template <typename V>
+    void polish(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution, Echelon& ech, int i
+    ) {
+        if (solution[i].empty()) return;
+        if (this->intraCleanStatistics.record(this->intraClean.contains(ech.routes[i].sig))) return;
+
+        this->intraRVND.improve(data, context, solution, i);
+        if (i < static_cast<int>(solution.size()) && !solution[i].empty()) {
+            this->track(data, solution, ech, i);
+            this->intraClean.insert(ech.routes[i].sig);
+        }
+    }
+
+    /**
+     * @brief Sync the mirror with the entry solution, compact memos if needed, polish routes,
+     *        and restore certification states from the previous descent of this echelon.
+     * @param data Echelon data.
+     * @param context Dynamic search context.
+     * @param solution Current echelon solution.
+     * @param ech Per-echelon persistent state.
+     * @param fullSweep True on every `FULL_SWEEP_PERIOD`-th descent of this echelon.
+     */
+    template <typename V>
+    void openDescent(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution, Echelon& ech,
+        bool fullSweep
+    ) {
+        if (ech.data != &data) {
+            ech.data = &data;
+            ech.routes.clear();
+            ech.owner.clear();
+        }
+
+        if (this->intraClean.count > MAX_MEMO_SIZE) {
+            FlatU64Set kept;
+            for (int i = 0; i < static_cast<int>(solution.size()); ++i) {
+                const uint64_t s = routeSig(data, solution[i]);
+                if (this->intraClean.contains(s)) kept.insert(s);
+            }
+            this->intraClean = std::move(kept);
+        }
+
+        // Track and polish every route; routes appended by an intra move are visited by the same loop.
+        for (int i = 0; i < static_cast<int>(solution.size()); ++i) {
+            this->track(data, solution, ech, i);
+            this->polish(data, context, solution, ech, i);
+        }
+        ech.routes.resize(solution.size());
+
+        if (this->cleanPairs.count > MAX_MEMO_SIZE) {
+            FlatU64Set kept;
+            for (size_t i = 0; i < ech.routes.size(); ++i) {
+                for (size_t j = i + 1; j < ech.routes.size(); ++j) {
+                    const uint64_t k = pairKey(ech.routes[i].sig, ech.routes[j].sig);
+                    if (this->cleanPairs.contains(k)) kept.insert(k);
+                }
+            }
+            this->cleanPairs = std::move(kept);
+        }
+
+        for (int i = 0; i < static_cast<int>(solution.size()); ++i) {
+            RouteRecord& record = ech.routes[i];
+            if (solution[i].empty() || std::binary_search(ech.certified.begin(), ech.certified.end(), record.sig)) {
+                record.state = State::Clean;
+            } else if (std::binary_search(ech.coldPending.begin(), ech.coldPending.end(), record.sig)) {
+                record.state = fullSweep ? State::HotClean : State::Gated;
+            } else {
+                record.state = State::Dirty;
+            }
+        }
+    }
+
+    /**
+     * @brief Save sorted signatures of routes that ended certified or deferred for the next descent.
+     * @param ech Per-echelon persistent state.
+     * @param solution Final echelon solution of this descent.
+     */
+    template <typename V>
+    static void closeDescent(Echelon& ech, const EchelonSolution<V>& solution) {
+        ech.certified.clear();
+        ech.coldPending.clear();
+        for (int i = 0; i < static_cast<int>(solution.size()); ++i) {
+            if (solution[i].empty()) continue;
+            const RouteRecord& record = ech.routes[i];
+            if (record.state == State::Clean) {
+                ech.certified.push_back(record.sig);
+            } else if (record.state != State::Dirty) {
+                ech.coldPending.push_back(record.sig);
+            }
+        }
+        std::sort(ech.certified.begin(), ech.certified.end());
+        std::sort(ech.coldPending.begin(), ech.coldPending.end());
+    }
+
+    /**
+     * @brief Select the next pivot route: dirty routes (Phase A) before hot-clean routes (Phase B).
+     * @param ech Per-echelon state.
+     * @param solution Current echelon solution.
+     * @param forced Preferred dirty route to retry immediately after a move, or -1.
+     * @param cold Output flag set to true if a Phase B (`HotClean`) pivot was selected.
+     * @return Selected pivot index, or -1 if no unproven route remains.
+     */
+    template <typename V>
+    int selectPivot(const Echelon& ech, const EchelonSolution<V>& solution, int forced, bool& cold) {
+        const int R = static_cast<int>(solution.size());
+        if (forced >= 0 && forced < R && ech.routes[forced].state == State::Dirty && !solution[forced].empty()) {
+            return forced;
+        }
+
+        for (const State wanted : {State::Dirty, State::HotClean}) {
+            this->candidates.clear();
+            for (int i = 0; i < R; ++i) {
+                if (ech.routes[i].state == wanted && !solution[i].empty()) this->candidates.push_back(i);
+            }
+            if (!this->candidates.empty()) {
+                cold = wanted == State::HotClean;
+                this->rng.shuffle(this->candidates.begin(), this->candidates.end());
+                return this->candidates.front();
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * @brief Score the geographic proximity of every route to pivot `r`.
+     *
+     * Each near-neighbor link from a stop of `r` within `depth` adds its rank weight
+     * (`depth - k`) to the route holding that neighbor. Same-source routes and routes
+     * paired with an infeasible route receive a baseline score of 1; 0 denotes a distant route.
+     *
+     * @param data Echelon data with `neighborsByDistance`.
+     * @param solution Current echelon solution.
+     * @param ech Per-echelon mirror holding `owner`.
+     * @param r Pivot route index.
+     * @param depth Near-neighbor cutoff (`GAMMA_HOT` or `GAMMA_COLD_GATE`).
+     */
+    template <typename V>
+    void measureProximity(
+        const EchelonData& data, const EchelonSolution<V>& solution, Echelon& ech, int r, size_t depth
+    ) {
+        // First-echelon supply routes may share satellite stops, so refresh ownership in index order.
+        if constexpr (!std::is_same_v<V, int>) reindex(ech, 2);
+
+        const int R = static_cast<int>(solution.size());
+        const bool pivotInfeasible = !solution[r].isFeasible();
+        this->proximity.assign(static_cast<size_t>(R), 0);
+        for (int p = 0; p < R; ++p) {
+            this->proximity[p] =
+                pivotInfeasible || !solution[p].isFeasible() || solution[p].source == solution[r].source;
+        }
+
+        const int tables = static_cast<int>(data.neighborsByDistance.size());
+        const int owners = static_cast<int>(ech.owner.size());
+        for (int i = 0; i < static_cast<int>(solution[r].size()); ++i) {
+            const int vertex = solution[r].id(i);
+            if (vertex < 0 || vertex >= tables) continue;
+
+            const auto& neighbors = data.neighborsByDistance[vertex];
+            const size_t limit = std::min<size_t>(neighbors.size(), depth);
+            for (size_t k = 0; k < limit; ++k) {
+                const int other = static_cast<int>(neighbors[k]);
+                if (other < 0 || other >= owners) continue;
+                const int route = ech.owner[other];
+                if (route >= 0 && route < R) this->proximity[route] += static_cast<int>(depth - k);
+            }
+        }
+    }
+
+    /**
+     * @brief Populate `this->partners` with unproven non-dirty partners of pivot `r`.
+     *
+     * Dirty partners are skipped because they test the pair when selected as pivots
+     * themselves. In Phase A, distant partners (`proximity == 0`) are filtered before
+     * probing `cleanPairs`; in gated Phase B, unproven distant partners are deferred
+     * rather than memoized. When `ranked` is true, partners are ordered closest first.
+     *
+     * @param data Echelon data.
+     * @param solution Current echelon solution.
+     * @param ech Per-echelon state.
+     * @param r Pivot route index.
+     * @param cold True during Phase B certification.
+     * @param gate True if distant Phase B partners should be deferred to a full sweep.
+     * @param ranked True to sort partners by decreasing proximity score.
+     * @return true if at least one unproven distant partner was deferred.
+     */
+    template <typename V>
+    bool listPartners(
+        const EchelonData& data, const EchelonSolution<V>& solution, Echelon& ech, int r, bool cold, bool gate,
+        bool ranked
+    ) {
+        const int R = static_cast<int>(solution.size());
+        this->partners.clear();
+        for (int p = 0; p < R; ++p) {
+            if (p != r && ech.routes[p].state != State::Dirty && !solution[p].empty()) this->partners.push_back(p);
+        }
+        if (this->partners.empty()) return false;
+
+        const bool nearOnly = !cold && R >= GRANULAR_MIN_R;
+        if (nearOnly || gate || ranked) {
+            this->measureProximity(data, solution, ech, r, cold ? GAMMA_COLD_GATE : GAMMA_HOT);
+        }
+
+        bool gated = false;
+        size_t kept = 0;
+        const uint64_t pivotSig = ech.routes[r].sig;
+        for (const int p : this->partners) {
+            if (nearOnly && this->proximity[p] == 0) continue;  // Skip distant pairs before probing the memo
+            const uint64_t key = pairKey(pivotSig, ech.routes[p].sig);
+            if (this->cleanPairStatistics.record(this->cleanPairs.contains(key))) continue;
+            if (gate && this->proximity[p] == 0) {
+                gated = true;
+                continue;
+            }
+            this->partners[kept++] = p;
+        }
+        this->partners.resize(kept);
+
+        if (ranked && kept > 1) this->rankPartners();
+        return gated;
+    }
+
+    /** @brief Order `this->partners` by decreasing proximity, random among ties (stable insertion sort). */
+    void rankPartners() {
+        this->rng.shuffle(this->partners.begin(), this->partners.end());
+        for (size_t i = 1; i < this->partners.size(); ++i) {
+            const int p = this->partners[i];
+            size_t j = i;
+            for (; j > 0 && this->proximity[this->partners[j - 1]] < this->proximity[p]; --j) {
+                this->partners[j] = this->partners[j - 1];
+            }
+            this->partners[j] = p;
+        }
+    }
+
+    /** @brief Append a neighborhood tier in random order, rotating `lastWin` to the front of its tier. */
+    void appendTier(const std::vector<int>& tier, int lastWin) {
+        const auto start = static_cast<std::ptrdiff_t>(this->order.size());
+        this->order.insert(this->order.end(), tier.begin(), tier.end());
+        const auto begin = this->order.begin() + start;
+        this->rng.shuffle(begin, this->order.end());
+        const auto winner = std::find(begin, this->order.end(), lastWin);
+        if (winner != this->order.end()) std::rotate(begin, winner, winner + 1);
+    }
+
+    /**
+     * @brief Apply the first improving move between pivot `r` and `this->partners`, tier by tier.
+     * @param data Echelon data.
+     * @param context Dynamic search context.
+     * @param solution Echelon solution improved in place.
+     * @param ech Per-echelon schedule and momentum state.
+     * @param r Pivot route index.
+     * @param a Output first route index of the applied move.
+     * @param b Output second route index of the applied move.
+     * @return true if an improving move was applied.
+     */
+    template <typename V>
+    bool explore(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution, Echelon& ech, int r,
+        int& a, int& b
+    ) {
+        this->order.clear();
+        this->appendTier(ech.schedule.core, ech.lastWin);
+        this->appendTier(ech.schedule.deferred, ech.lastWin);
+
+        for (const int ni : this->order) {
+            InterNeighborhood& neighborhood = *this->neighborhoods[ni];
+            const bool symmetric = neighborhood.symmetric();
+            for (const int p : this->partners) {
+                if (neighborhood.search(data, context, solution, r, p)) {
+                    a = r;
+                    b = p;
+                } else if (!symmetric && neighborhood.search(data, context, solution, p, r)) {
+                    a = p;
+                    b = r;
+                } else {
+                    continue;
+                }
+                ech.lastWin = ni;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @brief Update the route table after a move: erase emptied routes while preserving surviving
+     *        route states, then re-polish and mark dirty every route whose contents changed
+     *        (including a third route modified by a compound move such as an ejection chain).
+     * @param data Echelon data.
+     * @param context Dynamic search context.
+     * @param solution Current echelon solution.
+     * @param ech Per-echelon mirror state.
+     * @param a First route index reported by the move.
+     * @param b Second route index reported by the move.
+     * @return Route index to prioritize next (`min(a, b)`), or -1 if a route was removed.
+     */
+    template <typename V>
+    int commitMove(
+        const EchelonData& data, const SearchContext& context, EchelonSolution<V>& solution, Echelon& ech, int a,
+        int b
+    ) {
+        if (a >= 0 && a < static_cast<int>(ech.routes.size())) ech.routes[a].state = State::Dirty;
+        if (b >= 0 && b < static_cast<int>(ech.routes.size())) ech.routes[b].state = State::Dirty;
+
+        bool removed = false;
+        for (int i = static_cast<int>(solution.size()) - 1; i >= 0; --i) {
+            if (!solution[i].empty() || (i != a && i != b)) continue;
+            solution.removeRoute(i);
+            if (i < static_cast<int>(ech.routes.size())) ech.routes.erase(ech.routes.begin() + i);
+            removed = true;
+        }
+        if (removed) reindex(ech, std::is_same_v<V, int> ? 1 : 2);
+
+        for (int i = 0; i < static_cast<int>(solution.size()); ++i) {
+            if (!this->track(data, solution, ech, i)) continue;
+            ech.routes[i].state = State::Dirty;
+            this->polish(data, context, solution, ech, i);
+        }
+        ech.routes.resize(solution.size());
+
+        return removed ? -1 : std::min(a, b);
     }
 };

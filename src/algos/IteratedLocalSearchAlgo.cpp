@@ -112,7 +112,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
            data.elapsedTime() < std::min(timeLimit, this->deadlineMs)) {
         // Perform local search on the second echelon routes
         this->statistics.timePhase(SearchPhase::SecondEchelonDescent, [&] {
-            this->localSearchAlgo.improve(data.se, context, currentSolution.se);
+            this->localSearchAlgo.improve(data.se, context, currentSolution.se, this->seDescentState);
         });
 
         // Reconstruct first echelon routes and improve them
@@ -120,7 +120,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
             this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
         });
         this->statistics.timePhase(SearchPhase::FirstEchelonDescent, [&] {
-            this->localSearchAlgo.improve(data.fe, context, currentSolution.fe);
+            this->localSearchAlgo.improve(data.fe, context, currentSolution.fe, this->feDescentState);
         });
         currentSolution.syncStats();
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);

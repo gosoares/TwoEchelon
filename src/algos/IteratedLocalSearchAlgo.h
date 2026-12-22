@@ -10,6 +10,7 @@
 #include "data/Solution.h"
 #include "data/SolutionHistory.h"
 #include "local_search/MoveStatistics.h"
+#include "local_search/inter/DescentState.h"
 #include "local_search/inter/InterRVND.h"
 #include "util/ExecutionParameters.h"
 #include "util/RNG.h"
@@ -25,6 +26,9 @@ struct IteratedLocalSearchAlgo {
     IRepairAlgo& repairAlgo;              ///< Repair/Construction heuristic
     InterRVND& localSearchAlgo;           ///< Local search algorithm for solution improvement
     IPerturbationAlgo& perturbationAlgo;  ///< Perturbation algorithm (e.g., DestroyAndRepair)
+
+    DescentState feDescentState;  ///< What the local search has proved about first echelon routes
+    DescentState seDescentState;  ///< What the local search has proved about second echelon routes
 
     RoutePools& routePools;  ///< Route pools for storing routes
 

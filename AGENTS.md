@@ -64,6 +64,19 @@ runner and the viz app are resumable/restartable by design.
 - **Feasible-only route pool**: `RoutePools` stores routes by hash; SP selects among them.
 - **SearchContext** tracks closed/available satellites and grace-period counters; destroy/repair
   operators must respect `isSourceAvailable<V>()` and `inGracePeriod()`.
+- **Keep algorithms and search state apart**: a component that runs a search step (descent,
+  neighborhood, repair, destroy) holds its configuration, not what it learned in earlier calls. Put
+  that in a separate state object that the caller owns and passes in, one per context whose histories
+  must not mix. Example: `InterRVND` is the algorithm; the ILS owns one `DescentState` per echelon and
+  passes it to `improve()`. When both echelons shared that state inside `InterRVND`, each
+  first-echelon descent overwrote what was known about the customer routes.
+  - Check stored knowledge against route contents, never route indices or the identity of a solution:
+    the ILS rolls back, resets and restarts solutions between calls.
+  - A component may keep scratch buffers that carry no meaning between calls, call counters
+    (`CallStatistics`), and pure caches, whose entries depend only on their key and so can change the
+    speed but never the result (`FirstEchelonSplit`). The statistics of a memo live next to the memo.
+  - What differs between echelons is configuration: list it where the solver is wired
+    (`src/main.cpp`), not in type checks inside the algorithm.
 - Naming: `camelCase` functions/variables, `PascalCase` types, `UPPER_SNAKE_CASE` constants.
 - **Comments**: every class and function has a doc block (`/** @brief ... */`) saying what it does in
   routing terms, with `@param`/`@return`; non-obvious steps, constants and invariants get a short

@@ -3,6 +3,7 @@
 #include "data/EchelonData.h"
 #include "data/SearchContext.h"
 #include "data/Solution.h"
+#include "util/CallStatistics.h"
 
 /**
  * @brief Base class for intra-route neighborhood structures in 2EVRP local search
@@ -12,7 +13,18 @@
  * The class is templated on vertex type (int/FeVertex) to support both echelons.
  */
 struct IntraNeighborhood {
+    EchelonCallStatistics statistics;  ///< Calls made through `search`, by echelon
+
     virtual ~IntraNeighborhood() = default;
+
+    /**
+     * @brief Runs `explore` and records the call in `statistics`.
+     * @return true if an improving move was found and applied
+     */
+    template <typename V>
+    bool search(const EchelonData& data, const SearchContext& context, EchelonSolution<V>& sol, size_t r_index) {
+        return statistics.of<V>().measure([&] { return this->explore(data, context, sol, r_index); });
+    }
 
     /**
      * @brief Explores the neighborhood for an improving move

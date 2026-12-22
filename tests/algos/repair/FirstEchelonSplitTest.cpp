@@ -58,6 +58,16 @@ TEST(FirstEchelonSplit, NoDemandGivesNoRoutes) {
     EXPECT_TRUE(split.solve(data, {0, 0, 0}).empty());
 }
 
+TEST(FirstEchelonSplit, CountsThePlansAnsweredFromTheMemo) {
+    const auto data = makeData({{0, 0}, {1, 0}, {2, 0}}, 10, 3);
+    FirstEchelonSplit split;
+    split.solve(data, {0, 4, 4});
+    split.solve(data, {0, 4, 5});
+    split.solve(data, {0, 4, 4});
+    EXPECT_EQ(split.statistics().lookups, 3);
+    EXPECT_EQ(split.statistics().hits, 1);
+}
+
 TEST(FirstEchelonSplit, SplitsADeliveryWhenTheFleetRequiresIt) {
     // 18 units in two vehicles of 9 is only possible by splitting one satellite of demand 6
     const auto data = makeData({{0, 0}, {10, 0}, {10, 1}, {10, 2}}, 9, 2);

@@ -32,6 +32,12 @@ target_include_directories(RNGTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(RNGTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(RNGTest)
 
+# CallStatistics test
+add_executable(CallStatisticsTest util/CallStatisticsTest.cpp)
+target_include_directories(CallStatisticsTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(CallStatisticsTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(CallStatisticsTest)
+
 # FlatU64Set test
 add_executable(FlatU64SetTest util/FlatU64SetTest.cpp)
 target_include_directories(FlatU64SetTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -121,6 +127,12 @@ add_executable(BiasedVertexRemovalTest
 target_include_directories(BiasedVertexRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(BiasedVertexRemovalTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(BiasedVertexRemovalTest)
+
+# SearchStatistics test
+add_executable(SearchStatisticsTest algos/SearchStatisticsTest.cpp)
+target_include_directories(SearchStatisticsTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(SearchStatisticsTest GTest::gtest_main GTest::gtest)
+gtest_discover_tests(SearchStatisticsTest)
 
 # MultiDestroyAlgo test
 add_executable(MultiDestroyAlgoTest

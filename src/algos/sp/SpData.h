@@ -8,6 +8,13 @@
 #include "data/RoutePool.h"
 #include "data/Solution.h"
 
+/** @brief One incumbent of the set-partitioning MIP. */
+struct SpIncumbent {
+    int time;             ///< When its local search ended, in milliseconds since the start of the run
+    double cost;          ///< Cost of the incumbent
+    double improvedCost;  ///< Cost after the local search started from it
+};
+
 /**
  * @brief State shared between the set-partitioning model and its CPLEX callbacks.
  *
@@ -25,6 +32,8 @@ struct SpData {
     /// Best solution found so far (ILS start, MIP incumbents and their ILS improvements). Used as cutoff by the
     /// callbacks, so it must be set (`addMipStart`) before the solve starts.
     std::shared_ptr<Solution> bestSolution;
+
+    std::vector<SpIncumbent> incumbents;  ///< MIP incumbents in the order in which they were found
 
     // stores data necessary to recover the solution;
     const Data& data;

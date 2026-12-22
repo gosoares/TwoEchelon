@@ -34,6 +34,7 @@
 #include "util/JsonSerializer.h"
 #include "util/Logger.h"
 #include "util/RNG.h"
+#include "util/TypeName.h"
 #include "util/Validators.h"
 
 /**
@@ -100,6 +101,37 @@ void replaySetPartitioning(
         throw std::runtime_error("Failed to open output file: " + params.outputFile.string());
     }
     output << result.dump(2);
+}
+
+/**
+ * @brief Gathers the statistics of the ILS and of the components that it used.
+ * @param ils ILS that ran the search
+ * @param repair Repair operator used by the ILS
+ * @param destroy Ruin coordinator used by the ILS
+ * @return Copy of the statistics, unaffected by later searches
+ */
+SearchStatistics collectStatistics(
+    const IteratedLocalSearchAlgo& ils, const IRepairAlgo& repair, const MultiDestroyAlgo& destroy
+) {
+    SearchStatistics statistics = ils.statistics;
+
+    // The ILS knows the ruin operators only by their registration order
+    statistics.ruins.resize(destroy.algorithms.size());
+    for (size_t i = 0; i < destroy.algorithms.size(); ++i) {
+        statistics.ruins[i].name = typeName(destroy.algorithms[i].get());
+    }
+
+    const InterRVND& descent = ils.localSearchAlgo;
+    statistics.firstEchelonPlans = repair.firstEchelonStatistics();
+    statistics.cleanPairs = descent.cleanPairStatistics;
+    statistics.cleanRoutes = descent.intraCleanStatistics;
+    for (const auto& neighborhood : descent.neighborhoods) {
+        statistics.neighborhoods.push_back({typeName(*neighborhood), neighborhood->statistics});
+    }
+    for (const auto& neighborhood : descent.intraRVND.neighborhoods) {
+        statistics.neighborhoods.push_back({typeName(*neighborhood), neighborhood->statistics});
+    }
+    return statistics;
 }
 
 void run(const Data& data, const ExecutionParameters& params) {
@@ -179,6 +211,9 @@ void run(const Data& data, const ExecutionParameters& params) {
     auto ilsTime = data.elapsedTime();
     SPDLOG_LOGGER_INFO(Logger::algo(), "ILS Time: {} ms", ilsTime);
 
+    // Collected before set partitioning, whose searches would otherwise be counted as part of the ILS
+    const SearchStatistics statistics = collectStatistics(ils, repair, destroy);
+
     // The searches that set partitioning starts from its incumbents must not outlive the run
     ils.deadlineMs = params.timeLimit;
 
@@ -212,7 +247,7 @@ void run(const Data& data, const ExecutionParameters& params) {
     }
 
     // Write solution to JSON file
-    auto jsonResult = JsonSerializer::result(solutionHistory, params, execTime, routePools, spResult);
+    auto jsonResult = JsonSerializer::result(solutionHistory, params, execTime, routePools, spResult, statistics);
 
     // Write to file with indentation
     std::ofstream output(params.outputFile);

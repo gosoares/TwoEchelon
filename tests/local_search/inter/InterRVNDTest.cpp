@@ -104,6 +104,26 @@ TEST(InterRVND, SecondCallOnALocalOptimumIsANoop) {
 
 // The memo is keyed by route contents: a perturbed solution whose routes were never seen
 // at a local optimum must be improved again by the same object.
+TEST(InterRVND, RecordsTheCallsOfItsNeighborhoods) {
+    const EchelonData data = rvndData();
+    const SearchContext context(std::views::iota(1, 2), 50);
+    Rvnd rvnd;
+    EchelonSolution<int> solution;
+    mixedRoutes(data, solution);
+    ASSERT_TRUE(rvnd.inter->improve(data, context, solution));
+
+    uint64_t calls = 0, successes = 0;
+    for (const auto& neighborhood : rvnd.inter->neighborhoods) {
+        calls += neighborhood->statistics.se.calls;
+        successes += neighborhood->statistics.se.successes;
+        EXPECT_EQ(neighborhood->statistics.fe.calls, 0);
+    }
+    EXPECT_GE(successes, 1);
+    EXPECT_GT(calls, successes);  // the descent ends with calls that find nothing
+    EXPECT_GT(rvnd.inter->cleanPairStatistics.lookups, 0);
+    EXPECT_GT(rvnd.inter->intraCleanStatistics.lookups, 0);
+}
+
 TEST(InterRVND, ImprovesAgainAfterAPerturbation) {
     const auto data = rvndData();
     Rvnd rvnd;

@@ -42,6 +42,7 @@ struct SPResult {
     /// "Optimal", "TimeLimit:Feasible", "TimeLimit:NoSolution" or "UserAbort" (aborted by a callback).
     std::string terminationStatus;
     int executionTime;  ///< CPLEX solve time, in milliseconds
+    std::vector<SpIncumbent> incumbents;  ///< Incumbents found by the MIP, in order
 };
 
 /**
@@ -354,6 +355,7 @@ struct SetPartitioning {
 
         SPResult result;
         result.executionTime = static_cast<int>(cplex.getTime() * 1000);
+        result.incumbents = spData.incumbents;
 
         const auto cplexStatus = cplex.getCplexStatus();
         const auto status = cplex.getStatus();

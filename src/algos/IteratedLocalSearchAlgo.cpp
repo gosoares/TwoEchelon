@@ -78,6 +78,10 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
     this->context.openAllSatellites();
     this->context.iterationsWithoutImprovement = 0;
     this->context.iterationsSinceGraceTrigger = 0;
+    this->context.ruinOperators = 0;  // the first local optimum does not come from a perturbation
+
+    RestartStatistics restart;
+    restart.startMs = restart.bestMs = static_cast<int>(data.elapsedTime());
 
     // Acceptance parameters (threshold accepting with geometric, time-driven cooling)
     const double t0Rel = 4e-3;   // initial temperature, relative to the cost of the best solution
@@ -107,11 +111,17 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
                                                                std::max(1, timeLimit)))) &&
            data.elapsedTime() < std::min(timeLimit, this->deadlineMs)) {
         // Perform local search on the second echelon routes
-        this->localSearchAlgo.improve(data.se, context, currentSolution.se);
+        this->statistics.timePhase(SearchPhase::SecondEchelonDescent, [&] {
+            this->localSearchAlgo.improve(data.se, context, currentSolution.se);
+        });
 
         // Reconstruct first echelon routes and improve them
-        this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
-        this->localSearchAlgo.improve(data.fe, context, currentSolution.fe);
+        this->statistics.timePhase(SearchPhase::FirstEchelonRebuild, [&] {
+            this->repairAlgo.reconstructFirstEchelon(currentSolution, data, context);
+        });
+        this->statistics.timePhase(SearchPhase::FirstEchelonDescent, [&] {
+            this->localSearchAlgo.improve(data.fe, context, currentSolution.fe);
+        });
         currentSolution.syncStats();
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "After local search: {}", currentSolution.costViol);
 
@@ -123,6 +133,8 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
             context.iterationsWithoutImprovement = 0;  // Reset stagnation counter
             sinceReset = 0;
             newBest = true;
+            restart.newBests++;
+            restart.bestMs = static_cast<int>(data.elapsedTime());
             routePools.push(bestSolution);  // Store the best solution in the route pools
         } else {
             context.iterationsWithoutImprovement++;  // Increment stagnation counter
@@ -173,6 +185,10 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
             }
         }
 
+        restart.iterations++;
+        restart.accepted += changed;
+        this->statistics.recordRuin(context.ruinOperators, changed, newBest);
+
         // Periodic reset of the incumbent to the best solution; period shrinks late in the run (intensification)
         {
             const double fr = progress();
@@ -187,6 +203,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
             sinceResetTotal = 0;  // triggers the temporary reheating in the acceptance rule
             context.iterationsSinceGraceTrigger = 0;
             changed = true;
+            restart.resets++;
         }
 
         // Remember the (possibly new) incumbent for the next rollback and acceptance comparison
@@ -198,7 +215,13 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
 
         // Perturb the second echelon (ruin and recreate); the first echelon is rebuilt after the next local search
         SPDLOG_LOGGER_DEBUG(Logger::algo(), "Performing perturbation (inGracePeriod={}).", context.inGracePeriod());
-        this->perturbationAlgo.perturb(currentSolution.se, context, data.se);
+        this->statistics.timePhase(SearchPhase::Perturbation, [&] {
+            this->perturbationAlgo.perturb(currentSolution.se, context, data.se);
+        });
     }
+
+    restart.endMs = static_cast<int>(data.elapsedTime());
+    restart.bestCost = bestSolution.costViol.cost;
+    this->statistics.restarts.push_back(restart);
     return bestSolution;
 }

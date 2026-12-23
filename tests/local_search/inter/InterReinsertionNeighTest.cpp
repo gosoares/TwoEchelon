@@ -5,8 +5,8 @@
 #include <random>
 
 #include "data/EchelonData.h"
-#include "data/SearchContext.h"
 #include "data/Route.h"
+#include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
 
@@ -160,61 +160,6 @@ TEST_F(InterReinsertionNeighTest, PreservesAllVertices) {
 }
 
 namespace {
-// 1 satellite (id 1), customers 3..7. Diagonal zero, unlisted pairs 1000.
-EchelonData chainTestData() {
-    std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
-    for (int i = 0; i < 8; ++i) dist[i][i] = 0.0;
-    dist[1][3] = dist[3][1] = 5.0;    // satellite -> u
-    dist[1][4] = dist[4][1] = 4.0;
-    dist[4][5] = dist[5][4] = 4.0;
-    dist[1][5] = dist[5][1] = 4.0;
-    dist[3][5] = dist[5][3] = 9.0;    // u fits in front of customer 5, but not better than staying
-    dist[1][7] = dist[7][1] = 2.0;
-    dist[7][4] = dist[4][7] = 1.0;    // v fits in front of customer 7
-    return EchelonData(
-        1, 5, 3, 3, 100, dist, std::vector<int>(8, 10), std::views::iota(1, 2), std::views::iota(3, 8)
-    );
-}
-}  // namespace
-
-// No direct relocation of u into route 2 improves, but u: r1 -> r2 together with
-// v: r2 -> r3 does: the ejection chain must find and apply it.
-TEST(InterReinsertionNeighChainTest, EjectsWhenNoRelocationImproves) {
-    const auto data = chainTestData();
-    Solution solution(1);
-    auto& r1 = solution.se.newRoute(1);
-    r1.push_back(3);
-    r1.syncStats(data);
-    auto& r2 = solution.se.newRoute(1);
-    r2.push_back(4);
-    r2.push_back(5);
-    r2.syncStats(data);
-    auto& r3 = solution.se.newRoute(1);
-    r3.push_back(7);
-    r3.syncStats(data);
-    solution.syncStats();
-
-    const auto totalCost = [](const EchelonSolution<int>& sol) {
-        double total = 0.0;
-        for (const auto& route : sol) total += route.costViol.cost;
-        return total;
-    };
-    const double before = totalCost(solution.se);
-    SearchContext context(std::views::iota(1, 2), 50);
-    InterReinsertionNeigh<1> neigh;
-    ASSERT_TRUE(neigh.explore(data, context, solution.se, 0, 1));
-
-    EXPECT_TRUE(solution.se[0].empty());           // u left its route
-    ASSERT_EQ(solution.se[1].size(), 2u);           // u in, v out
-    EXPECT_EQ(solution.se[1][0], 3);
-    EXPECT_EQ(solution.se[1][1], 5);
-    ASSERT_EQ(solution.se[2].size(), 2u);           // v joined the third route
-    EXPECT_EQ(solution.se[2][0], 4);
-    EXPECT_EQ(solution.se[2][1], 7);
-    EXPECT_LT(totalCost(solution.se), before);   // total cost dropped
-}
-
-namespace {
 EchelonData reversedTestData() {
     std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
     for (int i = 0; i < 8; ++i) dist[i][i] = 0.0;
@@ -224,11 +169,9 @@ EchelonData reversedTestData() {
     dist[1][6] = dist[6][1] = 1.0;
     dist[6][5] = dist[5][6] = 1.0;
     dist[5][1] = dist[1][5] = 1.0;
-    dist[5][4] = dist[4][5] = 1.0;   // reversed block fits after customer 5
-    dist[5][3] = dist[3][5] = 100.0; // forward block does not
-    return EchelonData(
-        1, 5, 3, 3, 100, dist, std::vector<int>(8, 10), std::views::iota(1, 2), std::views::iota(3, 8)
-    );
+    dist[5][4] = dist[4][5] = 1.0;    // reversed block fits after customer 5
+    dist[5][3] = dist[3][5] = 100.0;  // forward block does not
+    return EchelonData(1, 5, 3, 3, 100, dist, std::vector<int>(8, 10), std::views::iota(1, 2), std::views::iota(3, 8));
 }
 }  // namespace
 
@@ -329,70 +272,6 @@ bool referenceExploreSE(const EchelonData& data, EchelonSolution<int>& sol, size
         return true;
     }
 
-    if constexpr (B == 1) {
-        if (!route1.isFeasible() || !route2.isFeasible()) return false;
-        double bestChain = -REF_MIN_GAIN;
-        size_t bestU = INVALID_INDEX, bestV = 0, bestPosU = 0, bestR3 = 0, bestPosV = 0;
-        for (size_t i = 0; i < route1.size(); ++i) {
-            const int u = route1[i];
-            const int demandU = data.getDeliveredDemand(u);
-            const double removalU = refDetour(data, route1.getPrevId(i), u, u, route1.getNextId(i));
-            for (size_t j = 0; j < route2.size(); ++j) {
-                const int v = route2[j];
-                const int demandV = data.getDeliveredDemand(v);
-                if (route2.load() + demandU - demandV > data.vehicleCapacity) continue;
-                const double removalV = refDetour(data, route2.getPrevId(j), v, v, route2.getNextId(j));
-                double insertU = std::numeric_limits<double>::infinity();
-                size_t posU = INVALID_INDEX;
-                int tail = route2.source;
-                size_t pos = 0;
-                for (size_t k = 0; k <= route2.size(); ++k) {
-                    if (k == j) continue;
-                    const int head = k == route2.size() ? route2.source : route2[k];
-                    const double add = refDetour(data, tail, u, u, head);
-                    if (add < insertU) {
-                        insertU = add;
-                        posU = pos;
-                    }
-                    tail = head;
-                    ++pos;
-                }
-                const double partial = insertU - removalU - removalV;
-                for (size_t r = 0; r < sol.size(); ++r) {
-                    const auto& route3 = sol[r];
-                    if (r == r1 || r == r2 || route3.empty()) continue;
-                    if (route3.load() + demandV > data.vehicleCapacity) continue;
-                    int prev = route3.source;
-                    for (size_t k = 0; k <= route3.size(); ++k) {
-                        const int next = k == route3.size() ? route3.source : route3[k];
-                        const double delta = partial + refDetour(data, prev, v, v, next);
-                        if (delta < bestChain) {
-                            bestChain = delta;
-                            bestU = i;
-                            bestV = j;
-                            bestPosU = posU;
-                            bestR3 = r;
-                            bestPosV = k;
-                        }
-                        prev = next;
-                    }
-                }
-            }
-        }
-        if (bestU == INVALID_INDEX) return false;
-        auto &source = sol[r1], &middle = sol[r2], &last = sol[bestR3];
-        const int u = source[bestU];
-        const int v = middle[bestV];
-        last.insert(last.begin() + bestPosV, v);
-        middle.erase(middle.begin() + bestV);
-        middle.insert(middle.begin() + bestPosU, u);
-        source.erase(source.begin() + bestU);
-        source.syncStats(data);
-        middle.syncStats(data);
-        last.syncStats(data);
-        return true;
-    }
-
     return false;
 }
 
@@ -428,13 +307,11 @@ EchelonData randomEuclideanData(std::mt19937& rng, int nbSats, int nbCusts, int 
 }  // namespace
 
 // Verifies exact optimal-cost parity against an exhaustive reference on random Euclidean solutions,
-// covering both < 10 routes (bounds off) and >= 10 routes (geometric insertionFloor bounds on),
-// including capacity-tight regimes that force ejection chains.
+// covering both < 10 routes (bounds off) and >= 10 routes (geometric insertionFloor bounds on).
 TEST(InterReinsertionNeighExactnessTest, MatchesExhaustiveReferenceOnEuclideanInstances) {
     std::mt19937 rng(20261222);
     InterReinsertionNeigh<1> neigh1;
     InterReinsertionNeigh<2> neigh2;
-    int totalChainMoves = 0;
     int totalReloc1Moves = 0;
     int totalReloc2Moves = 0;
 
@@ -467,12 +344,10 @@ TEST(InterReinsertionNeighExactnessTest, MatchesExhaustiveReferenceOnEuclideanIn
                     improved = false;
                     for (size_t a = 0; a < route.size(); ++a) {
                         for (size_t b = a + 1; b < route.size(); ++b) {
-                            const double before =
-                                data.distance(route.getPrevId(a), route[a]) +
-                                data.distance(route[b], route.getNextId(b));
-                            const double after =
-                                data.distance(route.getPrevId(a), route[b]) +
-                                data.distance(route[a], route.getNextId(b));
+                            const double before = data.distance(route.getPrevId(a), route[a]) +
+                                                  data.distance(route[b], route.getNextId(b));
+                            const double after = data.distance(route.getPrevId(a), route[b]) +
+                                                 data.distance(route[a], route.getNextId(b));
                             if (after < before - 1e-9) {
                                 std::reverse(route.begin() + a, route.begin() + b + 1);
                                 improved = true;
@@ -488,7 +363,7 @@ TEST(InterReinsertionNeighExactnessTest, MatchesExhaustiveReferenceOnEuclideanIn
                 for (size_t r2 = 0; r2 < base.se.size(); ++r2) {
                     if (r1 == r2) continue;
 
-                    // Test B = 1 (direct relocation + ejection chain)
+                    // Test B = 1
                     auto solFast = base.se;
                     auto solRef = base.se;
                     const bool okFast = neigh1.explore(data, context, solFast, r1, r2);
@@ -499,11 +374,7 @@ TEST(InterReinsertionNeighExactnessTest, MatchesExhaustiveReferenceOnEuclideanIn
                         const CostViol cvRef = totalCostViol(solRef);
                         EXPECT_EQ(cvFast.violation, cvRef.violation);
                         EXPECT_NEAR(cvFast.cost, cvRef.cost, 1e-9);
-                        if (solFast[r2].size() == base.se[r2].size()) {
-                            ++totalChainMoves;
-                        } else {
-                            ++totalReloc1Moves;
-                        }
+                        ++totalReloc1Moves;
                     }
 
                     // Test B = 2 (block relocation with reversal)
@@ -525,6 +396,5 @@ TEST(InterReinsertionNeighExactnessTest, MatchesExhaustiveReferenceOnEuclideanIn
     }
 
     EXPECT_GT(totalReloc1Moves, 0);
-    EXPECT_GT(totalChainMoves, 0);
     EXPECT_GT(totalReloc2Moves, 0);
 }

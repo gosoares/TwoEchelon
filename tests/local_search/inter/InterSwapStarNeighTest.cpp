@@ -251,7 +251,8 @@ TEST(InterSwapStarNeighTest, CoversTheSwapsLeftOutOfTheDescent) {
             for (int i = 0; i < sizeB; ++i) b.push_back(FeVertex{ids[i + sizeA / 2], 1 + static_cast<int>(gen() % 20)});
             b.syncStats(data);
 
-            while (swapStar.explore(data, context, sol, 0, 1)) {}
+            while (swapStar.explore(data, context, sol, 0, 1)) {
+            }
             ++supplyOptima;
             EXPECT_FALSE((InterSwapNeigh<1, 1>().explore(data, context, sol, 0, 1))) << "trial " << trial;
         } else {
@@ -263,7 +264,8 @@ TEST(InterSwapStarNeighTest, CoversTheSwapsLeftOutOfTheDescent) {
             for (int i = 0; i < sizeB; ++i) b.push_back(ids[sizeA + i]);
             b.syncStats(data);
 
-            while (swapStar.explore(data, context, sol, 0, 1)) {}
+            while (swapStar.explore(data, context, sol, 0, 1)) {
+            }
             ++customerOptima;
             EXPECT_FALSE((InterSwapNeigh<1, 1>().explore(data, context, sol, 0, 1))) << "trial " << trial;
             EXPECT_FALSE((InterSwapNeigh<1, 2>().explore(data, context, sol, 0, 1))) << "trial " << trial;
@@ -475,4 +477,57 @@ TEST(InterSwapStarNeighTest, InterleavedSolutionsMatchDedicatedInstances) {
 
     EXPECT_DOUBLE_EQ(totalCost(sharedA), totalCost(isolatedA));
     EXPECT_DOUBLE_EQ(totalCost(sharedB), totalCost(isolatedB));
+}
+
+namespace {
+// 1 satellite (id 1), customers 3..7. Diagonal zero, unlisted pairs 1000.
+EchelonData chainTestData() {
+    std::vector<std::vector<double>> dist(8, std::vector<double>(8, 1000.0));
+    for (int i = 0; i < 8; ++i) dist[i][i] = 0.0;
+    dist[1][3] = dist[3][1] = 5.0;  // satellite -> u
+    dist[1][4] = dist[4][1] = 4.0;
+    dist[4][5] = dist[5][4] = 4.0;
+    dist[1][5] = dist[5][1] = 4.0;
+    dist[3][5] = dist[5][3] = 9.0;  // u fits in front of customer 5, but not better than staying
+    dist[1][7] = dist[7][1] = 2.0;
+    dist[7][4] = dist[4][7] = 1.0;  // v fits in front of customer 7
+    return EchelonData(1, 5, 3, 3, 100, dist, std::vector<int>(8, 10), std::views::iota(1, 2), std::views::iota(3, 8));
+}
+}  // namespace
+
+// No direct exchange improves, but u: r1 -> r2 together with v: r2 -> r3 does: the cyclic
+// compound move must find and apply it.
+TEST(InterSwapStarNeighChainTest, EjectsIntoThirdRoute) {
+    const auto data = chainTestData();
+    Solution solution(1);
+    auto& r1 = solution.se.newRoute(1);
+    r1.push_back(3);
+    r1.syncStats(data);
+    auto& r2 = solution.se.newRoute(1);
+    r2.push_back(4);
+    r2.push_back(5);
+    r2.syncStats(data);
+    auto& r3 = solution.se.newRoute(1);
+    r3.push_back(7);
+    r3.syncStats(data);
+    solution.syncStats();
+
+    const auto totalCost = [](const EchelonSolution<int>& sol) {
+        double total = 0.0;
+        for (const auto& route : sol) total += route.costViol.cost;
+        return total;
+    };
+    const double before = totalCost(solution.se);
+    SearchContext context(std::views::iota(1, 2), 50);
+    InterSwapStarNeigh neigh;
+    ASSERT_TRUE(neigh.explore(data, context, solution.se, 0, 1));
+
+    EXPECT_TRUE(solution.se[0].empty());   // u left its route
+    ASSERT_EQ(solution.se[1].size(), 2u);  // u in, v out
+    EXPECT_EQ(solution.se[1][0], 3);
+    EXPECT_EQ(solution.se[1][1], 5);
+    ASSERT_EQ(solution.se[2].size(), 2u);  // v joined the third route
+    EXPECT_EQ(solution.se[2][0], 4);
+    EXPECT_EQ(solution.se[2][1], 7);
+    EXPECT_LT(totalCost(solution.se), before);  // total cost dropped
 }

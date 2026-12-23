@@ -20,11 +20,17 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# CPLEX configuration
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
-find_package(CPLEX REQUIRED)
-include_directories(${CPLEX_INCLUDE_DIR} ${CPLEX_CONCERT_INCLUDE_DIR} "${CMAKE_SOURCE_DIR}/src")
-link_directories(${CPLEX_LIB_DIR} ${CPLEX_CONCERT_LIB_DIR})
+option(BUILD_SOLVER "Build the main 2ECVRP solver binary (requires CPLEX)" ON)
+
+include_directories("${CMAKE_SOURCE_DIR}/src")
+
+if(BUILD_SOLVER)
+    # CPLEX configuration
+    list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+    find_package(CPLEX REQUIRED)
+    include_directories(${CPLEX_INCLUDE_DIR} ${CPLEX_CONCERT_INCLUDE_DIR})
+    link_directories(${CPLEX_LIB_DIR} ${CPLEX_CONCERT_LIB_DIR})
+endif()
 
 add_compile_definitions(PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
 
@@ -102,6 +108,7 @@ set(ALGORITHMS
     src/algos/perturbation/DestroyAndRepairAlgo.h
 
     src/algos/sp/SpData.h
+    src/algos/sp/SpResult.h
     src/algos/sp/SetPartitioning.h
     src/algos/sp/MyIncumbentCallback.h
     src/algos/sp/MyBranchCallback.h
@@ -150,39 +157,41 @@ set(UTILS
     src/util/TypeName.h
 )
 
-# Main executable
-add_executable(2ECVRP
-    src/main.cpp
-    ${DATA}
-    ${MOVES}
-    ${NEIGHBORHOODS}
-    ${ALGORITHMS}
-    ${UTILS}
-)
-
 add_compile_definitions(
     PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
     $<$<CONFIG:Debug>:DEBUG_BUILD> # add DEBUG_BUILD definition for Debug build
 )
 
-target_link_libraries(2ECVRP PRIVATE
-    ilocplex
-    concert
-    cplex
-    m
-    pthread
-    argparse
-    spdlog::spdlog
-    fmt::fmt
-    nlohmann_json::nlohmann_json
-)
+if(BUILD_SOLVER)
+    # Main executable
+    add_executable(2ECVRP
+        src/main.cpp
+        ${DATA}
+        ${MOVES}
+        ${NEIGHBORHOODS}
+        ${ALGORITHMS}
+        ${UTILS}
+    )
 
-target_include_directories(2ECVRP PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
-    ${JSON_INC_DIR}
-)
+    target_link_libraries(2ECVRP PRIVATE
+        ilocplex
+        concert
+        cplex
+        m
+        pthread
+        argparse
+        spdlog::spdlog
+        fmt::fmt
+        nlohmann_json::nlohmann_json
+    )
 
-add_subdirectory(tests/profile)
+    target_include_directories(2ECVRP PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${JSON_INC_DIR}
+    )
+
+    add_subdirectory(tests/profile)
+endif()
 
 # Add tests directory
 add_subdirectory(tests)

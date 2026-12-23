@@ -5,15 +5,9 @@
 
 #include <memory>
 
+#include "algos/sp/SpResult.h"
 #include "data/RoutePool.h"
 #include "data/Solution.h"
-
-/** @brief One incumbent of the set-partitioning MIP. */
-struct SpIncumbent {
-    int time;             ///< When its local search ended, in milliseconds since the start of the run
-    double cost;          ///< Cost of the incumbent
-    double improvedCost;  ///< Cost after the local search started from it
-};
 
 /**
  * @brief State shared between the set-partitioning model and its CPLEX callbacks.

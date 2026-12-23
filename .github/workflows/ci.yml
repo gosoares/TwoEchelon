@@ -1,0 +1,238 @@
+name: C++ CI
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  debug-tests:
+    name: Debug ASan/UBSan Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-14 ccache
+          g++-14 --version
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-debug-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'tests/CMakeLists.txt', 'CMakePresets.json') }}
+          restore-keys: |
+            ccache-debug-${{ runner.os }}-
+
+      - name: Configure Debug (tests only, no CPLEX)
+        run: cmake --preset debug -DBUILD_SOLVER=OFF
+
+      - name: Build AllTests
+        run: cmake --build --preset test --parallel
+
+      - name: Verify test discovery and run CTest (ASan/UBSan + leak detection)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:symbolize=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set -euo pipefail
+          discovered=$(ctest --test-dir out/build/debug -N | awk '/Total Tests:/ {print $3}')
+          echo "Discovered tests: ${discovered:-0}"
+          if [ -z "${discovered:-}" ] || [ "${discovered}" -le 0 ]; then
+            echo "::error::Expected at least one discovered unit test, got '${discovered:-0}'"
+            exit 1
+          fi
+          ctest --preset default --output-on-failure
+
+  format-check:
+    name: Formatting (clang-format-19, changed lines)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install clang-format-19
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-19
+          clang-format-19 --version
+
+      - name: Check changed C++ lines against .clang-format
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+          import difflib
+
+          base = os.environ["BASE_SHA"]
+          merge_base = subprocess.check_output(
+              ["git", "merge-base", base, "HEAD"], text=True
+          ).strip()
+          diff_text = subprocess.check_output(
+              [
+                  "git", "diff", "-U0", "--no-color", "--diff-filter=ACMR",
+                  f"{merge_base}...HEAD", "--", "src", "tests",
+              ],
+              text=True,
+          )
+
+          exts = (".h", ".hpp", ".cpp", ".cc", ".cxx")
+          ranges_by_file: dict[str, list[tuple[int, int]]] = {}
+          cur_file = None
+          hunk_re = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+          for line in diff_text.splitlines():
+              if line.startswith("+++ b/"):
+                  path = line[6:]
+                  cur_file = path if path.endswith(exts) and os.path.isfile(path) else None
+              elif cur_file and line.startswith("@@ "):
+                  m = hunk_re.match(line)
+                  if not m:
+                      continue
+                  start = int(m.group(1))
+                  count = int(m.group(2)) if m.group(2) is not None else 1
+                  if count == 0:
+                      continue
+                  ranges_by_file.setdefault(cur_file, []).append((start, start + count - 1))
+
+          if not ranges_by_file:
+              print("No changed C++ lines to check.")
+              sys.exit(0)
+
+          failed = False
+          for path, ranges in sorted(ranges_by_file.items()):
+              cmd = ["clang-format-19", "--style=file"]
+              for start, end in ranges:
+                  cmd.append(f"--lines={start}:{end}")
+              cmd.append(path)
+              formatted = subprocess.check_output(cmd, text=True)
+              with open(path, "r", encoding="utf-8") as fh:
+                  original = fh.read()
+              if formatted != original:
+                  failed = True
+                  print(f"::error file={path}::Formatting does not match .clang-format (clang-format-19)")
+                  for dline in difflib.unified_diff(
+                      original.splitlines(keepends=True),
+                      formatted.splitlines(keepends=True),
+                      fromfile=f"a/{path}",
+                      tofile=f"b/{path}",
+                  ):
+                      sys.stdout.write(dline)
+
+          if failed:
+              print("\nRun clang-format-19 on the changed lines before merging.")
+              sys.exit(1)
+          print(f"Formatting OK ({len(ranges_by_file)} file(s) checked).")
+          PY
+
+  clang-tidy-advisory:
+    name: Static Analysis (clang-tidy-19, advisory)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install toolchain and clang-tidy-19
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-14 ccache clang-tidy-19
+          clang-tidy-19 --version
+
+      - name: Configure Debug compilation database (tests only, no CPLEX)
+        run: cmake --preset debug -DBUILD_SOLVER=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=""
+
+      - name: Run advisory clang-tidy-19 on touched translation units
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          base = os.environ["BASE_SHA"]
+          merge_base = subprocess.check_output(
+              ["git", "merge-base", base, "HEAD"], text=True
+          ).strip()
+          changed = [
+              p for p in subprocess.check_output(
+                  ["git", "diff", "--name-only", "--diff-filter=ACMR", f"{merge_base}...HEAD", "--", "src", "tests"],
+                  text=True,
+              ).splitlines()
+              if p.endswith((".h", ".hpp", ".cpp", ".cc", ".cxx")) and os.path.isfile(p)
+          ]
+          if not changed:
+              print("No changed C++ files to analyze.")
+              sys.exit(0)
+
+          with open("out/build/debug/compile_commands.json", "r", encoding="utf-8") as fh:
+              compdb = json.load(fh)
+          tu_paths = sorted({os.path.relpath(e["file"], os.getcwd()) for e in compdb})
+          tu_set = set(tu_paths)
+
+          changed_cpps = [p for p in changed if p.endswith((".cpp", ".cc", ".cxx"))]
+          changed_headers = [p for p in changed if p.endswith((".h", ".hpp"))]
+
+          selected = set()
+          skipped = []
+          for cpp in changed_cpps:
+              if cpp in tu_set:
+                  selected.add(cpp)
+              else:
+                  skipped.append(cpp)
+
+          if changed_headers:
+              header_names = [os.path.basename(h) for h in changed_headers]
+              for tu in tu_paths:
+                  if not (tu.startswith("src/") or tu.startswith("tests/")):
+                      continue
+                  try:
+                      text = open(tu, "r", encoding="utf-8", errors="ignore").read()
+                  except OSError:
+                      continue
+                  if any(name in text for name in header_names):
+                      selected.add(tu)
+
+          if skipped:
+              print("Skipped CPLEX/solver-only translation units not in BUILD_SOLVER=OFF compdb:")
+              for s in skipped:
+                  print(f"  - {s}")
+
+          if not selected:
+              print("No translation units in compile_commands.json exercise the changed files.")
+              sys.exit(0)
+
+          # Limit header diagnostics to the changed headers and selected TUs.
+          header_pattern = "|".join(os.path.basename(h).replace(".", r"\.") for h in changed_headers)
+          cmd = ["clang-tidy-19", "-p", "out/build/debug"]
+          if header_pattern:
+              cmd.append(f"--header-filter=({header_pattern})$")
+          cmd.extend(sorted(selected))
+          print("Running:", " ".join(cmd))
+          res = subprocess.run(cmd)
+          sys.exit(res.returncode)
+          PY

@@ -50,8 +50,8 @@
  * self-validated customer location hints, and reusable scratch buffers are held.
  */
 struct InterSwapStarNeigh : public InterNeighborhood {
-    /** Minimum cost improvement for a move to be accepted. */
-    static constexpr double MIN_GAIN = 1e-7;
+    /** Minimum cost improvement for a move to be accepted (shared with `InterReinsertionNeigh<1>`). */
+    static constexpr double MIN_GAIN = CHAIN_MIN_GAIN;
 
     /** Floating-point tolerance on triangle-inequality lower bounds. */
     static constexpr double FLOOR_EPS = 1e-9;
@@ -800,7 +800,8 @@ struct InterSwapStarNeigh : public InterNeighborhood {
      * @param Y Route receiving x_i.
      * @param plan Incumbent compound move, updated in place.
      */
-    void cycles(const EchelonData& data, const EchelonSolution<int>& sol, Side& X, Side& Y, Plan& plan) const {
+    void cycles(const EchelonData& data, const EchelonSolution<int>& sol, Side& X, Side& Y, Plan& plan, bool skipExit)
+        const {
         const int capacity = data.vehicleCapacity;
         const bool metric = data.metricDistances;
         cyclePairs.clear();
@@ -837,17 +838,20 @@ struct InterSwapStarNeigh : public InterNeighborhood {
             const int roomX = capacity - X.load + X.dem[i];
             if (metric && pr.partial >= plan.delta) continue;
 
-            // (a) y_j to the cheapest feasible slot of a third route; cost cap uses y_j's best partner i.
-            const double extCap =
-                metric ? (plan.delta - cyclePairs[bestPartnerOf[j]].partial) : std::numeric_limits<double>::max();
-            const Slot e = external(data, sol, Y, j, X.r, Y.r, extCap);
-            if (e.route >= 0 && pr.partial + e.cost < plan.delta) {
-                plan.delta = pr.partial + e.cost;
-                plan.count = 3;
-                plan.route = {X.r, Y.r, static_cast<size_t>(e.route)};
-                replaced(plan.seq[0], X.id, i, -1, 0);
-                replaced(plan.seq[1], Y.id, j, X.id[i], pr.pos);
-                replaced(plan.seq[2], sol[e.route], -1, y, e.pos);
+            // (a) y_j to the cheapest feasible slot of a third route; skipped if InterReinsertion<1>
+            // already exhausted the same 3-route chain for this pair during the current explore() pass.
+            if (!skipExit) {
+                const double extCap =
+                    metric ? (plan.delta - cyclePairs[bestPartnerOf[j]].partial) : std::numeric_limits<double>::max();
+                const Slot e = external(data, sol, Y, j, X.r, Y.r, extCap);
+                if (e.route >= 0 && pr.partial + e.cost < plan.delta) {
+                    plan.delta = pr.partial + e.cost;
+                    plan.count = 3;
+                    plan.route = {X.r, Y.r, static_cast<size_t>(e.route)};
+                    replaced(plan.seq[0], X.id, i, -1, 0);
+                    replaced(plan.seq[1], Y.id, j, X.id[i], pr.pos);
+                    replaced(plan.seq[2], sol[e.route], -1, y, e.pos);
+                }
             }
 
             // (b) Collect third-route neighbour exits of y_j once per j.
@@ -1067,8 +1071,12 @@ struct InterSwapStarNeigh : public InterNeighborhood {
      *
      * @return true if the solution was modified.
      */
-    bool eject(const EchelonData& data, EchelonSolution<int>& sol, Side& A, Side& B) const {
+    bool eject(const EchelonData& data, EchelonSolution<int>& sol, Side& A, Side& B, InterPairContext& pairContext)
+        const {
         if (!close(A, B)) return false;
+
+        const bool skipExit = pairContext.skipCycleExit;
+        if (!skipExit) pairContext.searchedCycleExit = true;
 
         listed = false;
         located = false;
@@ -1078,8 +1086,8 @@ struct InterSwapStarNeigh : public InterNeighborhood {
 
         incumbent.delta = -MIN_GAIN;
         incumbent.count = 0;
-        cycles(data, sol, A, B, incumbent);
-        cycles(data, sol, B, A, incumbent);
+        cycles(data, sol, A, B, incumbent, skipExit);
+        cycles(data, sol, B, A, incumbent, skipExit);
         blocked(data, sol, A, B, incumbent);
         blocked(data, sol, B, A, incumbent);
         if (incumbent.count == 0) return false;
@@ -1117,7 +1125,9 @@ struct InterSwapStarNeigh : public InterNeighborhood {
      * @return true if the solution was improved.
      */
     template <typename V>
-    inline bool explore(const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2) const {
+    inline bool explore(
+        const EchelonData& data, EchelonSolution<V>& sol, size_t r1, size_t r2, InterPairContext& pairContext
+    ) const {
         auto &routeA = sol[r1], &routeB = sol[r2];
         if (routeA.empty() || routeB.empty()) return false;
 
@@ -1145,7 +1155,7 @@ struct InterSwapStarNeigh : public InterNeighborhood {
                 return true;
             }
 
-            return feasible && sol.size() > 2 && eject(data, sol, sideA, sideB);
+            return feasible && sol.size() > 2 && eject(data, sol, sideA, sideB, pairContext);
         } else {
             return swapStar(data, routeA, routeB, sideA, sideB);
         }
@@ -1153,16 +1163,35 @@ struct InterSwapStarNeigh : public InterNeighborhood {
 
     bool symmetric() const override { return true; }
 
+    /** @brief Identify SWAP* for `InterRVND` route-pair pruning and chain deduplication. */
+    InterNeighborhoodKind kind() const override { return InterNeighborhoodKind::SwapStar; }
+
+    /** @brief First-echelon entry point (plain SWAP* only). */
     bool explore(
         const EchelonData& data, const SearchContext&, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2
     ) const override {
-        return explore<FeVertex>(data, sol, r1, r2);
+        InterPairContext empty;
+        return explore<FeVertex>(data, sol, r1, r2, empty);
     }
 
+    /** @brief Second-echelon entry point without pair hints. */
     bool explore(
         const EchelonData& data, const SearchContext&, EchelonSolution<int>& sol, size_t r1, size_t r2
     ) const override {
-        return explore<int>(data, sol, r1, r2);
+        InterPairContext empty;
+        return explore<int>(data, sol, r1, r2, empty);
+    }
+
+    /** @brief Second-echelon entry point cooperating with `InterRVND` on the shared 3-route chain. */
+    bool exploreWithContext(
+        const EchelonData& data,
+        const SearchContext&,
+        EchelonSolution<int>& sol,
+        size_t r1,
+        size_t r2,
+        InterPairContext& pairContext
+    ) const override {
+        return explore<int>(data, sol, r1, r2, pairContext);
     }
 
    private:

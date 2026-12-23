@@ -10,6 +10,7 @@
 
 #include "DescentState.h"
 #include "InterNeighborhood.h"
+#include "RoutePairBounds.h"
 #include "data/SearchContext.h"
 #include "data/Solution.h"
 #include "local_search/intra/IntraRVND.h"
@@ -28,6 +29,13 @@
  * order (starting with the last improving neighborhood), the second one only after the
  * first finds nothing. On many-route customer solutions, the partners of a route are
  * explored in decreasing order of near-neighbor proximity.
+ *
+ * On metric second-echelon instances (`data.metricDistances == true`), `explore()` also:
+ * - builds per-tier exact partner masks (`RoutePairBounds`) from cached signature-keyed
+ *   `RouteSummary` entries to skip provably hopeless feasible pairs before calling neighborhoods;
+ * - deduplicates the 3-route ejection chain shared by `InterReinsertionNeigh<1>` and
+ *   `InterSwapStarNeigh` within each `explore()` pass (while the solution is unmodified).
+ * Non-metric instances bypass both shortcuts and explore every partner directly.
  */
 struct InterRVND {
     /// Neighborhoods explored on the routes of one echelon.
@@ -132,11 +140,183 @@ struct InterRVND {
    private:
     using Certification = DescentState::Certification;
 
-    /// Reusable descent scratch buffers.
+    /// Reusable descent scratch buffers and pure per-instance route-summary cache.
     std::vector<int> candidates;
     std::vector<int> partners;
     std::vector<InterNeighborhood*> order;
     std::vector<int> proximity;
+
+    struct MaskedPartner {
+        int route;
+        uint8_t mask;
+    };
+
+    /// Core-tier partner-mask bits (`Reinsertion1` and `SwapStar`).
+    static constexpr uint8_t CORE_REINS_FWD = 1u << 0;
+    static constexpr uint8_t CORE_REINS_BWD = 1u << 1;
+    static constexpr uint8_t CORE_SWAPSTAR = 1u << 2;
+    static constexpr uint8_t CORE_ALL = CORE_REINS_FWD | CORE_REINS_BWD | CORE_SWAPSTAR;
+
+    /// Deferred-tier partner-mask bits (`Reinsertion2`, `Reinsertion3`, `Swap13`, `Swap23`, `Swap33`).
+    static constexpr uint8_t LATE_REINS2_FWD = 1u << 0;
+    static constexpr uint8_t LATE_REINS2_BWD = 1u << 1;
+    static constexpr uint8_t LATE_REINS3_FWD = 1u << 2;
+    static constexpr uint8_t LATE_REINS3_BWD = 1u << 3;
+    static constexpr uint8_t LATE_BLOCK3_FWD = 1u << 4;
+    static constexpr uint8_t LATE_BLOCK3_BWD = 1u << 5;
+    static constexpr uint8_t LATE_BLOCK3_BOTH = LATE_BLOCK3_FWD | LATE_BLOCK3_BWD;
+    static constexpr uint8_t LATE_ALL =
+        LATE_REINS2_FWD | LATE_REINS2_BWD | LATE_REINS3_FWD | LATE_REINS3_BWD | LATE_BLOCK3_BOTH;
+
+    std::vector<uint8_t> chainDone;       ///< Per-partner flag: SWAP* exhausted 3-route chain in this explore()
+    std::vector<MaskedPartner> todoCore;  ///< Surviving partners + feasibility/metric mask for core tier
+    std::vector<MaskedPartner> todoLate;  ///< Surviving partners + feasibility/metric mask for deferred tier
+    std::vector<RouteSummary> summaries;  ///< Pure route summaries keyed by `state.routes[i].sig`
+    const EchelonData* summaryData = nullptr;
+    const void* summaryDistances = nullptr;
+    size_t summaryIds = 0;
+
+    /** @brief Invalidate cached route summaries whenever the second-echelon instance changes. */
+    void bindSummaries(const EchelonData& data) {
+        if (this->summaryData == &data && this->summaryDistances == data.distances.data() &&
+            this->summaryIds == data.distances.size()) {
+            return;
+        }
+        this->summaryData = &data;
+        this->summaryDistances = data.distances.data();
+        this->summaryIds = data.distances.size();
+        this->summaries.clear();
+    }
+
+    /** @brief Return the up-to-date `RouteSummary` of customer route `i`, rebuilding only on signature change. */
+    RouteSummary& routeSummary(
+        const EchelonData& data, const EchelonSolution<int>& solution, const DescentState& state, int i
+    ) {
+        if (static_cast<size_t>(i) >= this->summaries.size()) {
+            this->summaries.resize(solution.size());
+        }
+        RouteSummary& entry = this->summaries[i];
+        const uint64_t sig = state.routes[i].sig;
+        const auto& route = solution[i];
+        if (!entry.valid || entry.sig != sig || entry.source != route.source ||
+            entry.size != static_cast<int>(route.size()) || entry.load != route.load()) {
+            entry.build(data, route, sig);
+        }
+        return entry;
+    }
+
+    /**
+     * @brief Build the core-tier surviving partner list and bitmask (`Reinsertion1`, `SwapStar`)
+     *        for metric second-echelon pairs.
+     */
+    void buildCoreMask(
+        const EchelonData& data, const EchelonSolution<int>& solution, const DescentState& state, int r
+    ) {
+        this->todoCore.clear();
+        const bool pivotFeasible = solution[r].isFeasible();
+        RouteSummary* pivot = pivotFeasible ? &this->routeSummary(data, solution, state, r) : nullptr;
+
+        for (const int p : this->partners) {
+            if (!pivotFeasible || !solution[p].isFeasible()) {
+                this->todoCore.push_back({p, CORE_ALL});
+                continue;
+            }
+            RouteSummary& other = this->routeSummary(data, solution, state, p);
+            const uint8_t fwd = RoutePairBounds::singles(data, *pivot, other);
+            const uint8_t bwd = RoutePairBounds::singles(data, other, *pivot);
+
+            uint8_t mask = 0;
+            if ((fwd & RoutePairBounds::SINGLE_RELOC_CAP) != 0) mask |= CORE_REINS_FWD;
+            if ((bwd & RoutePairBounds::SINGLE_RELOC_CAP) != 0) mask |= CORE_REINS_BWD;
+
+            if (((fwd | bwd) & RoutePairBounds::SINGLE_ANY) != 0) {
+                mask |= CORE_SWAPSTAR;
+            } else {
+                pivot->ensureTwo(data);
+                other.ensureTwo(data);
+                const bool a2 = RoutePairBounds::blocks(data, *pivot, other, 2);
+                const bool b2 = RoutePairBounds::blocks(data, other, *pivot, 2);
+                if ((a2 && (b2 || RoutePairBounds::blocks(data, other, *pivot, 1))) ||
+                    (b2 && RoutePairBounds::blocks(data, *pivot, other, 1)) ||
+                    RoutePairBounds::blockedExchangePossible(data, *pivot, other)) {
+                    mask |= CORE_SWAPSTAR;
+                }
+            }
+            if (mask != 0) this->todoCore.push_back({p, mask});
+        }
+    }
+
+    /**
+     * @brief Build the deferred-tier surviving partner list and bitmask
+     *        (`Reinsertion2`, `Reinsertion3`, `Swap13`, `Swap23`, `Swap33`) for metric second-echelon pairs.
+     */
+    void buildDeferredMask(
+        const EchelonData& data, const EchelonSolution<int>& solution, const DescentState& state, int r
+    ) {
+        this->todoLate.clear();
+        const int cap = data.vehicleCapacity;
+        const bool pivotFeasible = solution[r].isFeasible();
+        RouteSummary* pivot = pivotFeasible ? &this->routeSummary(data, solution, state, r) : nullptr;
+
+        for (const int p : this->partners) {
+            if (!pivotFeasible || !solution[p].isFeasible()) {
+                this->todoLate.push_back({p, LATE_ALL});
+                continue;
+            }
+            RouteSummary& other = this->routeSummary(data, solution, state, p);
+            const int slackPivot = cap - pivot->load;
+            const int slackOther = cap - other.load;
+
+            uint8_t mask = 0;
+            if (pivot->size >= 2 && pivot->minLoad[2] <= slackOther) mask |= LATE_REINS2_FWD;
+            if (other.size >= 2 && other.minLoad[2] <= slackPivot) mask |= LATE_REINS2_BWD;
+            if (pivot->size >= 3 && pivot->minLoad[3] <= slackOther) mask |= LATE_REINS3_FWD;
+            if (other.size >= 3 && other.minLoad[3] <= slackPivot) mask |= LATE_REINS3_BWD;
+
+            // Every deferred swap (<1,3>, <2,3>, <3,3>) requires a 3-customer block entering one side.
+            if (pivot->size >= 3) {
+                pivot->ensureThree(data);
+                other.ensureThree(data);
+                if (RoutePairBounds::blocks(data, *pivot, other, 3)) mask |= LATE_BLOCK3_FWD;
+            }
+            if (other.size >= 3) {
+                pivot->ensureThree(data);
+                other.ensureThree(data);
+                if (RoutePairBounds::blocks(data, other, *pivot, 3)) mask |= LATE_BLOCK3_BWD;
+            }
+            if (mask != 0) this->todoLate.push_back({p, mask});
+        }
+    }
+
+    /**
+     * @brief Invoke one second-echelon neighborhood on `(x, y)` while sharing 3-route chain status
+     *        between `InterReinsertionNeigh<1>` and `InterSwapStarNeigh` on metric instances.
+     */
+    bool searchPair(
+        InterNeighborhood* neighborhood,
+        InterNeighborhoodKind kind,
+        const EchelonData& data,
+        const SearchContext& context,
+        EchelonSolution<int>& solution,
+        int partner,
+        size_t x,
+        size_t y,
+        bool reinsExhausted
+    ) {
+        if (data.metricDistances && kind == InterNeighborhoodKind::Reinsertion1) {
+            InterPairContext pairCtx;
+            pairCtx.skipEjectionChain = this->chainDone[partner] != 0;
+            return neighborhood->search(data, context, solution, x, y, pairCtx);
+        }
+        if (data.metricDistances && kind == InterNeighborhoodKind::SwapStar) {
+            InterPairContext pairCtx;
+            pairCtx.skipCycleExit = reinsExhausted;
+            const bool ok = neighborhood->search(data, context, solution, x, y, pairCtx);
+            if (!ok && pairCtx.searchedCycleExit) this->chainDone[partner] = 1;
+            return ok;
+        }
+        return neighborhood->search(data, context, solution, x, y);
+    }
 
     /**
      * @brief Apply intra-route RVND to route `i` unless its current signature is memoized as optimal.
@@ -360,23 +540,138 @@ struct InterRVND {
         this->appendTier(tiers.core, state.lastWin);
         this->appendTier(tiers.deferred, state.lastWin);
 
-        for (InterNeighborhood* neighborhood : this->order) {
-            const bool symmetric = neighborhood->symmetric();
-            for (const int p : this->partners) {
-                if (neighborhood->search(data, context, solution, r, p)) {
-                    a = r;
-                    b = p;
-                } else if (!symmetric && neighborhood->search(data, context, solution, p, r)) {
-                    a = p;
-                    b = r;
-                } else {
-                    continue;
-                }
-                state.lastWin = neighborhood;
-                return true;
+        if constexpr (std::is_same_v<V, int>) {
+            const bool metric = data.metricDistances;
+            if (metric) {
+                this->bindSummaries(data);
+                if (this->summaries.size() < solution.size()) this->summaries.resize(solution.size());
+                this->chainDone.assign(solution.size(), 0);
             }
+
+            bool haveCore = false;
+            bool haveLate = false;
+            bool reinsExhausted = false;
+
+            for (InterNeighborhood* neighborhood : this->order) {
+                const bool symmetric = neighborhood->symmetric();
+                const InterNeighborhoodKind kind = neighborhood->kind();
+
+                const std::vector<MaskedPartner>* maskedList = nullptr;
+                uint8_t fwdBit = 0;
+                uint8_t bwdBit = 0;
+
+                if (metric) {
+                    switch (kind) {
+                        case InterNeighborhoodKind::Reinsertion1:
+                        case InterNeighborhoodKind::SwapStar:
+                            if (!haveCore) {
+                                this->buildCoreMask(data, solution, state, r);
+                                haveCore = true;
+                            }
+                            maskedList = &this->todoCore;
+                            if (kind == InterNeighborhoodKind::Reinsertion1) {
+                                fwdBit = CORE_REINS_FWD;
+                                bwdBit = CORE_REINS_BWD;
+                            } else {
+                                fwdBit = CORE_SWAPSTAR;
+                            }
+                            break;
+                        case InterNeighborhoodKind::Reinsertion2:
+                        case InterNeighborhoodKind::Reinsertion3:
+                        case InterNeighborhoodKind::Swap13:
+                        case InterNeighborhoodKind::Swap23:
+                        case InterNeighborhoodKind::Swap33:
+                            if (!haveLate) {
+                                this->buildDeferredMask(data, solution, state, r);
+                                haveLate = true;
+                            }
+                            maskedList = &this->todoLate;
+                            if (kind == InterNeighborhoodKind::Reinsertion2) {
+                                fwdBit = LATE_REINS2_FWD;
+                                bwdBit = LATE_REINS2_BWD;
+                            } else if (kind == InterNeighborhoodKind::Reinsertion3) {
+                                fwdBit = LATE_REINS3_FWD;
+                                bwdBit = LATE_REINS3_BWD;
+                            } else if (kind == InterNeighborhoodKind::Swap33) {
+                                fwdBit = LATE_BLOCK3_BOTH;
+                            } else {
+                                // Forward Swap<b, 3>(r, p) takes the 3-block from p (enters r);
+                                // backward Swap<b, 3>(p, r) takes the 3-block from r (enters p).
+                                fwdBit = LATE_BLOCK3_BWD;
+                                bwdBit = LATE_BLOCK3_FWD;
+                            }
+                            break;
+                        case InterNeighborhoodKind::Other:
+                            break;
+                    }
+                }
+
+                if (maskedList == nullptr) {
+                    for (const int p : this->partners) {
+                        if (this->searchPair(neighborhood, kind, data, context, solution, p, r, p, reinsExhausted)) {
+                            a = r;
+                            b = p;
+                            state.lastWin = neighborhood;
+                            return true;
+                        }
+                        if (!symmetric &&
+                            this->searchPair(neighborhood, kind, data, context, solution, p, p, r, reinsExhausted)) {
+                            a = p;
+                            b = r;
+                            state.lastWin = neighborhood;
+                            return true;
+                        }
+                    }
+                } else {
+                    for (const MaskedPartner& entry : *maskedList) {
+                        const int p = entry.route;
+                        const uint8_t mask = entry.mask;
+                        const bool tryFwd = (kind == InterNeighborhoodKind::Swap33)
+                                                ? ((mask & LATE_BLOCK3_BOTH) == LATE_BLOCK3_BOTH)
+                                                : ((mask & fwdBit) != 0);
+                        const bool tryBwd = !symmetric && (mask & bwdBit) != 0;
+
+                        if (tryFwd &&
+                            this->searchPair(neighborhood, kind, data, context, solution, p, r, p, reinsExhausted)) {
+                            a = r;
+                            b = p;
+                            state.lastWin = neighborhood;
+                            return true;
+                        }
+                        if (tryBwd &&
+                            this->searchPair(neighborhood, kind, data, context, solution, p, p, r, reinsExhausted)) {
+                            a = p;
+                            b = r;
+                            state.lastWin = neighborhood;
+                            return true;
+                        }
+                    }
+                }
+
+                if (metric && kind == InterNeighborhoodKind::Reinsertion1) {
+                    reinsExhausted = true;
+                }
+            }
+            return false;
+        } else {
+            for (InterNeighborhood* neighborhood : this->order) {
+                const bool symmetric = neighborhood->symmetric();
+                for (const int p : this->partners) {
+                    if (neighborhood->search(data, context, solution, r, p)) {
+                        a = r;
+                        b = p;
+                    } else if (!symmetric && neighborhood->search(data, context, solution, p, r)) {
+                        a = p;
+                        b = r;
+                    } else {
+                        continue;
+                    }
+                    state.lastWin = neighborhood;
+                    return true;
+                }
+            }
+            return false;
         }
-        return false;
     }
 
     /**

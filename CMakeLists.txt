@@ -143,6 +143,7 @@ set(NEIGHBORHOODS
     src/local_search/inter/InterReinsertionNeigh.h
     src/local_search/inter/InterTwoOptNeigh.h
     src/local_search/inter/DescentState.h
+    src/local_search/inter/RoutePairBounds.h
     src/local_search/inter/InterRVND.h
 )
 

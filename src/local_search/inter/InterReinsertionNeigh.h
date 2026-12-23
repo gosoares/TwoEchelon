@@ -95,6 +95,14 @@ struct InterReinsertionNeigh : public InterNeighborhood {
     /** @brief The move is directional (r1 -> r2), so both route orders must be explored. */
     bool symmetric() const override { return false; }
 
+    /** @brief Identify relocation block sizes 1..3 for `InterRVND` route-pair pruning. */
+    InterNeighborhoodKind kind() const override {
+        if constexpr (B == 1) return InterNeighborhoodKind::Reinsertion1;
+        if constexpr (B == 2) return InterNeighborhoodKind::Reinsertion2;
+        if constexpr (B == 3) return InterNeighborhoodKind::Reinsertion3;
+        return InterNeighborhoodKind::Other;
+    }
+
     /**
      * @brief First echelon: plain best-improvement relocation.
      * @param data Echelon data (FE).
@@ -117,16 +125,33 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      * @param r2 Destination route index.
      * @return true if an improving move was applied.
      */
-    bool explore(
-        const EchelonData& data, const SearchContext&, EchelonSolution<int>& sol, size_t r1, size_t r2
+    bool explore(const EchelonData& data, const SearchContext& context, EchelonSolution<int>& sol, size_t r1, size_t r2)
+        const override {
+        InterPairContext empty;
+        return exploreWithContext(data, context, sol, r1, r2, empty);
+    }
+
+    /**
+     * @brief Second echelon with `InterRVND` hints: skips the 3-route ejection chain when SWAP*
+     *        already exhausted it for this route pair in the current `explore()` pass.
+     */
+    bool exploreWithContext(
+        const EchelonData& data,
+        const SearchContext&,
+        EchelonSolution<int>& sol,
+        size_t r1,
+        size_t r2,
+        InterPairContext& pairContext
     ) const override {
         // r1 has too few customers to supply a block of B.
         if (sol[r1].size() < B) return false;
 
         if (relocate(data, sol, r1, r2)) return true;
 
-        // The ejection chain is only tried when no direct relocation improves.
+        // The ejection chain is only tried when no direct relocation improves and SWAP* has not
+        // already exhausted the same 3-route chain for this pair.
         if constexpr (B == 1) {
+            if (pairContext.skipEjectionChain) return false;
             return ejectionChain(data, sol, r1, r2);
         }
 
@@ -211,7 +236,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      */
     bool relocate(const EchelonData& data, EchelonSolution<int>& sol, size_t r1, size_t r2) const {
         const auto &route1 = sol[r1], &route2 = sol[r2];
-        const bool bounded = sol.size() >= MIN_ROUTES_FOR_BOUNDS;
+        const bool bounded = data.metricDistances && sol.size() >= MIN_ROUTES_FOR_BOUNDS;
 
         const int currentViol = route1.costViol.violation + route2.costViol.violation;
         int bestViol = currentViol;
@@ -341,7 +366,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
         double cap
     ) {
         Exit best{cap};
-        const bool bounded = sol.size() >= MIN_ROUTES_FOR_BOUNDS;
+        const bool bounded = data.metricDistances && sol.size() >= MIN_ROUTES_FOR_BOUNDS;
         const double* rowV = data.distances[v.id].data();
         const int maxLoad = data.vehicleCapacity - v.demand;
 
@@ -391,7 +416,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
         ejectees.clear();
         int maxDemandV = 0;
         const int spare = data.vehicleCapacity - route2.load();
-        const bool bounded = sol.size() >= MIN_ROUTES_FOR_BOUNDS;
+        const bool bounded = data.metricDistances && sol.size() >= MIN_ROUTES_FOR_BOUNDS;
 
         for (size_t i = 0; i < route1.size(); ++i) {
             const int u = route1[i];
@@ -401,7 +426,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
 
             // Regardless of which v is ejected, the final length of r2 (serving u) is at least
             // 2 * d(source2, u), so insertU - removalV >= insertionFloor(route2, u, u).
-            if (bounded && insertionFloor(route2, rowU, rowU) - removalU >= -MIN_GAIN) continue;
+            if (bounded && insertionFloor(route2, rowU, rowU) - removalU >= -CHAIN_MIN_GAIN) continue;
 
             // Build the ejection table of r2 lazily, only if at least one u passes the bound.
             if (ejectees.empty()) {
@@ -412,7 +437,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
                     const double bridge = data.distances[prev][next];
                     const double removal = data.distances[prev][v] + data.distances[v][next] - bridge;
                     maxDemandV = std::max(maxDemandV, demand);
-                    ejectees.push_back({v, prev, next, demand, removal, bridge, -MIN_GAIN});
+                    ejectees.push_back({v, prev, next, demand, removal, bridge, -CHAIN_MIN_GAIN});
                 }
             }
 
@@ -457,7 +482,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
 
         // Exit stage: inserting v into r3 adds a non-negative detour, so partial alone must beat
         // the best complete chain. Pricing v in ascending order of partial tightens bestDelta early.
-        double bestDelta = -MIN_GAIN;  // a chain must beat this (negative) delta
+        double bestDelta = -CHAIN_MIN_GAIN;  // a chain must beat this (negative) delta
         size_t bestU = INVALID_INDEX, bestV = 0, bestPosU = 0, bestR3 = 0, bestPosV = 0;
         while (true) {
             size_t j = INVALID_INDEX;

@@ -177,6 +177,14 @@ struct InterSwapNeigh : public InterNeighborhood {
     /** @brief True when swapping (r1, r2) explores the same moves as (r2, r1). */
     bool symmetric() const override { return B1 == B2; }
 
+    /** @brief Identify deferred-tier 3-block swap neighborhoods for `InterRVND` route-pair pruning. */
+    InterNeighborhoodKind kind() const override {
+        if constexpr (B1 == 1 && B2 == 3) return InterNeighborhoodKind::Swap13;
+        if constexpr (B1 == 2 && B2 == 3) return InterNeighborhoodKind::Swap23;
+        if constexpr (B1 == 3 && B2 == 3) return InterNeighborhoodKind::Swap33;
+        return InterNeighborhoodKind::Other;
+    }
+
     /** @brief First-echelon virtual dispatch wrapper. */
     bool explore(
         const EchelonData& data, const SearchContext&, EchelonSolution<FeVertex>& sol, size_t r1, size_t r2

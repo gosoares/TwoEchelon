@@ -9,7 +9,7 @@
 #include <tuple>
 
 #include "algos/SearchStatistics.h"
-#include "algos/sp/SetPartitioning.h"
+#include "algos/sp/SpResult.h"
 #include "data/Route.h"
 #include "data/Solution.h"
 #include "data/Vertex.h"

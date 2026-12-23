@@ -4,7 +4,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
-#include "algos/sp/SetPartitioning.h"
+#include "algos/sp/SpResult.h"
 #include "data/CostViol.h"
 #include "data/Route.h"
 #include "data/RoutePool.h"

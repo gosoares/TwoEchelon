@@ -40,7 +40,7 @@ jobs:
         run: cmake --preset debug -DBUILD_SOLVER=OFF
 
       - name: Build AllTests
-        run: cmake --build --preset test --parallel
+        run: cmake --build --preset test --parallel "$(nproc)"
 
       - name: Verify test discovery and run CTest (ASan/UBSan + leak detection)
         env:

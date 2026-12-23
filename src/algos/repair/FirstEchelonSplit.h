@@ -26,11 +26,12 @@
  * last are full, and the last one stops at a satellite end.
  *
  * Up to MAX_SUBSET_DP active satellites, a dynamic program over satellite subsets (Held & Karp 1962
- * with the chain load-remainder rule) replaces the search over visiting orders: it finds the exact
- * cheapest chains and their orders while ignoring the fleet limit. Above MAX_SUBSET_DP, or when the
- * subset solution exceeds the available fleet, the solver falls back to an order search backed by
- * an incumbent-bounded split: exact enumeration up to MAX_ENUMERATED satellites, or single-start
- * relocate/swap/reversal descent from the best of three deterministic starting orders.
+ * with the chain load-remainder rule) finds the optimal split giant tour under metric distances.
+ * When the unconstrained chain partition exceeds the available fleet, a secondary cover pass layers
+ * the partition by extra vehicles above the minimum fleet bound so the subset DP remains optimal
+ * under binding fleet limits. Above MAX_SUBSET_DP active satellites, the solver uses a single-start
+ * relocate/swap/reversal descent from the best of three deterministic starting orders, backed by an
+ * incumbent-bounded split.
  *
  * The result depends strictly on the demand vector (no cross-call search state), so it is memoised.
  */
@@ -39,7 +40,6 @@ class FirstEchelonSplit {
     /** Routes from the depot, each stop carrying the quantity delivered to that satellite. */
     using Plan = std::vector<std::vector<FeVertex>>;
 
-    static constexpr int MAX_ENUMERATED = 6;
     static constexpr int MAX_SUBSET_DP = 11;
     static constexpr size_t MAX_CACHED_PLANS = 100000;
 
@@ -89,11 +89,16 @@ class FirstEchelonSplit {
     double distance(int from, int to) const { return distances[from * stride + to]; }
 
     // Scratch tables of the subset dynamic program, indexed by the bit mask of a satellite subset
-    std::vector<int> subsetLoad;      ///< total demand of the subset
-    std::vector<double> openChain;    ///< cheapest chain over the subset, per last satellite
-    std::vector<double> closedChain;  ///< cheapest chain over the subset, back at the depot
-    std::vector<double> partition;    ///< cheapest set of chains covering the subset
-    std::vector<unsigned> chosen;     ///< chain of that set holding the lowest-index satellite
+    std::vector<int> subsetLoad;         ///< total demand of the subset
+    std::vector<double> openChain;       ///< cheapest chain over the subset, per last satellite
+    std::vector<double> closedChain;     ///< cheapest chain over the subset, back at the depot
+    std::vector<double> partition;       ///< cheapest set of chains covering the subset (unconstrained)
+    std::vector<unsigned> chosen;        ///< chain of that set holding the lowest-index satellite
+    std::vector<double> fleetPartition;  ///< fleet-constrained cover table indexed by (extraRoutes, subset)
+    std::vector<unsigned> fleetChosen;   ///< chosen chain for each (extraRoutes, subset) state
+
+    /** @brief Ceiling division for non-negative demand and positive capacity. */
+    static int ceilDiv(int value, int divisor) { return (value + divisor - 1) / divisor; }
 
     /** Cheapest way found to serve a tour prefix that ends at a satellite end. */
     struct Label {
@@ -109,9 +114,11 @@ class FirstEchelonSplit {
     /**
      * @brief Build a first-echelon plan for a cache miss.
      *
-     * Compacts active satellites into local indices 1..m, solves exactly by subset DP when
-     * `m <= MAX_SUBSET_DP` and the fleet limit is slack, and otherwise searches over visiting
-     * orders with incumbent-bounded splitting.
+     * Compacts active satellites into local indices 1..m, then dispatches to one of two regimes:
+     * - `m <= MAX_SUBSET_DP`: optimal split giant tour via subset DP (including fleet-constrained
+     *   chain cover whenever the unconstrained optimum exceeds `nbVehicles`).
+     * - `m > MAX_SUBSET_DP`: single-start order descent from the best of three deterministic starts
+     *   backed by incumbent-bounded splitting.
      *
      * @param data First-echelon problem data.
      * @param demands Satellite demand vector, indexed by vertex id.
@@ -142,45 +149,34 @@ class FirstEchelonSplit {
 
         std::vector<int> tour(m);
         for (int i = 0; i < m; ++i) tour[i] = i + 1;
+
+        // Three deterministic starting orders: nearest neighbour, cheapest insertion, decreasing demand
+        std::vector<int> nearest = tour;
+        for (int i = 0, previous = 0; i < m; ++i) {
+            auto next = std::min_element(nearest.begin() + i, nearest.end(), [&](int a, int b) {
+                return distance(previous, a) < distance(previous, b);
+            });
+            std::iter_swap(nearest.begin() + i, next);
+            previous = nearest[i];
+        }
+
+        std::vector<int> bySize = tour;
+        std::stable_sort(bySize.begin(), bySize.end(),
+                         [&](int a, int b) { return quantities[a] > quantities[b]; });
+
+        std::vector<int> inserted = insertionOrder(tour);
+
+        // Descend only from the cheapest starting order
         std::vector<int> bestTour = tour;
         double bestCost = UNBOUNDED;
-
-        if (m <= MAX_ENUMERATED) {
-            do {
-                if (m > 1 && tour.front() > tour.back()) continue;  // mirror image of another tour
-                const double cost = split(capacity, maxRoutes, tour, nullptr, bestCost);
-                if (cost < bestCost) {
-                    bestCost = cost;
-                    bestTour = tour;
-                }
-            } while (std::next_permutation(tour.begin(), tour.end()));
-        } else {
-            // Three deterministic starting orders: nearest neighbour, cheapest insertion, decreasing demand
-            std::vector<int> nearest = tour;
-            for (int i = 0, previous = 0; i < m; ++i) {
-                auto next = std::min_element(nearest.begin() + i, nearest.end(), [&](int a, int b) {
-                    return distance(previous, a) < distance(previous, b);
-                });
-                std::iter_swap(nearest.begin() + i, next);
-                previous = nearest[i];
+        for (const auto* start : {&nearest, &inserted, &bySize}) {
+            const double cost = split(capacity, maxRoutes, *start, nullptr, bestCost);
+            if (cost < bestCost) {
+                bestCost = cost;
+                bestTour = *start;
             }
-
-            std::vector<int> bySize = tour;
-            std::stable_sort(bySize.begin(), bySize.end(),
-                             [&](int a, int b) { return quantities[a] > quantities[b]; });
-
-            std::vector<int> inserted = insertionOrder(tour);
-
-            // Descend only from the cheapest starting order
-            for (const auto* start : {&nearest, &inserted, &bySize}) {
-                const double cost = split(capacity, maxRoutes, *start, nullptr, bestCost);
-                if (cost < bestCost) {
-                    bestCost = cost;
-                    bestTour = *start;
-                }
-            }
-            improve(capacity, maxRoutes, bestTour);
         }
+        improve(capacity, maxRoutes, bestTour);
 
         split(capacity, maxRoutes, bestTour, &plan, UNBOUNDED);
         return plan;
@@ -216,16 +212,18 @@ class FirstEchelonSplit {
     }
 
     /**
-     * @brief Exact chains and visiting orders by dynamic programming over satellite subsets.
+     * @brief Optimal chains and visiting orders by dynamic programming over satellite subsets.
      *
      * Uses Held & Karp (1962) subset recursion with the load-remainder rule of Lee et al. (2006):
      * the spare capacity left in the last vehicle of a chain depends only on the total demand of
-     * the subset it serves, so no load dimension is required.
+     * the subset it serves, so no load dimension is required. When the unconstrained chain partition
+     * exceeds `maxRoutes`, runs a secondary cover pass layered by extra vehicles above
+     * `ceil(totalDemand / capacity)` (at most `m - 2` layers) to find the optimal feasible partition.
      *
      * @param capacity First-echelon vehicle capacity.
      * @param maxRoutes Maximum number of first-echelon vehicles available.
-     * @param plan Output plan filled when the unconstrained optimum respects `maxRoutes`.
-     * @return true if the cheapest chain partition uses at most `maxRoutes` vehicles, false otherwise.
+     * @param plan Output plan filled with the optimal split giant tour respecting `maxRoutes`.
+     * @return true if a feasible partition exists within `maxRoutes`, false otherwise.
      */
     bool solveBySubsets(int capacity, int maxRoutes, Plan& plan) {
         const int m = stride - 1;
@@ -285,16 +283,70 @@ class FirstEchelonSplit {
 
         int routes = 0;
         for (unsigned set = full; set != 0; set ^= chosen[set]) {
-            routes += (subsetLoad[chosen[set]] + capacity - 1) / capacity;
+            routes += ceilDiv(subsetLoad[chosen[set]], capacity);
         }
-        if (routes > maxRoutes) return false;
+
+        std::vector<unsigned> chains;
+        if (routes <= maxRoutes) {
+            for (unsigned set = full; set != 0; set ^= chosen[set]) chains.push_back(chosen[set]);
+        } else {
+            // Fleet limit is binding: layer the chain cover by extra routes above ceil(D(S) / Q).
+            // Because ceil(a/Q) + ceil(b/Q) - ceil((a+b)/Q) is always 0 or 1, at most m - 2 extra
+            // layers are ever needed regardless of how large demands or maxRoutes are.
+            const int minTotalRoutes = ceilDiv(subsetLoad[full], capacity);
+            const int maxExtra = maxRoutes - minTotalRoutes;
+            if (maxExtra < 0) return false;
+
+            const size_t width = static_cast<size_t>(full) + 1;
+            const size_t layers = static_cast<size_t>(maxExtra) + 1;
+            fleetPartition.assign(layers * width, UNBOUNDED);
+            fleetChosen.assign(layers * width, 0u);
+            for (size_t e = 0; e < layers; ++e) fleetPartition[e * width] = 0.0;
+
+            const auto coverFleet = [&](unsigned set) {
+                const unsigned lowest = set & (0u - set);
+                const unsigned others = set ^ lowest;
+                const int setMinRoutes = ceilDiv(subsetLoad[set], capacity);
+                for (unsigned sub = others;; sub = (sub - 1) & others) {
+                    const unsigned chain = sub | lowest;
+                    const unsigned rest = others ^ sub;
+                    const int delta =
+                        ceilDiv(subsetLoad[chain], capacity) + ceilDiv(subsetLoad[rest], capacity) - setMinRoutes;
+                    const double chainCost = closedChain[chain];
+                    for (int e = delta; e <= maxExtra; ++e) {
+                        const double prev = fleetPartition[static_cast<size_t>(e - delta) * width + rest];
+                        if (prev >= UNBOUNDED) continue;
+                        const double value = chainCost + prev;
+                        double& best = fleetPartition[static_cast<size_t>(e) * width + set];
+                        if (value < best) {
+                            best = value;
+                            fleetChosen[static_cast<size_t>(e) * width + set] = chain;
+                        }
+                    }
+                    if (sub == 0) break;
+                }
+            };
+            for (unsigned set = 2; set < full; set += 2) coverFleet(set);
+            coverFleet(full);
+
+            if (fleetPartition[static_cast<size_t>(maxExtra) * width + full] >= UNBOUNDED) return false;
+            for (unsigned set = full, extra = static_cast<unsigned>(maxExtra); set != 0;) {
+                const unsigned chain = fleetChosen[static_cast<size_t>(extra) * width + set];
+                const unsigned rest = set ^ chain;
+                const int delta = ceilDiv(subsetLoad[chain], capacity) + ceilDiv(subsetLoad[rest], capacity) -
+                                  ceilDiv(subsetLoad[set], capacity);
+                chains.push_back(chain);
+                set = rest;
+                extra -= static_cast<unsigned>(delta);
+            }
+        }
 
         // Recover the visiting order inside each chain, walking backwards from its last satellite
         std::vector<int> tour;
         std::vector<int> chainEnds;
-        for (unsigned set = full; set != 0; set ^= chosen[set]) {
+        for (const unsigned chain : chains) {
             const auto begin = static_cast<std::ptrdiff_t>(tour.size());
-            unsigned left = chosen[set];
+            unsigned left = chain;
             int next = 0;  // local index visited after the one being chosen (depot at first)
             while (left != 0) {
                 int last = -1;

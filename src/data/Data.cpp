@@ -137,9 +137,10 @@ Data Data::fromFile(const std::string& path) {
         feVehicleCapacity,  // vehicleCapacity
         feDistances,
         std::vector<int>(nbSatellites + 1, 0),
-        std::ranges::iota_view<int, int>(0, 1),                    // sources
-        std::ranges::iota_view<int, int>(1, nbSatellites + 1),     // destinations
-        ceil(static_cast<double>(sumDemands) / feVehicleCapacity)  // minNbRoutes
+        std::ranges::iota_view<int, int>(0, 1),                     // sources
+        std::ranges::iota_view<int, int>(1, nbSatellites + 1),      // destinations
+        ceil(static_cast<double>(sumDemands) / feVehicleCapacity),  // minNbRoutes
+        true                                                        // Euclidean distances (metric)
     );
 
     // Compute distance matrix for the second echelon: Euclidean distances over all vertices. Row/column 0 (the depot)
@@ -166,9 +167,10 @@ Data Data::fromFile(const std::string& path) {
         seVehicleCapacity,        // vehicleCapacity
         seDistances,
         demands,
-        std::ranges::iota_view<int, int>(1, nbSatellites + 1),           // sources
-        std::ranges::iota_view<int, int>(nbSatellites + 1, nbVertices),  // destinations
-        ceil(static_cast<double>(sumDemands) / seVehicleCapacity)        // minNbRoutes
+        std::ranges::iota_view<int, int>(1, nbSatellites + 1),            // sources
+        std::ranges::iota_view<int, int>(nbSatellites + 1, nbVertices),   // destinations
+        ceil(static_cast<double>(sumDemands) / seVehicleCapacity),        // minNbRoutes
+        true                                                              // Euclidean distances (metric)
     );
 
     return Data(feData, seData);

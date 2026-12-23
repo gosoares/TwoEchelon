@@ -219,6 +219,16 @@ target_include_directories(InterSwapMoveTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(InterSwapMoveTest GTest::gtest_main GTest::gtest spdlog::spdlog)
 gtest_discover_tests(InterSwapMoveTest)
 
+# InterSwapNeigh test
+add_executable(InterSwapNeighTest
+    local_search/inter/InterSwapNeighTest.cpp
+    ../src/data/Data.cpp
+    ../src/data/SearchContext.cpp
+)
+target_include_directories(InterSwapNeighTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(InterSwapNeighTest GTest::gtest_main GTest::gtest spdlog::spdlog)
+gtest_discover_tests(InterSwapNeighTest)
+
 # NewRouteReinsertion tests
 add_executable(NewRouteReinsertionNeighTest
     local_search/intra/NewRouteReinsertionNeighTest.cpp

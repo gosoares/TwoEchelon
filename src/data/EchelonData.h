@@ -37,6 +37,9 @@ struct EchelonData {
 
     const int minNbRoutes;  // min number of routs calculates from customers demands and vehicle capacity
 
+    /** True when `distances` is symmetric and satisfies the triangle inequality (e.g., Euclidean coordinates). */
+    const bool metricDistances;
+
     /** For each destination vertex, contains all other destination vertices sorted by distance */
     const std::vector<std::vector<int>> neighborsByDistance;
 
@@ -50,7 +53,8 @@ struct EchelonData {
         std::vector<int> demands,
         std::ranges::iota_view<int, int> sources,
         std::ranges::iota_view<int, int> destinations,
-        int minNbRoutes = 0
+        int minNbRoutes = 0,
+        bool metricDistances = false
     )
         : nbSources(nbSources)
         , nbDestinations(nbDestinations)
@@ -62,6 +66,7 @@ struct EchelonData {
         , sources(sources)
         , destinations(destinations)
         , minNbRoutes(minNbRoutes)
+        , metricDistances(metricDistances)
         , neighborsByDistance(initNeighborsByDistance(distances, destinations)) {};
 
     /** @brief get distance between two vertices, supports any combination of vertices types */

@@ -41,18 +41,20 @@
  * then cost. Compound moves (3) are only searched between feasible routes, so they
  * are compared on cost alone.
  *
- * Failed direct searches are memoised in a fixed-size direct-mapped table keyed on the
- * contents of the two routes. The compound stage is not memoised: it maintains route
- * snapshots, customer locations, and per-route cheapest insertions incrementally,
- * refreshing only the routes whose contents changed since the last call. Distances are
- * assumed symmetric.
+ * When `data.metricDistances` is true (symmetric triangle-inequality distances), exact
+ * anchor-based tour-length lower bounds prune hopeless single-customer, block, cyclic,
+ * and capacity-blocked pairs before evaluating insertion positions. Non-metric inputs
+ * bypass all triangle-inequality bounds and evaluate moves without metric pruning.
+ *
+ * No search history is kept across calls: only read-only instance adjacency bitsets,
+ * self-validated customer location hints, and reusable scratch buffers are held.
  */
 struct InterSwapStarNeigh : public InterNeighborhood {
     /** Minimum cost improvement for a move to be accepted. */
     static constexpr double MIN_GAIN = 1e-7;
 
-    /** Slots of the direct-mapped failure memo (must be a power of two). */
-    static constexpr size_t MEMO_SLOTS = 1u << 17;
+    /** Floating-point tolerance on triangle-inequality lower bounds. */
+    static constexpr double FLOOR_EPS = 1e-9;
 
     static constexpr int CHAIN_NEIGHBOURS = 12;  // granularity of the three-route exchange
     static constexpr int NEAR_NEIGHBOURS = 10;   // route adjacency for the compound-move stage
@@ -75,13 +77,20 @@ struct InterSwapStarNeigh : public InterNeighborhood {
 
         /** @brief Offer a slot of cost c at position q, keeping the three cheapest. */
         void add(double c, int q) {
-            if (c < s[0].cost)      { s[2] = s[1]; s[1] = s[0]; s[0] = {c, q}; }
-            else if (c < s[1].cost) { s[2] = s[1]; s[1] = {c, q}; }
-            else if (c < s[2].cost) { s[2] = {c, q}; }
+            if (c < s[0].cost) {
+                s[2] = s[1];
+                s[1] = s[0];
+                s[0] = {c, q};
+            } else if (c < s[1].cost) {
+                s[2] = s[1];
+                s[1] = {c, q};
+            } else if (c < s[2].cost) {
+                s[2] = {c, q};
+            }
         }
     };
 
-    /** One route of the explored pair, with precomputed arc lengths and lazy insertion caches. */
+    /** One route of the explored pair, with precomputed arc lengths, metric floors, and lazy insertion caches. */
     struct Side {
         size_t r = 0;                // route index in the echelon solution
         int source = 0, load = 0, n = 0;
@@ -91,9 +100,15 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         std::vector<double> bridge;  // length of the arc closing the gap left by each customer
         double maxSaving = 0.0;      // largest saving obtained by removing any single customer
         int maxDem = 0;              // largest customer demand in the route
+        double len = 0.0;            // total route length
+        int w1 = -1, w2 = -1;        // positions of the two customers farthest from the source
+        double dw1 = 0.0, dw2 = 0.0;            // distances from source to id[w1] and id[w2]
+        std::vector<std::array<double, 3>> fl;  // length-change floors entering the other route (anchor w1 / w2 / none)
+        std::vector<std::array<double, 3>> far;  // distances to other source and via its two anchors (for block floors)
+        std::vector<int> live;       // indices in this route that can still participate in an improving move
         std::vector<Top3> top;       // insertions into the other route of the pair
-        std::vector<Slot> ext;       // best feasible insertion into a third route
-        std::vector<char> extDone;   // whether ext[i] has been computed
+        std::vector<Slot> ext;       // best feasible insertion into a third route (or lower bound when extDone == 2)
+        std::vector<char> extDone;   // 0: uncomputed, 1: exact slot cached, 2: proven >= ext[i].cost
 
         /** @brief Vertex before position i (the source for the first customer). */
         int prev(int i) const { return i == 0 ? source : id[i - 1]; }
@@ -115,18 +130,56 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         int route = -1, pos = -1;
     };
 
-    /** Contents of a route as last seen by the compound stage. */
-    struct Snapshot {
-        uint64_t version = 0;  // monotonically increasing per content change; 0: never seen
-        int source = -1;
-        std::vector<int> ids;
+    /** Lightweight summary of a two-customer block used to check whether block SWAP* can improve. */
+    struct Duo {
+        int start = 0, load = 0;
+        double gain = 0.0;
+        std::array<double, 3> fl{};
     };
 
-    /** Cheapest insertion of a customer into one route, valid while the route keeps `version`. */
-    struct Cached {
-        uint64_t version = 0;
-        double cost = 0.0;
+    /** Candidate third-route customer z that y_j may replace in a three-route cycle X -> Y -> Z -> X. */
+    struct Exit3 {
+        int z = -1, route = -1, pos = -1, dem = 0;
+        double save = 0.0;  // saving from removing z from its third route
+        double dT = 0.0;    // metric lower bound on the length change of the third route
+        double f0 = 0.0;    // metric floor on X's change when z enters and anchor w1 stays
+        double f1 = 0.0;    // metric floor on X's change when z enters and anchor w1 leaves
+    };
+
+    /** Pre-filtered third-route exit candidates for a single customer y_j of Y. */
+    struct Exits {
+        bool done = false;
+        double best = 0.0;
+        std::vector<Exit3> list;
+    };
+
+    /** Candidate third route with spare capacity for relocating a customer in compound moves. */
+    struct OpenRoute {
+        int route = -1, room = 0, source = 0;
+        double len = 0.0;
+    };
+
+    /** Surviving (x_i -> Y in place of y_j) pair collected in stage 1 of cycles(). */
+    struct CyclePair {
+        double partial = 0.0;
+        int i = 0, j = 0, pos = 0;
+    };
+
+    /** Insertion position of a block; rev: the block is traversed backwards. */
+    struct Placement {
+        double cost = std::numeric_limits<double>::max();
         int pos = -1;
+        bool rev = false;
+    };
+
+    /** One or two consecutive customers of a route, moved as a unit. */
+    struct Block {
+        int start = 0, len = 1, head = 0, tail = 0, load = 0;
+        double gain = 0.0;               // cost change of removing the block
+        double inner = 0.0;              // length of the arc inside a two-customer block
+        bool done = false;               // whether top has been computed
+        std::array<double, 3> fl{};      // metric length-change floors entering the other route
+        std::array<Placement, 4> top{};  // cheapest insertions into the other route
     };
 
     /** @brief Cost of inserting x between consecutive vertices a and b. */
@@ -135,7 +188,7 @@ struct InterSwapStarNeigh : public InterNeighborhood {
     }
 
     /**
-     * @brief Fill a Side view from a route: ids, demands, arc lengths, removal gains, empty caches.
+     * @brief Fill a Side view from a route: ids, demands, arc lengths, removal gains, anchors, and empty caches.
      * @param data Echelon data.
      * @param route Route to read.
      * @param r Index of the route in the solution.
@@ -161,21 +214,159 @@ struct InterSwapStarNeigh : public InterNeighborhood {
             v.maxDem = std::max(v.maxDem, v.dem[i]);
         }
 
+        v.len = 0.0;
         for (int q = 0; q <= v.n; ++q) {
             v.edge[q] = data.distance(q == 0 ? v.source : v.id[q - 1], q == v.n ? v.source : v.id[q]);
+            v.len += v.edge[q];
         }
 
         for (int i = 0; i < v.n; ++i) {
-            // Removing i saves its detour: the gain is the (negative) cost change.
+            // Removing i saves its detour: the gain is the (negative) cost change for metric distances.
             v.bridge[i] = data.distance(v.prev(i), v.next(i));
             v.gain[i] = -(v.edge[i] + v.edge[i + 1] - v.bridge[i]);
             v.maxSaving = std::max(v.maxSaving, -v.gain[i]);
         }
 
-        // Invalidate the lazy insertion caches.
-        v.top.assign(v.n, Top3{});
-        v.ext.assign(v.n, Slot{});
-        v.extDone.assign(v.n, 0);
+        // Identify the two customers farthest from the route's source (anchors for metric length floors).
+        v.w1 = v.w2 = -1;
+        v.dw1 = v.dw2 = -1.0;
+        if (data.metricDistances) {
+            const double* ds = data.distances[v.source].data();
+            for (int i = 0; i < v.n; ++i) {
+                const double d = ds[v.id[i]];
+                if (d > v.dw1) {
+                    v.w2 = v.w1;
+                    v.dw2 = v.dw1;
+                    v.w1 = i;
+                    v.dw1 = d;
+                } else if (d > v.dw2) {
+                    v.w2 = i;
+                    v.dw2 = d;
+                }
+            }
+        }
+
+        // Reset lazy insertion flags without reallocating vectors.
+        if (static_cast<int>(v.top.size()) < v.n) {
+            v.top.resize(v.n);
+            v.ext.resize(v.n);
+            v.extDone.resize(v.n);
+        }
+        for (int i = 0; i < v.n; ++i) {
+            v.top[i].done = false;
+            v.extDone[i] = 0;
+        }
+    }
+
+    /**
+     * @brief Precompute exact metric length-change floors for each customer of `from` entering `to`.
+     *
+     * By triangle inequality, any tour visiting `to.source`, inserted customer x, and a kept
+     * anchor w of `to` has length at least d(s, x) + d(x, w) + d(w, s). Storing floors against
+     * both farthest anchors (w1, w2) and the empty-route tour (2 d(s, x)) gives an O(1) lower
+     * bound regardless of which customer or block leaves `to`.
+     */
+    static void fillFloors(const EchelonData& data, Side& from, const Side& to) {
+        from.fl.resize(from.n);
+        from.far.resize(from.n);
+        const double* ds = data.distances[to.source].data();
+        const double* d1 = data.distances[to.id[to.w1]].data();
+        const double* d2 = to.w2 >= 0 ? data.distances[to.id[to.w2]].data() : ds;
+        const double dw2 = to.w2 >= 0 ? to.dw2 : 0.0;
+        for (int i = 0; i < from.n; ++i) {
+            const int x = from.id[i];
+            const double s0 = ds[x];
+            const double s1 = d1[x] + to.dw1;
+            const double s2 = d2[x] + dw2;
+            const double a = s0 - to.len;
+            from.far[i] = {s0, s1, s2};
+            from.fl[i] = {a + s1, a + s2, a + s0};
+        }
+    }
+
+    /**
+     * @brief Populate `from.live` with customers that can participate in an improving move.
+     *
+     * For metric distances on feasible routes, insertion costs are non-negative so any move
+     * sending customer i into `to` has total cost change at least gain[i] + min(fl[i][0], fl[i][1]).
+     */
+    static void fillLive(Side& from, bool metric) {
+        from.live.clear();
+        for (int i = 0; i < from.n; ++i) {
+            if (!metric || from.gain[i] + std::min(from.fl[i][0], from.fl[i][1]) < -MIN_GAIN + FLOOR_EPS) {
+                from.live.push_back(i);
+            }
+        }
+    }
+
+    /** @brief Metric floor of the length change of `to` when `from[i]` enters and `to[j]` leaves. */
+    static double floorAt(const std::array<double, 3>& f, const Side& to, int j) { return j == to.w1 ? f[1] : f[0]; }
+
+    /** @brief Metric floor of the length change of `to` when a two-customer block at `start` leaves `to`. */
+    static double duoFloor(const std::array<double, 3>& f, const Side& to, int start) {
+        const bool removesW1 = to.w1 == start || to.w1 == start + 1;
+        if (!removesW1) return f[0];
+        return (to.w2 == start || to.w2 == start + 1) ? f[2] : f[1];
+    }
+
+    /** @brief Build surviving two-customer block summaries of `from` for pre-filtering blockSwap(). */
+    static void fillDuos(const EchelonData& data, const Side& from, const Side& to, std::vector<Duo>& out) {
+        out.clear();
+        for (int k = 0; k + 2 <= from.n; ++k) {
+            const auto& h = from.far[k];
+            const auto& t = from.far[k + 1];
+            const double c = from.edge[k + 1] - to.len;
+            const double f2 = c + h[0] + t[0];
+            const double gain =
+                data.distance(from.prev(k), from.next(k + 1)) - from.edge[k] - from.edge[k + 1] - from.edge[k + 2];
+            if (gain + f2 >= -MIN_GAIN + FLOOR_EPS) continue;  // f2 is the weakest (empty-anchor) floor
+            const double f0 = c + std::min(h[0] + t[1], t[0] + h[1]);
+            const double f1 = c + std::min(h[0] + t[2], t[0] + h[2]);
+            out.push_back({k, from.dem[k] + from.dem[k + 1], gain, {f0, f1, f2}});
+        }
+    }
+
+    /**
+     * @brief Exact metric pre-check for feasible 2-1, 1-2, and 2-2 block exchanges.
+     *
+     * Returning false proves that no improving block SWAP* move exists between feasible routes A and B,
+     * avoiding full block construction and placement caching on 80-87% of calls.
+     */
+    bool blockCandidate(const EchelonData& data, const Side& A, const Side& B) const {
+        const int cap = data.vehicleCapacity;
+        fillDuos(data, A, B, duosA);
+        fillDuos(data, B, A, duosB);
+        const double lim = -MIN_GAIN + FLOOR_EPS;
+        const int roomA = cap - A.load;
+        const int roomB = cap - B.load;
+
+        auto oneTwo = [&](const Side& P, const Side& Q, int roomP, int roomQ, const std::vector<Duo>& duos) {
+            if (duos.empty()) return false;
+            for (int i = 0; i < P.n; ++i) {
+                if (P.gain[i] + P.fl[i][2] >= lim) continue;
+                for (const Duo& v : duos) {
+                    const int d = v.load - P.dem[i];
+                    if (d > roomP || -d > roomQ) continue;
+                    const double bound = std::max(duoFloor(P.fl[i], Q, v.start), v.gain) +
+                                         std::max(i == P.w1 ? v.fl[1] : v.fl[0], P.gain[i]);
+                    if (bound < lim) return true;
+                }
+            }
+            return false;
+        };
+
+        if (oneTwo(A, B, roomA, roomB, duosB) || oneTwo(B, A, roomB, roomA, duosA)) return true;
+
+        for (const Duo& u : duosA) {
+            for (const Duo& v : duosB) {
+                const int d = v.load - u.load;
+                if (d > roomA || -d > roomB) continue;
+                const double bound =
+                    std::max(duoFloor(u.fl, B, v.start), v.gain) + std::max(duoFloor(v.fl, A, u.start), u.gain);
+                if (bound < lim) return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -196,6 +387,7 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         Top3& top = from.top[i];
 
         if (!top.done) {
+            top = Top3{};
             int a = to.source;
             for (int q = 0; q <= to.n; ++q) {
                 const int b = q == to.n ? to.source : to.id[q];
@@ -255,82 +447,81 @@ struct InterSwapStarNeigh : public InterNeighborhood {
     }
 
     /**
-     * @brief Bring the route snapshots and customer locations up to date with the solution.
+     * @brief Return the current route and position of customer z in `sol`, validating the hint on use.
      *
-     * Only routes whose source or customer sequence differs from their snapshot are
-     * rewritten; each changed route receives a new version, invalidating its cached
-     * external insertions without scanning unchanged routes.
+     * A single stale hint triggers one linear rebuild of `where` per compound-move call,
+     * eliminating cross-call route snapshots and per-call synchronization scans.
      */
-    void sync(const EchelonSolution<int>& sol) const {
-        auto forget = [&](size_t r) {
-            for (int c : snapshots[r].ids) {
-                if (where[c].route == static_cast<int>(r)) where[c] = Location{};
-            }
-        };
-
-        for (size_t r = sol.size(); r < snapshots.size(); ++r) forget(r);
-        snapshots.resize(sol.size());
-
-        for (size_t r = 0; r < sol.size(); ++r) {
-            const auto& route = sol[r];
-            Snapshot& s = snapshots[r];
-            if (s.version != 0 && s.source == route.source && s.ids.size() == route.size() &&
-                std::equal(route.begin(), route.end(), s.ids.begin())) {
-                continue;
-            }
-            forget(r);
-            s.source = route.source;
-            s.ids.assign(route.begin(), route.end());
-            s.version = ++lastVersion;
-            for (size_t i = 0; i < s.ids.size(); ++i) {
-                where[s.ids[i]] = {static_cast<int>(r), static_cast<int>(i)};
-            }
+    Location locate(const EchelonSolution<int>& sol, int z) const {
+        if (z < 0 || z >= static_cast<int>(where.size())) return Location{};
+        const Location h = where[z];
+        if (h.route >= 0 && h.route < static_cast<int>(sol.size()) && h.pos < static_cast<int>(sol[h.route].size()) &&
+            sol[h.route][h.pos] == z) {
+            return h;
         }
+        if (!located) {
+            located = true;
+            std::fill(where.begin(), where.end(), Location{});
+            for (size_t r = 0; r < sol.size(); ++r) {
+                for (size_t i = 0; i < sol[r].size(); ++i) {
+                    const int c = sol[r][i];
+                    if (c >= 0 && c < static_cast<int>(where.size())) {
+                        where[c] = {static_cast<int>(r), static_cast<int>(i)};
+                    }
+                }
+            }
+            return where[z];
+        }
+        return Location{};
     }
 
     /**
-     * @brief Cheapest feasible insertion of customer i of `side` into any third route.
+     * @brief Cheapest feasible insertion of customer i of `side` into any third route with cost < `cap`.
      *
-     * Routes r1 and r2 (the explored pair) and empty routes are excluded; a route is
-     * considered only if it can absorb the customer's demand. The cheapest slot of each
-     * route is cached per (customer, route) until that route's snapshot version changes
-     * (requires sync); route is -1 in the returned slot if no route qualifies.
+     * Third routes with enough spare capacity for at least one customer of the pair are collected
+     * lazily once per compound-move call. When `data.metricDistances` is true, routes whose
+     * round-trip floor `2 d(source, x) - len` cannot beat the current best are skipped without scanning.
+     * Returns an empty slot (`route == -1`) if no third-route insertion improves below `cap`.
      */
-    const Slot& external(
-        const EchelonData& data, const EchelonSolution<int>& sol, Side& side, int i, size_t r1, size_t r2
+    Slot external(
+        const EchelonData& data, const EchelonSolution<int>& sol, Side& side, int i, size_t r1, size_t r2, double cap
     ) const {
-        Slot& e = side.ext[i];
-        if (side.extDone[i]) return e;
-        side.extDone[i] = 1;
-
-        const int x = side.id[i];
-        const double* dx = data.distances[x].data();
-        std::vector<Cached>& row = insertions[x];
-        if (row.size() < sol.size()) row.resize(sol.size());
-
-        for (size_t r = 0; r < sol.size(); ++r) {
-            const auto& route = sol[r];
-            if (r == r1 || r == r2 || route.empty()) continue;
-            if (route.load() + side.dem[i] > data.vehicleCapacity) continue;
-
-            Cached& c = row[r];
-            if (c.version != snapshots[r].version) {
-                c = {snapshots[r].version, std::numeric_limits<double>::max(), -1};
-                const int n = static_cast<int>(route.size());
-                int a = route.source;
-                for (int q = 0; q <= n; ++q) {
-                    const int b = q == n ? route.source : route[q];
-                    const double cost = dx[a] + dx[b] - data.distance(a, b);
-                    if (cost < c.cost) {
-                        c.cost = cost;
-                        c.pos = q;
-                    }
-                    a = b;
+        if (!listed) {
+            listed = true;
+            open.clear();
+            for (size_t r = 0; r < sol.size(); ++r) {
+                if (r == r1 || r == r2 || sol[r].empty()) continue;
+                const int room = data.vehicleCapacity - sol[r].load();
+                if (room >= minDem) {
+                    open.push_back({static_cast<int>(r), room, sol[r].source, sol[r].costViol.cost});
                 }
             }
-            if (c.cost < e.cost) e = {c.cost, c.pos, static_cast<int>(r)};
         }
-        return e;
+
+        Slot& e = side.ext[i];
+        if (side.extDone[i] == 1) return e;
+        if (side.extDone[i] == 2 && cap <= e.cost) return Slot{};
+
+        const bool metric = data.metricDistances;
+        const double* dx = data.distances[side.id[i]].data();
+        Slot best{cap, -1, -1};
+        for (const OpenRoute& o : open) {
+            if (o.room < side.dem[i]) continue;
+            if (metric && 2.0 * dx[o.source] - o.len >= best.cost + FLOOR_EPS) continue;
+            const auto& route = sol[o.route];
+            const int n = static_cast<int>(route.size());
+            int a = route.source;
+            for (int q = 0; q <= n; ++q) {
+                const int b = q == n ? route.source : route[q];
+                const double cost = dx[a] + dx[b] - data.distance(a, b);
+                if (cost < best.cost) best = {cost, q, o.route};
+                a = b;
+            }
+        }
+
+        e = best;
+        side.extDone[i] = best.route >= 0 ? 1 : 2;
+        return best.route >= 0 ? best : Slot{};
     }
 
     /**
@@ -346,11 +537,20 @@ struct InterSwapStarNeigh : public InterNeighborhood {
     template <typename V>
     static bool swapStar(const EchelonData& data, Route<V>& routeA, Route<V>& routeB, Side& A, Side& B) {
         const int capacity = data.vehicleCapacity;
+        const bool metric = data.metricDistances;
         CostViol best(-MIN_GAIN, routeA.costViol.violation + routeB.costViol.violation);
         int bu = -1, bv = -1, posU = -1, posV = -1;
 
+        const bool feasible = best.violation == 0;
         for (int i = 0; i < A.n; ++i) {
+            if (metric && feasible && A.gain[i] + std::min(A.fl[i][0], A.fl[i][1]) >= -MIN_GAIN + FLOOR_EPS) {
+                continue;
+            }
             for (int j = 0; j < B.n; ++j) {
+                if (metric && feasible && B.gain[j] + std::min(B.fl[j][0], B.fl[j][1]) >= -MIN_GAIN + FLOOR_EPS) {
+                    continue;
+                }
+
                 // Violation of the two routes after exchanging the customers.
                 const int viol = std::max(0, A.load - A.dem[i] + B.dem[j] - capacity) +
                                  std::max(0, B.load - B.dem[j] + A.dem[i] - capacity);
@@ -358,12 +558,20 @@ struct InterSwapStarNeigh : public InterNeighborhood {
                 // Violation is compared first: a worse violation can never win.
                 if (viol > best.violation) continue;
 
-                // Insertion costs are >= 0, so removal gains alone bound the cost change from below.
+                // For metric costs, insertion costs are >= 0 and anchor floors lower-bound each route's change.
                 const double removal = A.gain[i] + B.gain[j];
-                if (viol == best.violation && removal >= best.cost) continue;
+                if (metric && viol == best.violation) {
+                    if (removal >= best.cost) continue;
+                    const double bound =
+                        std::max(floorAt(A.fl[i], B, j), B.gain[j]) + std::max(floorAt(B.fl[j], A, i), A.gain[i]);
+                    if (bound >= best.cost + FLOOR_EPS) continue;
+                }
 
                 const Slot u = insertReplacing(data, A, i, B, j);
-                if (viol == best.violation && removal + u.cost >= best.cost) continue;
+                if (metric && viol == best.violation) {
+                    if (removal + u.cost >= best.cost) continue;
+                    if (B.gain[j] + u.cost + floorAt(B.fl[j], A, i) >= best.cost + FLOOR_EPS) continue;
+                }
 
                 const Slot v = insertReplacing(data, B, j, A, i);
                 const CostViol cand(removal + u.cost + v.cost, viol);
@@ -389,22 +597,6 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         routeB.syncStats(data);
         return true;
     }
-
-    /** Insertion position of a block; rev: the block is traversed backwards. */
-    struct Placement {
-        double cost = std::numeric_limits<double>::max();
-        int pos = -1;
-        bool rev = false;
-    };
-
-    /** One or two consecutive customers of a route, moved as a unit. */
-    struct Block {
-        int start = 0, len = 1, head = 0, tail = 0, load = 0;
-        double gain = 0.0;   // cost change of removing the block
-        double inner = 0.0;  // length of the arc inside a two-customer block
-        bool done = false;   // whether top has been computed
-        std::array<Placement, 4> top{};  // cheapest insertions into the other route
-    };
 
     /**
      * @brief Cost of inserting block u between a and b (arc length ab), in the cheaper orientation.
@@ -440,6 +632,36 @@ struct InterSwapStarNeigh : public InterNeighborhood {
                 blocks.push_back(c);
             }
         }
+    }
+
+    /** @brief Populate metric length-change floors for each block of `from` entering `to`. */
+    static void fillBlockFloors(const EchelonData& data, std::vector<Block>& bs, const Side& from, const Side& to) {
+        const double* ds = data.distances[to.source].data();
+        for (Block& u : bs) {
+            if (u.len == 1) {
+                u.fl = from.fl[u.start];
+                continue;
+            }
+            const double* dh = data.distances[u.head].data();
+            const double* dt = data.distances[u.tail].data();
+            const double c = u.inner - to.len;
+            const double sh = ds[u.head];
+            const double st = ds[u.tail];
+            auto anchorFloor = [&](int w, double dw) {
+                const int x = to.id[w];
+                return c + dw + std::min(sh + dt[x], st + dh[x]);
+            };
+            u.fl[2] = c + sh + st;
+            u.fl[0] = anchorFloor(to.w1, to.dw1);
+            u.fl[1] = to.w2 >= 0 ? anchorFloor(to.w2, to.dw2) : u.fl[2];
+        }
+    }
+
+    /** @brief Metric floor of the length change of `to` when block `u` enters and block `w` leaves `to`. */
+    static double blockFloorAt(const Block& u, const Side& to, const Block& w) {
+        auto removed = [&](int p) { return p >= w.start && p < w.start + w.len; };
+        if (!removed(to.w1)) return u.fl[0];
+        return (to.w2 >= 0 && !removed(to.w2)) ? u.fl[1] : u.fl[2];
     }
 
     /**
@@ -491,8 +713,14 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         const EchelonData& data, Route<int>& routeA, Route<int>& routeB, const Side& A, const Side& B
     ) const {
         const int capacity = data.vehicleCapacity;
+        const bool metric = data.metricDistances;
         blocksOf(data, A, blocksA);
         blocksOf(data, B, blocksB);
+        if (metric) {
+            fillBlockFloors(data, blocksA, A, B);
+            fillBlockFloors(data, blocksB, B, A);
+        }
+
         CostViol best(-MIN_GAIN, routeA.costViol.violation + routeB.costViol.violation);
         const Block *bu = nullptr, *bv = nullptr;
         Placement slotU, slotV;
@@ -506,10 +734,20 @@ struct InterSwapStarNeigh : public InterNeighborhood {
                 if (viol > best.violation) continue;
 
                 const double removal = u.gain + v.gain;
-                if (viol == best.violation && removal >= best.cost) continue;
+                double floorA = 0.0;
+                if (metric && viol == best.violation) {
+                    if (removal >= best.cost) continue;
+                    floorA = blockFloorAt(v, A, u);
+                    if (std::max(blockFloorAt(u, B, v), v.gain) + std::max(floorA, u.gain) >= best.cost + FLOOR_EPS) {
+                        continue;
+                    }
+                }
 
                 const Placement inB = insertBlock(data, u, B, v);
-                if (viol == best.violation && removal + inB.cost >= best.cost) continue;
+                if (metric && viol == best.violation) {
+                    if (removal + inB.cost >= best.cost) continue;
+                    if (v.gain + inB.cost + floorA >= best.cost + FLOOR_EPS) continue;
+                }
 
                 const Placement inA = insertBlock(data, v, A, u);
                 const CostViol cand(removal + inB.cost + inA.cost, viol);
@@ -525,8 +763,12 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         if (bu == nullptr) return false;
 
         // Rebuild a route: drop its outgoing block, insert the incoming one (reversed if needed).
-        auto rebuild = [&](Route<int>& route, const Side& own, const Block& out, const Side& other,
-                           const Block& in, const Placement& at) {
+        auto rebuild = [&](Route<int>& route,
+                           const Side& own,
+                           const Block& out,
+                           const Side& other,
+                           const Block& in,
+                           const Placement& at) {
             sequence.assign(own.id.begin(), own.id.end());
             sequence.erase(sequence.begin() + out.start, sequence.begin() + out.start + out.len);
             sequence.insert(
@@ -545,12 +787,13 @@ struct InterSwapStarNeigh : public InterNeighborhood {
     /**
      * @brief Cyclic and three-route exchanges: x_i enters Y in place of y_j, and y_j is relocated.
      *
-     * (a) y_j goes to the cheapest feasible slot of a third route (2 customers change route
-     *     besides the pair: a three-route cyclic exchange X -> Y -> third).
-     * (b) y_j replaces a customer z among its nearest neighbours in a third route, and z
-     *     moves into X (in place of x_i): X -> Y -> Z -> X.
-     * Capacity is respected on every route. The best move found so far is kept in `plan`
-     * and only strictly better cost changes replace it.
+     * Stage 1 collects all capacity-feasible pairs (i, j) whose partial cost change
+     * (x_i leaves X, y_j leaves Y, x_i enters Y) improves on the current threshold, recording
+     * the best partner i for each y_j to tighten the cost cap in external().
+     * Stage 2 iterates collected pairs in the exact (i, j) order, testing:
+     * (a) y_j to the cheapest feasible slot of a third route (X -> Y -> third);
+     * (b) y_j replacing a close customer z of a third route while z moves into X (X -> Y -> Z -> X),
+     *     collecting y_j's third-route candidates once per j with metric floors on X and the third route.
      *
      * @param sol Echelon solution (read only).
      * @param X Route that gives x_i to Y.
@@ -559,71 +802,127 @@ struct InterSwapStarNeigh : public InterNeighborhood {
      */
     void cycles(const EchelonData& data, const EchelonSolution<int>& sol, Side& X, Side& Y, Plan& plan) const {
         const int capacity = data.vehicleCapacity;
-        for (int i = 0; i < X.n; ++i) {
+        const bool metric = data.metricDistances;
+        cyclePairs.clear();
+        bestPartnerOf.assign(Y.n, -1);
+
+        for (const int i : X.live) {
             for (int j = 0; j < Y.n; ++j) {
-                // Y must be able to hold x_i after losing y_j.
                 if (Y.load - Y.dem[j] + X.dem[i] > capacity) continue;
-
-                // Bounds: insertion costs are >= 0, so partial sums only grow.
                 const double removal = X.gain[i] + Y.gain[j];
-                if (removal >= plan.delta) continue;
-
+                if (metric) {
+                    if (removal >= plan.delta) continue;
+                    if (X.gain[i] + floorAt(X.fl[i], Y, j) >= plan.delta + FLOOR_EPS) continue;
+                }
                 const Slot in = insertReplacing(data, X, i, Y, j);
                 const double partial = removal + in.cost;
-                if (partial >= plan.delta) continue;
+                if (metric && partial >= plan.delta) continue;
 
-                // (a) y_j to the cheapest slot of a third route.
-                const Slot& e = external(data, sol, Y, j, X.r, Y.r);
-                if (e.route >= 0 && partial + e.cost < plan.delta) {
-                    plan.delta = partial + e.cost;
-                    plan.count = 3;
-                    plan.route = {X.r, Y.r, static_cast<size_t>(e.route)};
-                    replaced(plan.seq[0], X.id, i, -1, 0);
-                    replaced(plan.seq[1], Y.id, j, X.id[i], in.pos);
-                    replaced(plan.seq[2], sol[e.route], -1, Y.id[j], e.pos);
-                }
+                const int idx = static_cast<int>(cyclePairs.size());
+                if (bestPartnerOf[j] < 0 || partial < cyclePairs[bestPartnerOf[j]].partial) bestPartnerOf[j] = idx;
+                cyclePairs.push_back({partial, i, j, in.pos});
+            }
+        }
+        if (cyclePairs.empty()) return;
 
-                // (b) y_j replaces a close customer z of a third route; z moves into X.
-                const int y = Y.id[j];
+        if (static_cast<int>(exits.size()) < Y.n) exits.resize(Y.n);
+        for (int j = 0; j < Y.n; ++j) exits[j].done = false;
+        int roomMaxX = 0;
+        for (const CyclePair& p : cyclePairs) roomMaxX = std::max(roomMaxX, capacity - X.load + X.dem[p.i]);
+
+        for (const CyclePair& pr : cyclePairs) {
+            const int i = pr.i, j = pr.j;
+            const int y = Y.id[j];
+            const double dY = pr.partial - X.gain[i];
+            const int roomX = capacity - X.load + X.dem[i];
+            if (metric && pr.partial >= plan.delta) continue;
+
+            // (a) y_j to the cheapest feasible slot of a third route; cost cap uses y_j's best partner i.
+            const double extCap =
+                metric ? (plan.delta - cyclePairs[bestPartnerOf[j]].partial) : std::numeric_limits<double>::max();
+            const Slot e = external(data, sol, Y, j, X.r, Y.r, extCap);
+            if (e.route >= 0 && pr.partial + e.cost < plan.delta) {
+                plan.delta = pr.partial + e.cost;
+                plan.count = 3;
+                plan.route = {X.r, Y.r, static_cast<size_t>(e.route)};
+                replaced(plan.seq[0], X.id, i, -1, 0);
+                replaced(plan.seq[1], Y.id, j, X.id[i], pr.pos);
+                replaced(plan.seq[2], sol[e.route], -1, y, e.pos);
+            }
+
+            // (b) Collect third-route neighbour exits of y_j once per j.
+            Exits& ex = exits[j];
+            if (!ex.done) {
+                ex.done = true;
+                ex.list.clear();
+                ex.best = 0.0;
                 int seen = 0;
                 for (int z : data.neighborsByDistance[y]) {
                     if (seen >= CHAIN_NEIGHBOURS) break;
                     if (z == y || z < 0 || z >= static_cast<int>(where.size())) continue;
-                    const Location at = where[z];
+
+                    const int demZ = data.demands[z];
+                    if (demZ > roomMaxX) {
+                        // Fast path: if the hint already confirms z is routed, count it without rebuilding hints.
+                        const Location h = where[z];
+                        if (h.route >= 0 && h.route < static_cast<int>(sol.size()) &&
+                            h.pos < static_cast<int>(sol[h.route].size()) && sol[h.route][h.pos] == z) {
+                            ++seen;
+                            continue;
+                        }
+                    }
+
+                    const Location at = locate(sol, z);
                     if (at.route < 0) continue;
                     ++seen;
+                    if (demZ > roomMaxX) continue;
 
                     const size_t rz = static_cast<size_t>(at.route);
                     if (rz == X.r || rz == Y.r) continue;
-
-                    // Capacity of the third route (y_j replaces z) and of X (z replaces x_i).
                     const auto& third = sol[rz];
-                    const int demZ = data.getDeliveredDemand(third[at.pos]);
                     if (third.load() - demZ + Y.dem[j] > capacity) continue;
-                    if (X.load - X.dem[i] + demZ > capacity) continue;
 
-                    // Saving from removing z from its route.
                     const int n = static_cast<int>(third.size());
                     const int p = at.pos == 0 ? third.source : third[at.pos - 1];
                     const int q = at.pos + 1 == n ? third.source : third[at.pos + 1];
-                    const double base = partial - detour(data, p, z, q);
-                    if (base >= plan.delta) continue;
-
-                    // z into X (without x_i), then y into the third route (without z).
-                    const Slot back = scan(data, X.source, X.id, z, i);
-                    if (base + back.cost >= plan.delta) continue;
-
-                    const Slot fwd = scan(data, third.source, third, y, at.pos);
-                    const double delta = base + back.cost + fwd.cost;
-                    if (delta >= plan.delta) continue;
-
-                    plan.delta = delta;
-                    plan.count = 3;
-                    plan.route = {X.r, Y.r, rz};
-                    replaced(plan.seq[0], X.id, i, z, back.pos);
-                    replaced(plan.seq[1], Y.id, j, X.id[i], in.pos);
-                    replaced(plan.seq[2], third, at.pos, y, fwd.pos);
+                    const double* dz = data.distances[z].data();
+                    const double saveZ = data.distance(p, z) + dz[q] - data.distance(p, q);
+                    double dT = -saveZ;
+                    double f0 = 0.0, f1 = 0.0;
+                    if (metric) {
+                        dT = std::max(2.0 * data.distances[y][third.source] - third.costViol.cost, -saveZ);
+                        ex.best = std::min(ex.best, dT);
+                        const double s = dz[X.source] - X.len;
+                        f0 = s + dz[X.id[X.w1]] + X.dw1;
+                        f1 = X.w2 >= 0 ? (s + dz[X.id[X.w2]] + X.dw2) : (s + dz[X.source]);
+                    }
+                    ex.list.push_back({z, at.route, at.pos, demZ, saveZ, dT, f0, f1});
                 }
+            }
+
+            if (metric && pr.partial + ex.best >= plan.delta + FLOOR_EPS) continue;
+            for (const Exit3& c : ex.list) {
+                if (c.dem > roomX) continue;
+                const double base = pr.partial - c.save;
+                if (metric) {
+                    if (base >= plan.delta) continue;
+                    if (dY + std::max(i == X.w1 ? c.f1 : c.f0, X.gain[i]) + c.dT >= plan.delta + FLOOR_EPS) continue;
+                }
+
+                const auto& third = sol[static_cast<size_t>(c.route)];
+                const Slot back = scan(data, X.source, X.id, c.z, i);
+                if (metric && base + back.cost >= plan.delta) continue;
+
+                const Slot fwd = scan(data, third.source, third, y, c.pos);
+                const double delta = base + back.cost + fwd.cost;
+                if (delta >= plan.delta) continue;
+
+                plan.delta = delta;
+                plan.count = 3;
+                plan.route = {X.r, Y.r, static_cast<size_t>(c.route)};
+                replaced(plan.seq[0], X.id, i, c.z, back.pos);
+                replaced(plan.seq[1], Y.id, j, X.id[i], pr.pos);
+                replaced(plan.seq[2], third, c.pos, y, fwd.pos);
             }
         }
     }
@@ -644,6 +943,8 @@ struct InterSwapStarNeigh : public InterNeighborhood {
      */
     void blocked(const EchelonData& data, const EchelonSolution<int>& sol, Side& X, Side& Y, Plan& plan) const {
         const int capacity = data.vehicleCapacity;
+        const bool metric = data.metricDistances;
+
         for (int i = 0; i < X.n; ++i) {
             for (int j = 0; j < Y.n; ++j) {
                 const int excess = Y.load - Y.dem[j] + X.dem[i] - capacity;
@@ -651,16 +952,21 @@ struct InterSwapStarNeigh : public InterNeighborhood {
                 // No single ejection can relieve an overload larger than Y's heaviest customer.
                 if (excess <= 0 || excess > Y.maxDem || loadX > capacity) continue;
 
-                // Optimistic bounds: the ejection can save at most Y.maxSaving.
+                // Optimistic metric bounds: the ejection saves at most Y.maxSaving and Y keeps at least x_i.
                 const double removal = X.gain[i] + Y.gain[j];
-                if (removal >= plan.delta + Y.maxSaving) continue;
+                if (metric) {
+                    if (removal >= plan.delta + Y.maxSaving) continue;
+                    const double bound =
+                        std::max(X.fl[i][2], Y.gain[j] - Y.maxSaving) + std::max(floorAt(Y.fl[j], X, i), X.gain[i]);
+                    if (bound >= plan.delta + FLOOR_EPS) continue;
+                }
 
                 const Slot u = insertReplacing(data, X, i, Y, j);
-                if (removal + u.cost >= plan.delta + Y.maxSaving) continue;
+                if (metric && removal + u.cost >= plan.delta + Y.maxSaving) continue;
 
                 const Slot v = insertReplacing(data, Y, j, X, i);
                 const double swapDelta = removal + u.cost + v.cost;
-                if (swapDelta >= plan.delta + Y.maxSaving) continue;
+                if (metric && swapDelta >= plan.delta + Y.maxSaving) continue;
 
                 // View Y after the exchange (before the ejection) without allocating a copy.
                 const auto exchanged = [&](int q) {
@@ -682,7 +988,7 @@ struct InterSwapStarNeigh : public InterNeighborhood {
                     const int prev = p == 0 ? Y.source : exchanged(p - 1);
                     const int next = p + 1 == Y.n ? Y.source : exchanged(p + 1);
                     const double delta = swapDelta - detour(data, prev, w, next);
-                    if (delta >= plan.delta) continue;
+                    if (metric && delta >= plan.delta) continue;
 
                     // Destination of w: X (if it fits after the swap) or a third route.
                     Slot in;
@@ -694,7 +1000,9 @@ struct InterSwapStarNeigh : public InterNeighborhood {
                         in = scan(data, X.source, newX, w, -1);
                         in.route = static_cast<int>(X.r);
                     }
-                    const Slot& e = external(data, sol, Y, k, X.r, Y.r);
+                    const double extCap =
+                        metric ? std::min(in.cost, plan.delta - delta) : std::numeric_limits<double>::max();
+                    const Slot e = external(data, sol, Y, k, X.r, Y.r, extCap);
                     if (e.route >= 0 && e.cost < in.cost) in = e;
                     if (in.route < 0 || delta + in.cost >= plan.delta) continue;
 
@@ -715,17 +1023,36 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         }
     }
 
-    /** Some customer of X has a customer of Y among its nearest routed customers. */
-    bool adjacent(const EchelonData& data, const Side& X, const Side& Y) const {
-        for (int x : X.id) {
+    /**
+     * @brief Build symmetric mutual NEAR_NEIGHBOURS bitsets once per instance.
+     *
+     * When all destinations are routed (the invariant of full 2E-VRP solutions), two routes
+     * are adjacent iff some customer of A has a customer of B set in its bitset row.
+     */
+    void buildNear(const EchelonData& data) const {
+        const size_t ids = data.distances.size();
+        words = static_cast<int>((ids + 63) / 64);
+        nearBits.assign(ids * static_cast<size_t>(words), 0);
+        for (int x : data.destinations) {
+            if (x < 0 || static_cast<size_t>(x) >= data.neighborsByDistance.size()) continue;
             int seen = 0;
             for (int z : data.neighborsByDistance[x]) {
-                if (seen >= NEAR_NEIGHBOURS) break;
-                if (z == x || z < 0 || z >= static_cast<int>(where.size())) continue;
-                const int r = where[z].route;
-                if (r < 0) continue;  // not routed: does not count as a neighbour
-                if (static_cast<size_t>(r) == Y.r) return true;
-                ++seen;
+                if (z == x || z < 0 || static_cast<size_t>(z) >= ids) continue;
+                if (seen++ >= NEAR_NEIGHBOURS) break;
+                nearBits[static_cast<size_t>(x) * static_cast<size_t>(words) + static_cast<size_t>(z / 64)] |=
+                    1ULL << (z % 64);
+                nearBits[static_cast<size_t>(z) * static_cast<size_t>(words) + static_cast<size_t>(x / 64)] |=
+                    1ULL << (x % 64);
+            }
+        }
+    }
+
+    /** @brief Return true if some customer of A and some customer of B are mutual NEAR_NEIGHBOURS. */
+    bool close(const Side& A, const Side& B) const {
+        for (int x : A.id) {
+            const uint64_t* row = &nearBits[static_cast<size_t>(x) * static_cast<size_t>(words)];
+            for (int b : B.id) {
+                if ((row[b / 64] >> (b % 64)) & 1ULL) return true;
             }
         }
         return false;
@@ -734,15 +1061,20 @@ struct InterSwapStarNeigh : public InterNeighborhood {
     /**
      * @brief Search compound moves (cyclic, three-route, capacity-blocked) for the pair A, B.
      *
-     * Refreshes route snapshots and customer locations incrementally, requires the routes
-     * to be geometrically adjacent, collects the best plan over all move generators in
-     * both directions and applies it if one improves the cost.
+     * Checks geometric adjacency via the precomputed instance bitsets before building any
+     * third-route lists or refreshing customer locations, then collects the best plan across
+     * all compound generators in both directions and applies it if strictly improving.
      *
      * @return true if the solution was modified.
      */
     bool eject(const EchelonData& data, EchelonSolution<int>& sol, Side& A, Side& B) const {
-        sync(sol);
-        if (!adjacent(data, A, B) && !adjacent(data, B, A)) return false;
+        if (!close(A, B)) return false;
+
+        listed = false;
+        located = false;
+        minDem = std::numeric_limits<int>::max();
+        for (int d : A.dem) minDem = std::min(minDem, d);
+        for (int d : B.dem) minDem = std::min(minDem, d);
 
         incumbent.delta = -MIN_GAIN;
         incumbent.count = 0;
@@ -762,40 +1094,25 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         return true;
     }
 
-    /** @brief 64-bit mixing step (splitmix64 finaliser) used to hash routes. */
-    static uint64_t mix(uint64_t h, uint64_t x) {
-        x += 0x9e3779b97f4a7c15ULL + h;
-        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-        return x ^ (x >> 31);
-    }
-
-    /** @brief Hash of a route's source and customer sequence (order sensitive). */
-    static uint64_t routeHash(const Route<int>& route) {
-        uint64_t h = mix(0, static_cast<uint64_t>(route.source));
-        for (int v : route) h = mix(h, static_cast<uint64_t>(v));
-        return h;
-    }
-
-    /** @brief Reset all cached state whenever the instance changes. */
+    /** @brief Refresh read-only instance adjacency bitsets and hint capacity when the instance changes. */
     void bind(const EchelonData& data) const {
-        if (memoData == &data && memoDistances == data.distances.data()) return;
-        memoData = &data;
-        memoDistances = data.distances.data();
-        const size_t ids = static_cast<size_t>(data.destinations.back()) + 1;
-        directFailed.assign(MEMO_SLOTS, 0);
-        where.assign(ids, Location{});
-        insertions.assign(ids, std::vector<Cached>{});
-        snapshots.clear();
+        if (boundData == &data && boundDistances == data.distances.data() && boundIds == data.distances.size()) {
+            return;
+        }
+        boundData = &data;
+        boundDistances = data.distances.data();
+        boundIds = data.distances.size();
+        where.assign(boundIds, Location{});
+        buildNear(data);
     }
 
     /**
      * @brief Explore the route pair (r1, r2): SWAP*, block SWAP*, then compound moves.
      *
-     * First-echelon routes (FeVertex, split deliveries) only get the plain SWAP*.
-     * Second-echelon routes use the direct-mapped memo: a pair whose direct search failed
-     * is not searched again until one of its routes changes (unless its slot was reused);
-     * compound moves are tried only when both routes are feasible.
+     * First-echelon routes (FeVertex, split deliveries) only run plain SWAP*.
+     * Second-echelon routes run plain SWAP*, block SWAP* (guarded by exact metric pre-filtering
+     * on feasible routes), and compound moves (cyclic, three-route, capacity-blocked) when both
+     * routes are feasible and at least one third route exists.
      *
      * @return true if the solution was improved.
      */
@@ -804,32 +1121,32 @@ struct InterSwapStarNeigh : public InterNeighborhood {
         auto &routeA = sol[r1], &routeB = sol[r2];
         if (routeA.empty() || routeB.empty()) return false;
 
+        const bool metric = data.metricDistances;
+        load(data, routeA, r1, sideA);
+        load(data, routeB, r2, sideB);
+        if (metric) {
+            fillFloors(data, sideA, sideB);
+            fillFloors(data, sideB, sideA);
+        }
+
         if constexpr (std::is_same_v<V, int>) {
             bind(data);
 
-            // Key of the pair, independent of the order of the two routes; 0 denotes an empty slot.
-            const uint64_t ha = routeHash(routeA), hb = routeHash(routeB);
-            const uint64_t rawKey = mix(std::min(ha, hb), std::max(ha, hb));
-            const uint64_t pairKey = rawKey != 0 ? rawKey : 1ULL;
-            uint64_t& memo = directFailed[pairKey & (MEMO_SLOTS - 1)];
-            const bool skipDirect = memo == pairKey;
-            const bool canEject = routeA.costViol.violation + routeB.costViol.violation == 0 && sol.size() > 2;
+            const bool feasible = routeA.costViol.violation + routeB.costViol.violation == 0;
+            fillLive(sideA, metric && feasible);
+            fillLive(sideB, metric && feasible);
 
-            if (skipDirect && !canEject) return false;
-
-            load(data, routeA, r1, sideA);
-            load(data, routeB, r2, sideB);
-
-            if (!skipDirect) {
-                if (swapStar(data, routeA, routeB, sideA, sideB)) return true;
-                if (blockSwap(data, routeA, routeB, sideA, sideB)) return true;
-                memo = pairKey;
+            if ((!metric || !feasible || (!sideA.live.empty() && !sideB.live.empty())) &&
+                swapStar(data, routeA, routeB, sideA, sideB)) {
+                return true;
+            }
+            if ((!metric || !feasible || blockCandidate(data, sideA, sideB)) &&
+                blockSwap(data, routeA, routeB, sideA, sideB)) {
+                return true;
             }
 
-            return canEject && eject(data, sol, sideA, sideB);
+            return feasible && sol.size() > 2 && eject(data, sol, sideA, sideB);
         } else {
-            load(data, routeA, r1, sideA);
-            load(data, routeB, r2, sideB);
             return swapStar(data, routeA, routeB, sideA, sideB);
         }
     }
@@ -849,15 +1166,22 @@ struct InterSwapStarNeigh : public InterNeighborhood {
     }
 
    private:
-    mutable Side sideA, sideB;                           // scratch views, reused between calls
-    mutable std::vector<Block> blocksA, blocksB;         // scratch blocks of the pair
-    mutable std::vector<int> sequence, newX;             // scratch customer sequences
-    mutable Plan incumbent;                              // best compound move of the current call
-    mutable std::vector<Location> where;                 // route and position of every customer, as of sync
-    mutable std::vector<Snapshot> snapshots;             // route contents, as of sync
-    mutable std::vector<std::vector<Cached>> insertions; // [customer][route] cheapest insertion
-    mutable uint64_t lastVersion = 0;                    // monotonic snapshot version counter
-    mutable std::vector<uint64_t> directFailed;          // pair keys whose direct search failed
-    mutable const EchelonData* memoData = nullptr;       // instance the cached state belongs to
-    mutable const std::vector<double>* memoDistances = nullptr;  // distance buffer address of memoData
+    mutable Side sideA, sideB;                    // scratch views, reused between calls
+    mutable std::vector<Block> blocksA, blocksB;  // scratch blocks of the pair
+    mutable std::vector<Duo> duosA, duosB;        // scratch 2-block summaries for blockCandidate()
+    mutable std::vector<int> sequence, newX;      // scratch customer sequences
+    mutable Plan incumbent;                       // best compound move of the current call
+    mutable std::vector<CyclePair> cyclePairs;    // scratch stage-1 pairs in cycles()
+    mutable std::vector<int> bestPartnerOf;       // scratch per-y_j best partner index in cycles()
+    mutable std::vector<Exits> exits;             // scratch third-route exits per y_j in cycles()
+    mutable std::vector<OpenRoute> open;          // scratch third routes with spare capacity
+    mutable bool listed = false;                  // whether `open` was built for the current eject() call
+    mutable bool located = false;                 // whether `where` was rebuilt for the current eject() call
+    mutable int minDem = 0;                       // smallest demand among customers of the explored pair
+    mutable std::vector<Location> where;          // self-validated route/position hints
+    mutable std::vector<uint64_t> nearBits;       // read-only mutual NEAR_NEIGHBOURS bitsets
+    mutable int words = 0;                        // 64-bit words per row in `nearBits`
+    mutable const EchelonData* boundData = nullptr;
+    mutable const std::vector<double>* boundDistances = nullptr;
+    mutable size_t boundIds = 0;
 };

@@ -191,3 +191,128 @@ TEST(FirstEchelonSplit, MatchesTheExhaustiveOptimumWithLooseAndTightFleets) {
     }
     EXPECT_GT(bindingFleets, 0);  // the fleet limit must have mattered in some trials
 }
+
+TEST(FirstEchelonSplit, HandlesExactCapacityMultiplesAndCollinearSatellites) {
+    // Collinear satellites with demands equal to multiples of capacity force exact boundary ties
+    const auto data = makeData({{0, 0}, {5, 0}, {10, 0}, {-5, 0}, {-10, 0}}, 10, 8);
+    const std::vector<int> demands{0, 10, 10, 20, 10};
+    FirstEchelonSplit split;
+    const auto& plan = split.solve(data, demands);
+    expectValid(data, demands, plan);
+    EXPECT_NEAR(cost(data, plan), exhaustiveCost(data, demands), 1e-6);
+}
+
+TEST(FirstEchelonSplit, SubsetDpMatchesExhaustiveOptimumAtSevenSatellites) {
+    std::mt19937 gen(23);
+    std::uniform_real_distribution<double> coordinate(0, 100);
+    FirstEchelonSplit split;
+    for (int trial = 0; trial < 8; ++trial) {
+        const int satellites = 7;  // inside MAX_SUBSET_DP, exercises both unconstrained and tight-fleet DP
+        std::vector<std::pair<double, double>> points;
+        for (int i = 0; i <= satellites; ++i) points.emplace_back(coordinate(gen), coordinate(gen));
+        std::vector<int> demands(satellites + 1, 0);
+        for (int i = 1; i <= satellites; ++i) demands[i] = 1 + static_cast<int>(gen() % 9);
+        const int total = std::accumulate(demands.begin(), demands.end(), 0);
+        const int capacity = 11;
+        const int fewest = (total + capacity - 1) / capacity;
+
+        const auto tight = makeData(points, capacity, fewest);
+        const auto tightPlan = split.solve(tight, demands);
+        expectValid(tight, demands, tightPlan);
+        EXPECT_NEAR(cost(tight, tightPlan), exhaustiveCost(tight, demands), 1e-6);
+
+        const auto loose = makeData(points, capacity, 2 * fewest);
+        const auto loosePlan = split.solve(loose, demands);
+        expectValid(loose, demands, loosePlan);
+        EXPECT_NEAR(cost(loose, loosePlan), exhaustiveCost(loose, demands), 1e-6);
+    }
+
+    // Deterministic binding-fleet 7-satellite geometry: 4 outer satellites at 90 degrees (demand 6
+    // each) plus 3 near-depot satellites (demand 1 each), capacity 9 (total 27 -> fewest = 3).
+    // With 4 vehicles each outer satellite takes a single round trip (~80); with 3 vehicles at
+    // least one outer satellite must be split across two routes (~88.8).
+    const std::vector<std::pair<double, double>> compass = {
+        {0, 0}, {10, 0}, {0, 10}, {-10, 0}, {0, -10}, {0.5, 0}, {0, 0.5}, {-0.5, 0}
+    };
+    const std::vector<int> compassDemands = {0, 6, 6, 6, 6, 1, 1, 1};
+    const auto tightCompass = makeData(compass, 9, 3);
+    const auto looseCompass = makeData(compass, 9, 4);
+    const auto tightPlan = split.solve(tightCompass, compassDemands);
+    const auto loosePlan = split.solve(looseCompass, compassDemands);
+    expectValid(tightCompass, compassDemands, tightPlan);
+    expectValid(looseCompass, compassDemands, loosePlan);
+    EXPECT_NEAR(cost(tightCompass, tightPlan), exhaustiveCost(tightCompass, compassDemands), 1e-6);
+    EXPECT_NEAR(cost(looseCompass, loosePlan), exhaustiveCost(looseCompass, compassDemands), 1e-6);
+    EXPECT_LT(cost(looseCompass, loosePlan), cost(tightCompass, tightPlan) - 1e-6);
+}
+
+TEST(FirstEchelonSplit, CutoffBoundaryAtElevenAndTwelveSatellitesWithBindingFleets) {
+    std::mt19937 gen(41);
+    std::uniform_real_distribution<double> coordinate(0, 100);
+    FirstEchelonSplit split;
+    for (const int satellites : {11, 12}) {
+        for (int trial = 0; trial < 15; ++trial) {
+            std::vector<std::pair<double, double>> points;
+            for (int i = 0; i <= satellites; ++i) points.emplace_back(coordinate(gen), coordinate(gen));
+            std::vector<int> demands(satellites + 1, 0);
+            int total = 0;
+            // Include multi-truck satellite demands (> capacity) to stress extra-route indexing.
+            for (int i = 1; i <= satellites; ++i) total += demands[i] = 1 + static_cast<int>(gen() % 45);
+            const int capacity = 15;
+            const int fewest = (total + capacity - 1) / capacity;
+
+            const auto tight = makeData(points, capacity, fewest);
+            const auto tightPlan = split.solve(tight, demands);
+            expectValid(tight, demands, tightPlan);
+
+            const auto slack = makeData(points, capacity, fewest + 1);
+            const auto slackPlan = split.solve(slack, demands);
+            expectValid(slack, demands, slackPlan);
+
+            const auto loose = makeData(points, capacity, 2 * fewest);
+            const auto loosePlan = split.solve(loose, demands);
+            expectValid(loose, demands, loosePlan);
+
+            // For m <= MAX_SUBSET_DP (11), the DP is exact over split giant tours so loosening
+            // the fleet can never increase optimal cost.
+            if (satellites <= FirstEchelonSplit::MAX_SUBSET_DP) {
+                EXPECT_LE(cost(slack, slackPlan), cost(tight, tightPlan) + 1e-6);
+                EXPECT_LE(cost(loose, loosePlan), cost(slack, slackPlan) + 1e-6);
+            }
+        }
+    }
+}
+
+TEST(FirstEchelonSplit, LargeOrderSearchRespectsConstraintsAndRemainsPure) {
+    std::mt19937 gen(37);
+    std::uniform_real_distribution<double> coordinate(0, 100);
+    FirstEchelonSplit reused;
+    for (int trial = 0; trial < 40; ++trial) {
+        const int satellites = 12 + trial % 4;  // 12..15 satellites: exercises order search above MAX_SUBSET_DP
+        std::vector<std::pair<double, double>> points;
+        for (int i = 0; i <= satellites; ++i) points.emplace_back(coordinate(gen), coordinate(gen));
+        std::vector<int> demands(satellites + 1, 0);
+        int total = 0;
+        for (int i = 1; i <= satellites; ++i) total += demands[i] = 1 + static_cast<int>(gen() % 35);
+        const int capacity = 25;
+        const int fewest = (total + capacity - 1) / capacity;
+        const auto data = makeData(points, capacity, fewest + trial % 3);
+
+        const auto reusedPlan = reused.solve(data, demands);
+        expectValid(data, demands, reusedPlan);
+
+        // Fresh solver must produce the exact same plan (pure function of demands)
+        FirstEchelonSplit fresh;
+        const auto freshPlan = fresh.solve(data, demands);
+        EXPECT_EQ(reusedPlan, freshPlan);
+
+        int trips = 0;
+        double separate = 0;
+        for (int i = 1; i <= satellites; ++i) {
+            const int needed = (demands[i] + capacity - 1) / capacity;
+            trips += needed;
+            separate += needed * 2 * data.distance(0, i);
+        }
+        if (trips <= data.nbVehicles) EXPECT_LE(cost(data, reusedPlan), separate + 1e-6);
+    }
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <limits>
 #include <vector>
@@ -26,6 +27,15 @@
  *   (v: r2 -> r3). This reaches relocations that are blocked by the capacity of r2, because v
  *   frees the room that u needs.
  *
+ * The ejection-chain delta decomposes into a pair term (u against v, involving only r1 and r2)
+ * plus the insertion cost of v into r3, which does not depend on u. The chain is therefore
+ * searched as a two-stage join: first the best partner u of every v using the top-3 surviving
+ * insertion slots in r2, then the third-route exits in increasing order of partial delta.
+ *
+ * On larger solutions (at least MIN_ROUTES_FOR_BOUNDS routes), exact triangle-inequality lower
+ * bounds (Euclidean distances) prune distant customers and routes without changing the optimal
+ * move cost.
+ *
  * Every applied move strictly reduces the lexicographic objective (violation, distance), so the
  * descent terminates.
  *
@@ -38,7 +48,7 @@ template <size_t B = 1>
 struct InterReinsertionNeigh : public InterNeighborhood {
     static_assert(B > 0, "Block size must be greater than zero");
 
-    /** @brief Default constructor; the neighborhood is stateless. */
+    /** @brief Default constructor; no search state is carried between calls. */
     InterReinsertionNeigh() = default;
 
     /**
@@ -128,6 +138,33 @@ struct InterReinsertionNeigh : public InterNeighborhood {
     /// floating-point noise and cycling on zero-gain moves).
     static constexpr double MIN_GAIN = 1e-6;
 
+    /// Route count from which geometric route lower bounds are enabled; smaller solutions
+    /// (including small non-metric synthetic test graphs) are searched without them.
+    static constexpr size_t MIN_ROUTES_FOR_BOUNDS = 10;
+
+    /** @brief One insertion slot of a customer in a route (slot k precedes position k). */
+    struct Slot {
+        double add = std::numeric_limits<double>::infinity();
+        size_t pos = INVALID_INDEX;
+    };
+
+    /** @brief Per-call data of an ejection candidate v of r2 and its best partner u. */
+    struct Ejectee {
+        int id, prev, next, demand;
+        double removal, bridge;
+        double partial;  // insertion of u minus both removal savings, for the best partner u
+        size_t u = INVALID_INDEX, posU = 0;
+    };
+
+    /** @brief Destination of an ejected customer: route r3, position and insertion cost. */
+    struct Exit {
+        double add;
+        size_t route = INVALID_INDEX, pos = 0;
+    };
+
+    /// Temporary per-call buffer reused across calls to avoid heap allocations.
+    mutable std::vector<Ejectee> ejectees;
+
     /**
      * @brief Extra distance of serving the path first..last between tail and head.
      * @param data Echelon data (distances).
@@ -140,6 +177,22 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      */
     static double detour(const EchelonData& data, int tail, int first, int last, int head) {
         return data.distance(tail, first) + data.distance(last, head) - data.distance(tail, head);
+    }
+
+    /**
+     * @brief Lower bound on the extra distance of inserting a path into a route.
+     *
+     * Any route serving the path first..last starts at its source, reaches first, traverses the
+     * path, and returns from last to its source. Under symmetric triangle-inequality distances,
+     * the detour is therefore at least d(source, first) + d(source, last) - length(route).
+     *
+     * @param route Target route.
+     * @param rowFirst Distance row of the first vertex of the path.
+     * @param rowLast Distance row of the last vertex of the path.
+     * @return Exact lower bound on the insertion detour.
+     */
+    static double insertionFloor(const Route<int>& route, const double* rowFirst, const double* rowLast) {
+        return rowFirst[route.source] + rowLast[route.source] - route.costViol.cost;
     }
 
     /**
@@ -158,6 +211,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
      */
     bool relocate(const EchelonData& data, EchelonSolution<int>& sol, size_t r1, size_t r2) const {
         const auto &route1 = sol[r1], &route2 = sol[r2];
+        const bool bounded = sol.size() >= MIN_ROUTES_FOR_BOUNDS;
 
         const int currentViol = route1.costViol.violation + route2.costViol.violation;
         int bestViol = currentViol;
@@ -178,17 +232,26 @@ struct InterReinsertionNeigh : public InterNeighborhood {
             const int first = route1[i], last = route1[i + B - 1];
             // Distance saved by cutting the block out of r1.
             const double removal = detour(data, route1.getPrevId(i), first, last, route1.getNextId(i + B - 1));
+            const double* rowFirst = data.distances[first].data();
+            const double* rowLast = data.distances[last].data();
+
+            // At unchanged violation a distance gain is required: prune if r2 is too far.
+            if (bounded && violation == currentViol &&
+                insertionFloor(route2, rowFirst, rowLast) - removal >= std::min(bestDelta, -MIN_GAIN)) {
+                continue;
+            }
 
             int tail = route2.source;
             for (size_t pos = 0; pos <= route2.size(); ++pos) {
                 // head is the vertex currently at pos (the depot/satellite closes the route).
                 const int head = pos == route2.size() ? route2.source : route2[pos];
+                const double arc = data.distances[tail][head];
 
-                double insertion = detour(data, tail, first, last, head);
+                double insertion = rowFirst[tail] + rowLast[head] - arc;
                 bool flip = false;
                 if constexpr (B > 1) {
                     // Try the reversed block and keep the shorter orientation.
-                    const double other = detour(data, tail, last, first, head);
+                    const double other = rowLast[tail] + rowFirst[head] - arc;
                     if (other < insertion) {
                         insertion = other;
                         flip = true;
@@ -198,7 +261,7 @@ struct InterReinsertionNeigh : public InterNeighborhood {
 
                 const double delta = insertion - removal;
 
-                // At equal violation only a shorter solution is accepted
+                // At equal violation only a shorter solution is accepted.
                 if (violation == currentViol && delta >= -MIN_GAIN) continue;
 
                 // Strictly lower violation wins outright; otherwise the smaller delta wins.
@@ -229,6 +292,82 @@ struct InterReinsertionNeigh : public InterNeighborhood {
     }
 
     /**
+     * @brief The three cheapest insertion slots of a customer in a route, by increasing cost.
+     *
+     * Removing one customer v from the route destroys at most two adjacent slots (j and j + 1),
+     * so at least one of these three slots survives and gives the cheapest non-gap insertion.
+     *
+     * @param data Echelon data (distances).
+     * @param route Target route before removing v.
+     * @param rowU Distance row of the customer to insert.
+     * @return Top three insertion slots sorted by ascending detour.
+     */
+    static std::array<Slot, 3> cheapestSlots(
+        const EchelonData& data, const Route<int>& route, const double* rowU
+    ) {
+        std::array<Slot, 3> top{};
+        int tail = route.source;
+        for (size_t k = 0; k <= route.size(); ++k) {
+            const int head = k == route.size() ? route.source : route[k];
+            const double add = rowU[tail] + rowU[head] - data.distances[tail][head];
+            tail = head;
+            if (add >= top[2].add) continue;
+            if (add < top[0].add) {
+                top = {Slot{add, k}, top[0], top[1]};
+            } else if (add < top[1].add) {
+                top = {top[0], Slot{add, k}, top[1]};
+            } else {
+                top[2] = {add, k};
+            }
+        }
+        return top;
+    }
+
+    /**
+     * @brief Cheapest feasible insertion of v costing strictly less than `cap` into a third route.
+     *
+     * Searches all non-empty routes other than r1 and r2 with spare capacity for v.
+     *
+     * @param data Echelon data (distances, capacity).
+     * @param sol Second echelon solution.
+     * @param v Ejected customer descriptor.
+     * @param r1 Source route index (excluded).
+     * @param r2 Middle route index (excluded).
+     * @param cap Strict upper bound on acceptable insertion cost.
+     * @return Best exit found, or an Exit with route == INVALID_INDEX if none beats cap.
+     */
+    static Exit findExit(
+        const EchelonData& data, const EchelonSolution<int>& sol, const Ejectee& v, size_t r1, size_t r2,
+        double cap
+    ) {
+        Exit best{cap};
+        const bool bounded = sol.size() >= MIN_ROUTES_FOR_BOUNDS;
+        const double* rowV = data.distances[v.id].data();
+        const int maxLoad = data.vehicleCapacity - v.demand;
+
+        for (size_t r = 0; r < sol.size(); ++r) {
+            const auto& route = sol[r];
+            if (r == r1 || r == r2 || route.empty() || route.load() > maxLoad) continue;
+
+            // Too far from this route to beat the cheapest insertion found so far.
+            if (bounded && insertionFloor(route, rowV, rowV) >= best.add) continue;
+
+            int tail = route.source;
+            double toTail = rowV[tail];
+            const size_t size = route.size();
+            for (size_t k = 0; k <= size; ++k) {
+                const int head = k == size ? route.source : route[k];
+                const double toHead = rowV[head];
+                const double add = toTail + toHead - data.distances[tail][head];
+                if (add < best.add) best = {add, r, k};
+                tail = head;
+                toTail = toHead;
+            }
+        }
+        return best;
+    }
+
+    /**
      * @brief Ejection chain u: r1 -> r2 and v: r2 -> r3, all three routes within capacity afterwards.
      *
      * Customer u of r1 is inserted into r2 and customer v of r2 is ejected into another route r3.
@@ -245,83 +384,103 @@ struct InterReinsertionNeigh : public InterNeighborhood {
         const auto &route1 = sol[r1], &route2 = sol[r2];
 
         // Capacity checks below assume feasible routes; infeasible ones are left to relocate().
-        if (!route1.isFeasible() || !route2.isFeasible()) return false;
+        if (sol.size() < 3 || route2.empty() || !route1.isFeasible() || !route2.isFeasible()) return false;
 
-        double bestDelta = -MIN_GAIN;  // a chain must beat this (negative) delta
-        size_t bestU = INVALID_INDEX, bestV = 0, bestPosU = 0, bestR3 = 0, bestPosV = 0;
+        // Pair stage: for every v in r2, find the partner u in r1 minimizing the partial delta
+        // before v is placed into r3.
+        ejectees.clear();
+        int maxDemandV = 0;
+        const int spare = data.vehicleCapacity - route2.load();
+        const bool bounded = sol.size() >= MIN_ROUTES_FOR_BOUNDS;
 
         for (size_t i = 0; i < route1.size(); ++i) {
             const int u = route1[i];
-            const int demandU = data.getDeliveredDemand(u);
+            const double* rowU = data.distances[u].data();
             // Distance saved by removing u from r1.
             const double removalU = detour(data, route1.getPrevId(i), u, u, route1.getNextId(i));
 
-            for (size_t j = 0; j < route2.size(); ++j) {
-                const int v = route2[j];
-                const int demandV = data.getDeliveredDemand(v);
+            // Regardless of which v is ejected, the final length of r2 (serving u) is at least
+            // 2 * d(source2, u), so insertU - removalV >= insertionFloor(route2, u, u).
+            if (bounded && insertionFloor(route2, rowU, rowU) - removalU >= -MIN_GAIN) continue;
 
-                // r2 must stay within capacity after swapping v out and u in.
-                if (route2.load() + demandU - demandV > data.vehicleCapacity) continue;
-
-                // Distance saved by removing v from r2.
-                const double removalV = detour(data, route2.getPrevId(j), v, v, route2.getNextId(j));
-
-                // Distance the insertion of u may add while the chain can still improve:
-                // the total saving of both removals minus the best chain found so far.
-                // Even a free insertion of v into r3 cannot help if this is not positive.
-                const double slack = removalU + removalV + bestDelta;
-                if (slack <= 0.0) continue;
-
-                // Cheapest insertion of u into r2 without v. Only insertions cheaper than the
-                // slack are of interest, so insertU starts at the slack as a bound.
-                double insertU = slack;
-                size_t posU = INVALID_INDEX;
-                int tail = route2.source;
-                size_t pos = 0;  // position in r2 after v has been erased
-                for (size_t k = 0; k <= route2.size(); ++k) {
-                    // v is leaving, so the gap around it is not a real insertion point.
-                    if (k == j) continue;
-
-                    const int head = k == route2.size() ? route2.source : route2[k];
-                    const double add = detour(data, tail, u, u, head);
-                    if (add < insertU) {
-                        insertU = add;
-                        posU = pos;
-                    }
-                    tail = head;
-                    ++pos;
-                }
-
-                // No insertion of u within the slack: no chain with this (u, v) can improve.
-                if (posU == INVALID_INDEX) continue;
-
-                // Delta of the chain before the cost of inserting v into r3.
-                const double partial = insertU - removalU - removalV;
-
-                // Try every other non-empty route as the destination r3 of v.
-                for (size_t r = 0; r < sol.size(); ++r) {
-                    const auto& route3 = sol[r];
-                    if (r == r1 || r == r2 || route3.empty()) continue;
-
-                    // r3 must have room for v.
-                    if (route3.load() + demandV > data.vehicleCapacity) continue;
-
-                    int prev = route3.source;
-                    for (size_t k = 0; k <= route3.size(); ++k) {
-                        const int next = k == route3.size() ? route3.source : route3[k];
-                        const double delta = partial + detour(data, prev, v, v, next);
-                        if (delta < bestDelta) {
-                            bestDelta = delta;
-                            bestU = i;
-                            bestV = j;
-                            bestPosU = posU;
-                            bestR3 = r;
-                            bestPosV = k;
-                        }
-                        prev = next;
-                    }
+            // Build the ejection table of r2 lazily, only if at least one u passes the bound.
+            if (ejectees.empty()) {
+                for (size_t j = 0; j < route2.size(); ++j) {
+                    const int v = route2[j];
+                    const int prev = route2.getPrevId(j), next = route2.getNextId(j);
+                    const int demand = data.getDeliveredDemand(v);
+                    const double bridge = data.distances[prev][next];
+                    const double removal = data.distances[prev][v] + data.distances[v][next] - bridge;
+                    maxDemandV = std::max(maxDemandV, demand);
+                    ejectees.push_back({v, prev, next, demand, removal, bridge, -MIN_GAIN});
                 }
             }
+
+            const int demandU = data.getDeliveredDemand(u);
+            // No v frees enough room in r2 for u.
+            if (demandU - maxDemandV > spare) continue;
+
+            std::array<Slot, 3> slots{};
+            bool ranked = false;  // top-3 slots of u are computed only if some v needs them
+            for (size_t j = 0; j < ejectees.size(); ++j) {
+                Ejectee& v = ejectees[j];
+                // r2 must stay within capacity, and even a zero-cost insertion of u must be able
+                // to improve on the current best partner of v.
+                if (demandU - v.demand > spare || -removalU - v.removal >= v.partial) continue;
+
+                if (!ranked) {
+                    slots = cheapestSlots(data, route2, rowU);
+                    ranked = true;
+                }
+
+                // Cheapest insertion of u into r2 without v: either the gap left by v, or the
+                // first surviving top-3 slot. Positions refer to r2 after erasing v.
+                double insertU = rowU[v.prev] + rowU[v.next] - v.bridge;
+                size_t posU = j;
+                for (const Slot& slot : slots) {
+                    if (slot.pos == j || slot.pos == j + 1) continue;
+                    if (slot.add < insertU) {
+                        insertU = slot.add;
+                        posU = slot.pos < j ? slot.pos : slot.pos - 1;
+                    }
+                    break;  // slots are sorted: the first surviving one is the cheapest
+                }
+
+                const double partial = insertU - removalU - v.removal;
+                if (partial < v.partial) {
+                    v.partial = partial;
+                    v.u = i;
+                    v.posU = posU;
+                }
+            }
+        }
+
+        // Exit stage: inserting v into r3 adds a non-negative detour, so partial alone must beat
+        // the best complete chain. Pricing v in ascending order of partial tightens bestDelta early.
+        double bestDelta = -MIN_GAIN;  // a chain must beat this (negative) delta
+        size_t bestU = INVALID_INDEX, bestV = 0, bestPosU = 0, bestR3 = 0, bestPosV = 0;
+        while (true) {
+            size_t j = INVALID_INDEX;
+            double lowest = bestDelta;
+            for (size_t k = 0; k < ejectees.size(); ++k) {
+                if (ejectees[k].partial < lowest) {
+                    lowest = ejectees[k].partial;
+                    j = k;
+                }
+            }
+            if (j == INVALID_INDEX) break;
+
+            Ejectee& v = ejectees[j];
+            const Exit exit = findExit(data, sol, v, r1, r2, bestDelta - v.partial);
+            if (exit.route != INVALID_INDEX) {
+                bestDelta = v.partial + exit.add;
+                bestU = v.u;
+                bestV = j;
+                bestPosU = v.posU;
+                bestR3 = exit.route;
+                bestPosV = exit.pos;
+            }
+            v.partial = std::numeric_limits<double>::infinity();  // done with v
         }
 
         if (bestU == INVALID_INDEX) return false;

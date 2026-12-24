@@ -27,11 +27,9 @@
  *
  * Up to MAX_SUBSET_DP active satellites, a dynamic program over satellite subsets (Held & Karp 1962
  * with the chain load-remainder rule) finds the optimal split giant tour under metric distances.
- * When the unconstrained chain partition exceeds the available fleet, a secondary cover pass layers
- * the partition by extra vehicles above the minimum fleet bound so the subset DP remains optimal
- * under binding fleet limits. Above MAX_SUBSET_DP active satellites, the solver uses a single-start
- * relocate/swap/reversal descent from the best of three deterministic starting orders, backed by an
- * incumbent-bounded split.
+ * Above MAX_SUBSET_DP, or when that tour needs more routes than the fleet has, the solver uses a
+ * single-start relocate/swap/reversal descent from the best of three deterministic starting orders,
+ * backed by an incumbent-bounded split that respects the fleet limit.
  *
  * The result depends strictly on the demand vector (no cross-call search state), so it is memoised.
  */
@@ -92,13 +90,8 @@ class FirstEchelonSplit {
     std::vector<int> subsetLoad;         ///< total demand of the subset
     std::vector<double> openChain;       ///< cheapest chain over the subset, per last satellite
     std::vector<double> closedChain;     ///< cheapest chain over the subset, back at the depot
-    std::vector<double> partition;       ///< cheapest set of chains covering the subset (unconstrained)
+    std::vector<double> partition;       ///< cheapest set of chains covering the subset
     std::vector<unsigned> chosen;        ///< chain of that set holding the lowest-index satellite
-    std::vector<double> fleetPartition;  ///< fleet-constrained cover table indexed by (extraRoutes, subset)
-    std::vector<unsigned> fleetChosen;   ///< chosen chain for each (extraRoutes, subset) state
-
-    /** @brief Ceiling division for non-negative demand and positive capacity. */
-    static int ceilDiv(int value, int divisor) { return (value + divisor - 1) / divisor; }
 
     /** Cheapest way found to serve a tour prefix that ends at a satellite end. */
     struct Label {
@@ -115,10 +108,9 @@ class FirstEchelonSplit {
      * @brief Build a first-echelon plan for a cache miss.
      *
      * Compacts active satellites into local indices 1..m, then dispatches to one of two regimes:
-     * - `m <= MAX_SUBSET_DP`: optimal split giant tour via subset DP (including fleet-constrained
-     *   chain cover whenever the unconstrained optimum exceeds `nbVehicles`).
-     * - `m > MAX_SUBSET_DP`: single-start order descent from the best of three deterministic starts
-     *   backed by incumbent-bounded splitting.
+     * - `m <= MAX_SUBSET_DP`: optimal split giant tour via subset DP, if it fits in `nbVehicles`.
+     * - otherwise: single-start order descent from the best of three deterministic starts, backed by
+     *   incumbent-bounded splitting within `nbVehicles`.
      *
      * @param data First-echelon problem data.
      * @param demands Satellite demand vector, indexed by vertex id.
@@ -216,14 +208,13 @@ class FirstEchelonSplit {
      *
      * Uses Held & Karp (1962) subset recursion with the load-remainder rule of Lee et al. (2006):
      * the spare capacity left in the last vehicle of a chain depends only on the total demand of
-     * the subset it serves, so no load dimension is required. When the unconstrained chain partition
-     * exceeds `maxRoutes`, runs a secondary cover pass layered by extra vehicles above
-     * `ceil(totalDemand / capacity)` (at most `m - 2` layers) to find the optimal feasible partition.
+     * the subset it serves, so no load dimension is required. The fleet limit is ignored while
+     * solving and checked on the result.
      *
      * @param capacity First-echelon vehicle capacity.
      * @param maxRoutes Maximum number of first-echelon vehicles available.
-     * @param plan Output plan filled with the optimal split giant tour respecting `maxRoutes`.
-     * @return true if a feasible partition exists within `maxRoutes`, false otherwise.
+     * @param plan Output plan filled with the optimal split giant tour if it fits in `maxRoutes`.
+     * @return true if that tour uses at most `maxRoutes` routes, false otherwise.
      */
     bool solveBySubsets(int capacity, int maxRoutes, Plan& plan) {
         const int m = stride - 1;
@@ -283,63 +274,13 @@ class FirstEchelonSplit {
 
         int routes = 0;
         for (unsigned set = full; set != 0; set ^= chosen[set]) {
-            routes += ceilDiv(subsetLoad[chosen[set]], capacity);
+            routes += (subsetLoad[chosen[set]] + capacity - 1) / capacity;
         }
+
+        if (routes > maxRoutes) return false;
 
         std::vector<unsigned> chains;
-        if (routes <= maxRoutes) {
-            for (unsigned set = full; set != 0; set ^= chosen[set]) chains.push_back(chosen[set]);
-        } else {
-            // Fleet limit is binding: layer the chain cover by extra routes above ceil(D(S) / Q).
-            // Because ceil(a/Q) + ceil(b/Q) - ceil((a+b)/Q) is always 0 or 1, at most m - 2 extra
-            // layers are ever needed regardless of how large demands or maxRoutes are.
-            const int minTotalRoutes = ceilDiv(subsetLoad[full], capacity);
-            const int maxExtra = maxRoutes - minTotalRoutes;
-            if (maxExtra < 0) return false;
-
-            const size_t width = static_cast<size_t>(full) + 1;
-            const size_t layers = static_cast<size_t>(maxExtra) + 1;
-            fleetPartition.assign(layers * width, UNBOUNDED);
-            fleetChosen.assign(layers * width, 0u);
-            for (size_t e = 0; e < layers; ++e) fleetPartition[e * width] = 0.0;
-
-            const auto coverFleet = [&](unsigned set) {
-                const unsigned lowest = set & (0u - set);
-                const unsigned others = set ^ lowest;
-                const int setMinRoutes = ceilDiv(subsetLoad[set], capacity);
-                for (unsigned sub = others;; sub = (sub - 1) & others) {
-                    const unsigned chain = sub | lowest;
-                    const unsigned rest = others ^ sub;
-                    const int delta =
-                        ceilDiv(subsetLoad[chain], capacity) + ceilDiv(subsetLoad[rest], capacity) - setMinRoutes;
-                    const double chainCost = closedChain[chain];
-                    for (int e = delta; e <= maxExtra; ++e) {
-                        const double prev = fleetPartition[static_cast<size_t>(e - delta) * width + rest];
-                        if (prev >= UNBOUNDED) continue;
-                        const double value = chainCost + prev;
-                        double& best = fleetPartition[static_cast<size_t>(e) * width + set];
-                        if (value < best) {
-                            best = value;
-                            fleetChosen[static_cast<size_t>(e) * width + set] = chain;
-                        }
-                    }
-                    if (sub == 0) break;
-                }
-            };
-            for (unsigned set = 2; set < full; set += 2) coverFleet(set);
-            coverFleet(full);
-
-            if (fleetPartition[static_cast<size_t>(maxExtra) * width + full] >= UNBOUNDED) return false;
-            for (unsigned set = full, extra = static_cast<unsigned>(maxExtra); set != 0;) {
-                const unsigned chain = fleetChosen[static_cast<size_t>(extra) * width + set];
-                const unsigned rest = set ^ chain;
-                const int delta = ceilDiv(subsetLoad[chain], capacity) + ceilDiv(subsetLoad[rest], capacity) -
-                                  ceilDiv(subsetLoad[set], capacity);
-                chains.push_back(chain);
-                set = rest;
-                extra -= static_cast<unsigned>(delta);
-            }
-        }
+        for (unsigned set = full; set != 0; set ^= chosen[set]) chains.push_back(chosen[set]);
 
         // Recover the visiting order inside each chain, walking backwards from its last satellite
         std::vector<int> tour;

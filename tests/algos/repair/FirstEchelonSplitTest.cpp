@@ -207,7 +207,7 @@ TEST(FirstEchelonSplit, SubsetDpMatchesExhaustiveOptimumAtSevenSatellites) {
     std::uniform_real_distribution<double> coordinate(0, 100);
     FirstEchelonSplit split;
     for (int trial = 0; trial < 8; ++trial) {
-        const int satellites = 7;  // inside MAX_SUBSET_DP, exercises both unconstrained and tight-fleet DP
+        const int satellites = 7;  // inside MAX_SUBSET_DP; tight fleets may fall back to the order descent
         std::vector<std::pair<double, double>> points;
         for (int i = 0; i <= satellites; ++i) points.emplace_back(coordinate(gen), coordinate(gen));
         std::vector<int> demands(satellites + 1, 0);
@@ -273,10 +273,10 @@ TEST(FirstEchelonSplit, CutoffBoundaryAtElevenAndTwelveSatellitesWithBindingFlee
             const auto loosePlan = split.solve(loose, demands);
             expectValid(loose, demands, loosePlan);
 
-            // For m <= MAX_SUBSET_DP (11), the DP is exact over split giant tours so loosening
-            // the fleet can never increase optimal cost.
+            // For m <= MAX_SUBSET_DP (11), the loose fleet is solved by the optimal DP, which no
+            // plan for a smaller fleet can beat.
             if (satellites <= FirstEchelonSplit::MAX_SUBSET_DP) {
-                EXPECT_LE(cost(slack, slackPlan), cost(tight, tightPlan) + 1e-6);
+                EXPECT_LE(cost(loose, loosePlan), cost(tight, tightPlan) + 1e-6);
                 EXPECT_LE(cost(loose, loosePlan), cost(slack, slackPlan) + 1e-6);
             }
         }

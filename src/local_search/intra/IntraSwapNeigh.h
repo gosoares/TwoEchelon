@@ -19,7 +19,7 @@
  * (B1 and B2) by using template parameters, allowing for flexible move operations.
  *
  * Template parameters B1, B2 define the sizes of blocks to be swapped. The implementation
- * uses similar optimizations as InterSwapNeigh for efficient compile-time evaluation:
+ * relies on compile-time evaluation:
  *
  * - Template parameters: Define block sizes known at compile time
  * - Fold expressions: Used to unroll operations on block elements

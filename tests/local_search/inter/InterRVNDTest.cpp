@@ -12,7 +12,6 @@
 #include "local_search/inter/DescentState.h"
 #include "local_search/inter/InterRVND.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
-#include "local_search/inter/InterSwapNeigh.h"
 #include "local_search/inter/InterSwapStarNeigh.h"
 #include "local_search/intra/IntraRVND.h"
 #include "local_search/intra/IntraSwapNeigh.h"
@@ -36,10 +35,10 @@ EchelonData rvndData() {
     );
 }
 
-// Swap and relocation of one vertex, in a single tier.
+// SWAP* and relocation of one vertex, in a single tier.
 InterRVND::Neighborhoods basicNeighborhoods() {
     InterRVND::Neighborhoods neighborhoods;
-    neighborhoods.core.emplace_back(std::make_unique<InterSwapNeigh<1, 1>>());
+    neighborhoods.core.emplace_back(std::make_unique<InterSwapStarNeigh>());
     neighborhoods.core.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
     return neighborhoods;
 }
@@ -323,7 +322,7 @@ TEST(InterRVND, ExploresTheNeighborhoodsOfTheEchelonTierByTier) {
     IntraRVND intra(rng, intraNeighs);
 
     InterRVND::Neighborhoods fe, se;
-    fe.core.emplace_back(std::make_unique<InterSwapNeigh<1, 2>>());
+    fe.core.emplace_back(std::make_unique<InterReinsertionNeigh<2>>());
     se.core.emplace_back(std::make_unique<InterSwapStarNeigh>());
     se.deferred.emplace_back(std::make_unique<InterReinsertionNeigh<1>>());
     InterRVND inter(rng, std::move(fe), std::move(se), intra);

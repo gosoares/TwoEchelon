@@ -9,8 +9,8 @@
 #include "data/Route.h"
 #include "data/SearchContext.h"
 #include "data/Solution.h"
-#include "local_search/inter/InterSwapNeigh.h"
 #include "local_search/inter/InterSwapStarNeigh.h"
+#include "local_search/inter_moves/InterSwapMove.h"
 
 namespace {
 // 1 satellite (id 1), customers 3..7, demands 10 unless stated, capacity 100.
@@ -224,11 +224,23 @@ EchelonData randomData(std::mt19937& gen, bool firstEchelon) {
     }
     return EchelonData(2, 12, 4, 4, 55, dist, demands, std::views::iota(1, 3), std::views::iota(3, 15));
 }
+
+// Tries every in-place exchange of B1 consecutive vertices of r1 with B2 of r2 and tells whether one improves.
+template <size_t B1, size_t B2, typename V>
+bool anySwapImproves(const EchelonData& data, const Route<V>& r1, const Route<V>& r2) {
+    for (size_t i = 0; i + B1 <= r1.size(); ++i) {
+        for (size_t j = 0; j + B2 <= r2.size(); ++j) {
+            InterSwapMove<B1, B2> move(i, j);
+            if (move.evaluate(data, r1, r2) < r1.costViol + r2.costViol) return true;
+        }
+    }
+    return false;
+}
 }  // namespace
 
-// The descent leaves out the swaps that SWAP* covers. Where SWAP* finds nothing, they must find nothing either:
+// The descent has no plain swap neighborhood. Where SWAP* finds nothing, no short in-place swap may improve either:
 // 1-1, 1-2 and 2-2 swaps on customer routes, 1-1 swaps on supply routes.
-TEST(InterSwapStarNeighTest, CoversTheSwapsLeftOutOfTheDescent) {
+TEST(InterSwapStarNeighTest, CoversTheShortSwaps) {
     std::mt19937 gen(7);
     int customerOptima = 0, supplyOptima = 0;
 
@@ -254,7 +266,7 @@ TEST(InterSwapStarNeighTest, CoversTheSwapsLeftOutOfTheDescent) {
             while (swapStar.explore(data, context, sol, 0, 1)) {
             }
             ++supplyOptima;
-            EXPECT_FALSE((InterSwapNeigh<1, 1>().explore(data, context, sol, 0, 1))) << "trial " << trial;
+            EXPECT_FALSE((anySwapImproves<1, 1>(data, sol[0], sol[1]))) << "trial " << trial;
         } else {
             EchelonSolution<int> sol;
             auto& a = sol.newRoute(1);
@@ -267,10 +279,10 @@ TEST(InterSwapStarNeighTest, CoversTheSwapsLeftOutOfTheDescent) {
             while (swapStar.explore(data, context, sol, 0, 1)) {
             }
             ++customerOptima;
-            EXPECT_FALSE((InterSwapNeigh<1, 1>().explore(data, context, sol, 0, 1))) << "trial " << trial;
-            EXPECT_FALSE((InterSwapNeigh<1, 2>().explore(data, context, sol, 0, 1))) << "trial " << trial;
-            EXPECT_FALSE((InterSwapNeigh<1, 2>().explore(data, context, sol, 1, 0))) << "trial " << trial;
-            EXPECT_FALSE((InterSwapNeigh<2, 2>().explore(data, context, sol, 0, 1))) << "trial " << trial;
+            EXPECT_FALSE((anySwapImproves<1, 1>(data, sol[0], sol[1]))) << "trial " << trial;
+            EXPECT_FALSE((anySwapImproves<1, 2>(data, sol[0], sol[1]))) << "trial " << trial;
+            EXPECT_FALSE((anySwapImproves<1, 2>(data, sol[1], sol[0]))) << "trial " << trial;
+            EXPECT_FALSE((anySwapImproves<2, 2>(data, sol[0], sol[1]))) << "trial " << trial;
         }
     }
     EXPECT_EQ(customerOptima, 1500);

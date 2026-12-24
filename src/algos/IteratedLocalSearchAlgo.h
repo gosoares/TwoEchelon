@@ -1,5 +1,6 @@
 #pragma once
 
+#include "algos/AnnealingAcceptance.h"
 #include "algos/SearchStatistics.h"
 #include "algos/perturbation/IPerturbationAlgo.h"
 #include "algos/repair/IRepairAlgo.h"
@@ -13,7 +14,6 @@
 #include "local_search/inter/DescentState.h"
 #include "local_search/inter/InterRVND.h"
 #include "util/ExecutionParameters.h"
-#include "util/RNG.h"
 
 /**
  * Implements the Iterated Local Search meta-heuristic for the 2ECVRP.
@@ -22,10 +22,10 @@
  * grace period logic.
  */
 struct IteratedLocalSearchAlgo {
-    RNG& rng;                             ///< Random number generator
     IRepairAlgo& repairAlgo;              ///< Repair/Construction heuristic
     InterRVND& localSearchAlgo;           ///< Local search algorithm for solution improvement
     IPerturbationAlgo& perturbationAlgo;  ///< Perturbation algorithm (e.g., DestroyAndRepair)
+    AnnealingAcceptance& acceptance;      ///< Decides whether a new local optimum replaces the incumbent
 
     DescentState feDescentState;  ///< What the local search has proved about first echelon routes
     DescentState seDescentState;  ///< What the local search has proved about second echelon routes
@@ -47,26 +47,26 @@ struct IteratedLocalSearchAlgo {
 
     /**
      * Initialize the ILS algorithm with the given components and parameters.
-     * @param rng Random number generator
      * @param repairAlgo Algorithm to generate initial/repaired solutions
      * @param localSearchAlgo Local search algorithm for solution improvement
      * @param perturbationAlgo Perturbation algorithm
+     * @param acceptance Acceptance rule for new local optima
      * @param routePools Route pool manager
      * @param params Execution parameters containing iteration limits, thresholds, etc.
      */
     IteratedLocalSearchAlgo(
-        RNG& rng,
         IRepairAlgo& repairAlgo,
         InterRVND& localSearchAlgo,
         IPerturbationAlgo& perturbationAlgo,
+        AnnealingAcceptance& acceptance,
         RoutePools& routePools,
         SearchContext& context,
         const ExecutionParameters& params
     )
-        : rng(rng)
-        , repairAlgo(repairAlgo)
+        : repairAlgo(repairAlgo)
         , localSearchAlgo(localSearchAlgo)
         , perturbationAlgo(perturbationAlgo)
+        , acceptance(acceptance)
         , routePools(routePools)
         , nbRestarts(params.nbRestarts)
         , maxNoImprovementIterations(params.maxNoImprovementIterations)

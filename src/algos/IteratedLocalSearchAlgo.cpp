@@ -50,16 +50,12 @@ Solution IteratedLocalSearchAlgo::run(const Data& data, int timeLimit) {
 }
 
 /**
- * @brief One ILS trajectory: local search (RVND), threshold-accepting acceptance and perturbation (ruin and
- * recreate), repeated until stagnation.
+ * @brief One ILS trajectory: local search (RVND), annealing acceptance and perturbation (ruin and recreate),
+ * repeated until stagnation.
  *
  * Each loop turn: (1) improve the second echelon, rebuild and improve the first echelon; (2) update the best
- * solution; (3) decide whether the new local optimum replaces the previous incumbent (acceptance, below);
+ * solution; (3) decide whether the new local optimum replaces the previous incumbent (AnnealingAcceptance);
  * (4) periodically reset the search to the best solution; (5) perturb the second echelon.
- *
- * Acceptance compares CostViol values lexicographically: a lower violation always wins, and only for equal
- * violation is the cost compared. A worse cost is accepted with probability exp(-delta / T), where T follows a
- * geometric cooling driven by the fraction of the time limit already used (not by the iteration count).
  *
  * The stagnation limit (maxNoImprovementIterations) grows up to 7x as the run advances, so late iterations
  * tolerate longer plateaus.
@@ -83,20 +79,15 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
     RestartStatistics restart;
     restart.startMs = restart.bestMs = static_cast<int>(data.elapsedTime());
 
-    // Acceptance parameters (threshold accepting with geometric, time-driven cooling)
-    const double t0Rel = 4e-3;   // initial temperature, relative to the cost of the best solution
-    const double tfRel = 1e-5;   // final temperature, relative to the cost of the best solution
-    const double coolExp = 1.3;  // exponent of the time curve: > 1 keeps the temperature high for longer
-    // Reset-to-best period (iterations without a new best before the search returns to the best solution)
+    // Longest reset-to-best period (iterations without a new best before the search returns to the best solution)
     const int baseResetPeriod = std::max(40, this->maxNoImprovementIterations / 6);
-    int resetPeriod = baseResetPeriod;
     int sinceReset = 0;             // iterations without a new best since the last reset
     int sinceResetTotal = 1000000;  // iterations since the last reset-to-best (large: no reheating at start)
     bool havePrev = false;          // false until a first incumbent cost (prevCV) exists
 
     // Fraction of the run already spent, which drives the cooling. Without a time limit the call is an
     // intensification around a given solution (set-partitioning incumbents), made at the end of the run.
-    const auto progress = [&data, timeLimit] {
+    const auto elapsedFraction = [&data, timeLimit] {
         if (timeLimit == std::numeric_limits<int>::max()) return 1.0;
         return std::clamp(static_cast<double>(data.elapsedTime()) / std::max(1, timeLimit), 0.0, 1.0);
     };
@@ -147,31 +138,14 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
 
         bool changed = true;  // whether the incumbent must be refreshed
 
+        const double progress = elapsedFraction();
+
         // --- Acceptance: compare the new local optimum with the previous incumbent ---
-        // A new best is always kept; otherwise the threshold-accepting rule below decides.
+        // A new best is always kept; otherwise the acceptance rule decides.
         if (!newBest && havePrev) {
             const CostViol& nv = currentSolution.costViol;
-            bool accept;
-            if (nv.violation != prevCV.violation) {
-                // Lexicographic order: violation dominates cost, so a less violated solution is always accepted
-                accept = nv.violation < prevCV.violation;
-            } else if (nv.cost <= prevCV.cost + CostViol::EPSILON) {
-                // Same violation and no worse cost (within tolerance): always accepted
-                accept = true;
-            } else {
-                // Same violation, worse cost: accept with probability exp(-delta / temp)
-                const double frac = progress();
-                double scale = std::max(1.0, bestSolution.costViol.cost);
-                // Geometric cooling from t0Rel to tfRel (times scale) along the curve frac^coolExp
-                double temp = scale * t0Rel * std::pow(tfRel / t0Rel, std::pow(frac, coolExp));
-                if (sinceResetTotal < 8) {
-                    temp *= 2.0;  // strong reheating right after a reset
-                } else if (sinceResetTotal < 20) {
-                    temp *= 1.5;  // mild reheating
-                }
-                double prob = std::exp(-(nv.cost - prevCV.cost) / temp);
-                accept = this->rng.draw(prob);
-            }
+            const bool accept =
+                this->acceptance.accepts(nv, prevCV, bestSolution.costViol.cost, progress, sinceResetTotal);
 
             if (!accept) {
                 // Roll back to the previous accepted incumbent
@@ -190,10 +164,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
         this->statistics.recordRuin(context.ruinOperators, changed, newBest);
 
         // Periodic reset of the incumbent to the best solution; period shrinks late in the run (intensification)
-        {
-            const double fr = progress();
-            resetPeriod = std::max(25, static_cast<int>(baseResetPeriod * (1.0 - 0.5 * fr)));
-        }
+        const int resetPeriod = std::max(25, static_cast<int>(baseResetPeriod * (1.0 - 0.5 * progress)));
         sinceResetTotal++;
         if (sinceReset >= resetPeriod) {
             // Too long without a new best: restart the trajectory from the best solution. Resetting the grace

@@ -88,7 +88,7 @@ set(ALGORITHMS
     src/algos/RestrictedCandidateList.h
     src/algos/IteratedLocalSearchAlgo.h src/algos/IteratedLocalSearchAlgo.cpp
     src/algos/SearchStatistics.h
-    src/algos/SimulatedAnnealing.h
+    src/algos/AnnealingAcceptance.h
     
     src/algos/repair/IRepairAlgo.h src/algos/repair/IRepairAlgo.cpp
     src/algos/repair/CheapestInsertionRepair.h

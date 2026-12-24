@@ -5,8 +5,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "algos/AnnealingAcceptance.h"
 #include "algos/IteratedLocalSearchAlgo.h"
-#include "algos/SimulatedAnnealing.h"
 #include "algos/destroy/AdjacentStringRemoval.h"
 #include "algos/destroy/BiasedVertexRemoval.h"
 #include "algos/destroy/CloseSatellite.h"
@@ -21,9 +21,9 @@
 #include "argparse/argparse.hpp"
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
-#include "local_search/inter/InterSwapStarNeigh.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
 #include "local_search/inter/InterSwapNeigh.h"
+#include "local_search/inter/InterSwapStarNeigh.h"
 #include "local_search/inter/InterTwoOptNeigh.h"
 #include "local_search/intra/IntraRVND.h"
 #include "local_search/intra/IntraReinsertionNeigh.h"
@@ -237,12 +237,9 @@ void run(const Data& data, const ExecutionParameters& params) {
 
     SearchContext context(data.satellites, params.gracePeriodThreshold);
 
-    AdjacentStringRemoval sisrsRuin(rng, 10, 10, 0.01);
-    DestroyAndRepairAlgo sisrsPerturb(sisrsRuin, repair);
-    SimulatedAnnealing sisrs(rng, sisrsPerturb, repair, 100, 1, 100, context);
-
+    AnnealingAcceptance acceptance(rng);
     RoutePools routePools;
-    IteratedLocalSearchAlgo ils(rng, repair, interRVND, perturbation, routePools, context, params);
+    IteratedLocalSearchAlgo ils(repair, interRVND, perturbation, acceptance, routePools, context, params);
 
     if (!params.replayPoolFile.empty()) {
         replaySetPartitioning(data, params, routePools, ils);

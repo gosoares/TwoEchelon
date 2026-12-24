@@ -134,6 +134,15 @@ target_include_directories(SearchStatisticsTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(SearchStatisticsTest GTest::gtest_main GTest::gtest)
 gtest_discover_tests(SearchStatisticsTest)
 
+# AnnealingAcceptance test
+add_executable(AnnealingAcceptanceTest
+    algos/AnnealingAcceptanceTest.cpp
+    ../src/util/RNG.cpp
+)
+target_include_directories(AnnealingAcceptanceTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(AnnealingAcceptanceTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
+gtest_discover_tests(AnnealingAcceptanceTest)
+
 # MultiDestroyAlgo test
 add_executable(MultiDestroyAlgoTest
     algos/destroy/MultiDestroyAlgoTest.cpp

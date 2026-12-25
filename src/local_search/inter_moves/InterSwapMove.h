@@ -22,7 +22,9 @@
  * - if constexpr for size-dependent logic elimination
  * - Block load caching for constraint checks
  *
- * @see InterSwapNeigh for the neighborhood generator using this move
+ * No neighborhood of the descent generates this move: SWAP* exchanges short blocks instead. Its plain evaluation is
+ * the reference against which the tests of InterSwapStarNeigh check that no such exchange is missed.
+ *
  * @see IMove for interface requirements and CRTP documentation
  */
 template <size_t B1, size_t B2>

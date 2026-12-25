@@ -22,7 +22,6 @@
 #include "data/Data.h"
 #include "local_search/inter/InterRVND.h"
 #include "local_search/inter/InterReinsertionNeigh.h"
-#include "local_search/inter/InterSwapNeigh.h"
 #include "local_search/inter/InterSwapStarNeigh.h"
 #include "local_search/inter/InterTwoOptNeigh.h"
 #include "local_search/intra/IntraRVND.h"
@@ -152,17 +151,11 @@ std::vector<std::unique_ptr<InterNeighborhood>> makeNeighborhoods() {
 /**
  * @brief Inter-route neighborhoods of the supply routes, in a single tier.
  *
- * On these routes SWAP* exchanges one stop for one stop only. It covers InterSwapNeigh<1, 1>, which is left out,
- * but not the exchanges of longer blocks.
+ * On these routes SWAP* exchanges one stop for one stop. Longer blocks of stops are relocated but not exchanged.
  */
 InterRVND::Neighborhoods firstEchelonNeighborhoods() {
     return {
         .core = makeNeighborhoods<
-            InterSwapNeigh<1, 2>,
-            InterSwapNeigh<2, 2>,
-            InterSwapNeigh<1, 3>,
-            InterSwapNeigh<2, 3>,
-            InterSwapNeigh<3, 3>,
             InterReinsertionNeigh<1>,
             InterReinsertionNeigh<2>,
             InterReinsertionNeigh<3>,
@@ -173,21 +166,16 @@ InterRVND::Neighborhoods firstEchelonNeighborhoods() {
 }
 
 /**
- * @brief Inter-route neighborhoods of the customer routes, with the long-block moves in the second tier.
+ * @brief Inter-route neighborhoods of the customer routes, with the relocation of blocks in the second tier.
  *
- * On these routes SWAP* also exchanges blocks of two customers, in either orientation, so it covers
- * InterSwapNeigh<1, 1>, <1, 2> and <2, 2>, which are left out. Moves of longer blocks seldom improve a solution and
- * run only when the first tier finds nothing (Accorsi & Vigo 2021; Bezerra et al. 2023).
+ * On these routes SWAP* exchanges blocks of one or two customers, in either orientation. Relocations of two or three
+ * customers seldom improve a solution and run only when the first tier finds nothing (Accorsi & Vigo 2021; Bezerra et
+ * al. 2023).
  */
 InterRVND::Neighborhoods secondEchelonNeighborhoods() {
     return {
         .core = makeNeighborhoods<InterReinsertionNeigh<1>, InterTwoOptNeigh, InterSwapStarNeigh>(),
-        .deferred = makeNeighborhoods<
-            InterSwapNeigh<1, 3>,
-            InterSwapNeigh<2, 3>,
-            InterSwapNeigh<3, 3>,
-            InterReinsertionNeigh<2>,
-            InterReinsertionNeigh<3>>()
+        .deferred = makeNeighborhoods<InterReinsertionNeigh<2>, InterReinsertionNeigh<3>>()
     };
 }
 

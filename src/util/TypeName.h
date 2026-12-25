@@ -9,7 +9,7 @@
 #include <typeinfo>
 
 /**
- * @brief Readable name of the dynamic type of an operator, e.g. "InterSwapNeigh<1, 2>".
+ * @brief Readable name of the dynamic type of an operator, e.g. "IntraSwapNeigh<1, 2>".
  * @param object Object of a polymorphic type
  * @return The demangled type name, without the suffixes of unsigned literals ("1ul" becomes "1")
  */

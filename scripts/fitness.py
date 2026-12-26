@@ -169,30 +169,30 @@ AUC_MIN_GAP = -5.0          # % — lower clamp for negative gaps vs heuristic l
 
 PROFILES = {
     "H": {
-        "flags": ["-t", "30", "-m", "3", "-n", "100", "--no-sp"],
+        "flags": ["-t", "30", "-m", "3", "-n", "200", "--no-sp"],
         "workers": 8,
         "timeout_margin": 45,
     },
     "S": {
-        "flags": ["-t", "60", "-m", "3", "-n", "100"],
+        "flags": ["-t", "60", "-m", "3", "-n", "200"],
         "workers": 3,
         "timeout_margin": 90,
     },
     "L": {
-        "flags": ["-t", "150"],  # default restarts (80) and stagnation limit (800)
+        "flags": ["-t", "150"],  # default restarts (80) and stagnation limit (1600)
         "custom_per_size_limit": True,  # 60s for <=75c / non-large sets, 150s for 100-300c
         "workers": 3,
         "timeout_margin": 120,
         "instances": "LARGE",
     },
     "X": {
-        "flags": ["-t", "60", "-m", "3", "-n", "100"],
+        "flags": ["-t", "60", "-m", "3", "-n", "200"],
         "workers": 3,
         "timeout_margin": 90,
         "instances": "HOLDOUT",
     },
     "XL": {
-        "flags": ["-t", "150"],  # full-regime large holdout (default -m 80 -n 800, SP on)
+        "flags": ["-t", "150"],  # full-regime large holdout (default -m 80 -n 1600, SP on)
         "custom_per_size_limit": True,
         "workers": 3,
         "timeout_margin": 120,

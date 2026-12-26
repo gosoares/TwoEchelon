@@ -23,9 +23,8 @@ struct ExecutionParameters {
     /// loop; more restarts mean more diversification, bounded anyway by the time limit.
     int nbRestarts;
 
-    /// Base stagnation limit of one ILS run, in iterations without a new best (-n, default 800). The effective
-    /// limit grows linearly with the elapsed fraction of the time limit, up to 7x at the end
-    /// (IteratedLocalSearchAlgo.cpp); it also sets the reset-to-best period (max(40, n / 6)). Higher: longer
+    /// Stagnation limit of one ILS run, in iterations without a new best (-n, default 1600). The searches started
+    /// from SP incumbents use half of it. It also sets the reset-to-best period (max(40, n / 12)). Higher: longer
     /// runs per restart; lower: more, shorter restarts.
     int maxNoImprovementIterations;
 
@@ -107,7 +106,7 @@ struct ExecutionParameters {
 
         program.add_argument("-n", "--max-no-improvement")
             .help("maximum number of iterations without improvement")
-            .default_value(800)
+            .default_value(1600)
             .nargs(1)
             .scan<'i', int>();
 

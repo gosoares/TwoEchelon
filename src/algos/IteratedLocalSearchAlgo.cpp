@@ -57,8 +57,8 @@ Solution IteratedLocalSearchAlgo::run(const Data& data, int timeLimit) {
  * solution; (3) decide whether the new local optimum replaces the previous incumbent (AnnealingAcceptance);
  * (4) periodically reset the search to the best solution; (5) perturb the second echelon.
  *
- * The stagnation limit (maxNoImprovementIterations) grows up to 7x as the run advances, so late iterations
- * tolerate longer plateaus.
+ * The trajectory ends after maxNoImprovementIterations without a new best, or after half as many when there is no
+ * time limit (short intensification around a given solution).
  *
  * @param data Instance data.
  * @param currentSolution Starting solution; it is modified in place and ends in an arbitrary state.
@@ -79,27 +79,30 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
     RestartStatistics restart;
     restart.startMs = restart.bestMs = static_cast<int>(data.elapsedTime());
 
+    // Without a time limit the call is an intensification around a given solution (set-partitioning incumbents),
+    // made at the end of the run
+    const bool intensification = timeLimit == std::numeric_limits<int>::max();
+
+    // Iterations without a new best that end the trajectory
+    const int stagnationLimit = intensification ? maxNoImprovementIterations / 2 : maxNoImprovementIterations;
+
     // Longest reset-to-best period (iterations without a new best before the search returns to the best solution)
-    const int baseResetPeriod = std::max(40, this->maxNoImprovementIterations / 6);
+    const int baseResetPeriod = std::max(40, this->maxNoImprovementIterations / 12);
     int sinceReset = 0;             // iterations without a new best since the last reset
     int sinceResetTotal = 1000000;  // iterations since the last reset-to-best (large: no reheating at start)
     bool havePrev = false;          // false until a first incumbent cost (prevCV) exists
 
-    // Fraction of the run already spent, which drives the cooling. Without a time limit the call is an
-    // intensification around a given solution (set-partitioning incumbents), made at the end of the run.
-    const auto elapsedFraction = [&data, timeLimit] {
-        if (timeLimit == std::numeric_limits<int>::max()) return 1.0;
+    // Fraction of the run already spent, which drives the cooling
+    const auto elapsedFraction = [&data, timeLimit, intensification] {
+        if (intensification) return 1.0;
         return std::clamp(static_cast<double>(data.elapsedTime()) / std::max(1, timeLimit), 0.0, 1.0);
     };
 
     Solution incumbent = currentSolution;    // accepted local optimum used for rollback
     CostViol prevCV = CostViol::infinite();  // cost of the incumbent after the previous local search
 
-    // Stop on stagnation (limit grows with elapsed time), on the time limit or on the global deadline
-    while (this->context.iterationsWithoutImprovement <
-               static_cast<int>(this->maxNoImprovementIterations *
-                                (1.0 + 6.0 * std::min(1.0, static_cast<double>(data.elapsedTime()) /
-                                                               std::max(1, timeLimit)))) &&
+    // Stop on stagnation, on the time limit or on the global deadline
+    while (this->context.iterationsWithoutImprovement < stagnationLimit &&
            data.elapsedTime() < std::min(timeLimit, this->deadlineMs)) {
         // Perform local search on the second echelon routes
         this->statistics.timePhase(SearchPhase::SecondEchelonDescent, [&] {

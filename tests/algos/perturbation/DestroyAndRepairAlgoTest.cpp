@@ -67,6 +67,7 @@ struct MockRepairAlgo : public IRepairAlgo {
         lastSeSolution = &solution;
         lastData = &data;
         lastDemands = demands;  // Store copy of demands
+        lastBarredSatellite = context.barredSatellite;
     }
 
     // Required stub implementations (not virtual)
@@ -80,6 +81,7 @@ struct MockRepairAlgo : public IRepairAlgo {
     EchelonSolution<FeVertex>* lastFeSolution = nullptr;
     EchelonSolution<int>* lastSeSolution = nullptr;
     std::vector<int> lastDemands;  // Store full demands vector
+    int lastBarredSatellite = -1;
 };
 
 class DestroyAndRepairAlgoTest : public ::testing::Test {
@@ -154,4 +156,11 @@ TEST_F(DestroyAndRepairAlgoTest, SecondEchelonPerturbationPassesCorrectDemands) 
     // Verify demands - should be updated with original demand from data
     ASSERT_EQ(repairAlgo.lastDemands.size(), data.demands.size());
     EXPECT_EQ(repairAlgo.lastDemands[1], 10);  // Vertex 1 should have original demand 10
+}
+
+TEST_F(DestroyAndRepairAlgoTest, BarsASatelliteForOneRepairOnly) {
+    context.barredSatellite = 1;  // as set by the ruin
+    perturbAlgo.perturb(seSolution, context, data);
+    EXPECT_EQ(repairAlgo.lastBarredSatellite, 1);
+    EXPECT_EQ(context.barredSatellite, -1);
 }

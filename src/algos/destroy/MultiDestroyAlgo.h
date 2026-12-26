@@ -15,23 +15,25 @@
 /**
  * @brief Coordinates multiple destroy operators in a hierarchical, adaptive schedule.
  *
- * When fewer than four operators are supplied, each operator is applied sequentially in
+ * When fewer than five operators are supplied, each operator is applied sequentially in
  * registration order.
  *
- * When four or more operators are supplied (following the solver's standard registration order:
+ * When five or more operators are supplied (following the solver's standard registration order:
  * `[0]` random route removal, `[1]` close satellite, `[2]` open/reconfigure satellites,
- * `[3]` adjacent string removal, `[4..]` optional extra operators), destruction is split into
- * two levels:
+ * `[3]` adjacent string removal, `[4]` route redistribution, `[5..]` optional extra operators),
+ * destruction is split into two levels:
  * 1. Satellite-level operators (`[1]`, `[2]`) execute first. If they remove vertices, customer-level
  *    ruin is skipped unless the search is in high stagnation (`iterationsWithoutImprovement >= 150`),
  *    in which case adjacent string removal (`[3]`) is also applied.
- * 2. Otherwise, one customer-level mode in `{string, route, both}` is selected by roulette wheel
+ * 2. Otherwise, route redistribution (`[4]`) is tried. When it removes vertices, it replaces the
+ *    customer-level ruin: other removed customers would be barred from the satellite as well.
+ * 3. Otherwise, one customer-level mode in `{string, route, both}` is selected by roulette wheel
  *    using prior-anchored adaptive weights rewarded whenever the previous iteration improved the
  *    incumbent (with larger rewards for breaking deeper stagnation). During a satellite grace
  *    period only string removal is allowed; under high stagnation the combined mode weight is
  *    tripled.
- * 3. If no vertices were removed by the selected mode, string removal and then route removal act
- *    as non-empty fallbacks, followed by any extra operators `[4..]`.
+ * 4. If no vertices were removed by the selected mode, string removal and then route removal act
+ *    as non-empty fallbacks, followed by any extra operators `[5..]`.
  */
 struct MultiDestroyAlgo : public DestroyAlgo {
     std::vector<std::reference_wrapper<DestroyAlgo>> algorithms;
@@ -67,7 +69,7 @@ struct MultiDestroyAlgo : public DestroyAlgo {
     /// Adaptive roulette weights for `{string, route, both}` initialized to the prior.
     double weights[kModes] = {3.0, 1.0, 0.6};
 
-    /// Customer mode chosen on the previous iteration (`-1` if a satellite move fired).
+    /// Customer mode chosen on the previous iteration (`-1` if a satellite move or a redistribution fired).
     int lastMode = -1;
 
     /// `iterationsWithoutImprovement` observed on the previous iteration.
@@ -132,7 +134,7 @@ struct MultiDestroyAlgo : public DestroyAlgo {
         removedVertices.reserve(data.nbDestinations * 0.7);
         context.ruinOperators = 0;
 
-        if (algorithms.size() >= 4) {
+        if (algorithms.size() >= 5) {
             const int iwi = context.iterationsWithoutImprovement;
             const bool highStagnation = iwi >= kStagnation;
 
@@ -150,7 +152,12 @@ struct MultiDestroyAlgo : public DestroyAlgo {
                     append(removedVertices, apply(3, data, context, solution));
                 }
             } else {
-                // 2. Customer-level (DS) adaptive roulette over {0: string, 1: route, 2: both}.
+                // 2. Route redistribution [4] replaces the customer-level ruin when it acts.
+                append(removedVertices, apply(4, data, context, solution));
+            }
+
+            if (removedVertices.empty()) {
+                // 3. Customer-level (DS) adaptive roulette over {0: string, 1: route, 2: both}.
                 const bool grace = context.inGracePeriod();
                 double w[kModes] = {weights[0], weights[1], weights[2]};
                 if (grace) {
@@ -180,7 +187,7 @@ struct MultiDestroyAlgo : public DestroyAlgo {
                 }
             }
 
-            // 3. Guarantee non-empty removal when possible via string -> route fallback.
+            // 4. Guarantee non-empty removal when possible via string -> route fallback.
             if (removedVertices.empty()) {
                 append(removedVertices, apply(3, data, context, solution));
                 if (removedVertices.empty()) {
@@ -188,15 +195,15 @@ struct MultiDestroyAlgo : public DestroyAlgo {
                 }
             }
 
-            // 4. Append any extra operators registered beyond the core four.
-            for (std::size_t i = 4; i < algorithms.size(); ++i) {
+            // 5. Append any extra operators registered beyond the core five.
+            for (std::size_t i = 5; i < algorithms.size(); ++i) {
                 append(removedVertices, apply(i, data, context, solution));
             }
 
             return removedVertices;
         }
 
-        // Sequential fallback for small (< 4) operator lists.
+        // Sequential fallback for small (< 5) operator lists.
         for (std::size_t i = 0; i < algorithms.size(); ++i) {
             auto newlyRemoved = apply(i, data, context, solution);
             removedVertices.insert(

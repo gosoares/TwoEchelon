@@ -103,6 +103,7 @@ set(ALGORITHMS
     src/algos/destroy/CloseSatellite.h
     src/algos/destroy/OpenSatellites.h
     src/algos/destroy/AdjacentStringRemoval.h
+    src/algos/destroy/RouteRedistribution.h
     
     src/algos/perturbation/IPerturbationAlgo.h
     src/algos/perturbation/DestroyAndRepairAlgo.h

@@ -60,8 +60,8 @@ struct ExecutionParameters {
     bool runSp = true;  ///< whether to run the set partitioning phase (--no-sp disables it)
 
     // Switches that add the optional destroy operators to the destroy mix in main.cpp.
-    // Default OFF: the default mix is RandomRouteRemoval, CloseSatellite, OpenSatellites and
-    // AdjacentStringRemoval.
+    // Default OFF: the default mix is RandomRouteRemoval, CloseSatellite, OpenSatellites,
+    // AdjacentStringRemoval and RouteRedistribution.
     bool useRelatedDestroy = false;  ///< add RelatedVertexRemoval (--use-related-destroy)
     bool useBiasedDestroy = false;   ///< add BiasedVertexRemoval (--use-biased-destroy)
     bool saveRoutePools = false;     ///< serialize final FE/SE route pools in JSON output (--save-route-pools)

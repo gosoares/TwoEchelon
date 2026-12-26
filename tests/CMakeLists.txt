@@ -128,6 +128,19 @@ target_include_directories(BiasedVertexRemovalTest PRIVATE ${CMAKE_SOURCE_DIR}/s
 target_link_libraries(BiasedVertexRemovalTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
 gtest_discover_tests(BiasedVertexRemovalTest)
 
+# RouteRedistribution test
+add_executable(RouteRedistributionTest
+    algos/destroy/RouteRedistributionTest.cpp
+    ../src/data/Data.cpp
+    ../src/data/SearchContext.cpp
+    ../src/util/RNG.cpp
+    ../src/util/Validators.cpp
+    ../src/algos/repair/IRepairAlgo.cpp
+)
+target_include_directories(RouteRedistributionTest PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(RouteRedistributionTest GTest::gtest_main GTest::gtest spdlog::spdlog fmt::fmt)
+gtest_discover_tests(RouteRedistributionTest)
+
 # SearchStatistics test
 add_executable(SearchStatisticsTest algos/SearchStatisticsTest.cpp)
 target_include_directories(SearchStatisticsTest PRIVATE ${CMAKE_SOURCE_DIR}/src)

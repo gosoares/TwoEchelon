@@ -40,7 +40,8 @@ struct GreedyInsertionWithBlinks : public IRepairAlgo {
      * @brief Reinserts every vertex that is missing from the solution, in random order.
      * @param sol Echelon solution to complete (modified in place).
      * @param data Echelon data (distances, capacity, vehicle limits).
-     * @param context Search context; only available sources may open new routes.
+     * @param context Search context; only available sources may open new routes, and removed customers may be barred
+     * from one satellite.
      * @param demands Demand each vertex must receive, used to find the missing (partially) served vertices.
      */
     template <typename V>
@@ -54,9 +55,12 @@ struct GreedyInsertionWithBlinks : public IRepairAlgo {
      * @param data Echelon data.
      * @param context Search context; restricts the sources that can start a new route.
      * @param vertex Vertex to insert.
+     * @param barred Source that may not serve the vertex (-1: none), unless no other source has a feasible position.
      */
     template <typename V>
-    void doInsertion(EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, V vertex);
+    void doInsertion(
+        EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, V vertex, int barred
+    );
 
     // Override methods to match the new IRepairAlgo interface
     /// First-echelon overload of the IRepairAlgo interface; forwards to the template.
@@ -92,14 +96,15 @@ void GreedyInsertionWithBlinks::repair(
     std::vector<V> unvisited = getMissingVertices(sol, data, demands);
     rng.shuffle(unvisited.begin(), unvisited.end());
 
+    const int barred = std::is_same_v<V, int> ? context.barredSatellite : -1;
     for (const auto vertex : unvisited) {
-        doInsertion(sol, data, context, vertex);
+        doInsertion(sol, data, context, vertex, barred);
     }
 }
 
 template <typename V>
 void GreedyInsertionWithBlinks::doInsertion(
-    EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, V vertex
+    EchelonSolution<V>& sol, const EchelonData& data, const SearchContext& context, V vertex, int barred
 ) {
     // Best candidate so far: (violation, cost) compared lexicographically, violation first
     auto cheapestInsertionCost = CostViol::infinite();
@@ -135,6 +140,7 @@ void GreedyInsertionWithBlinks::doInsertion(
 
     // Existing routes: evaluate every insertion position (except the blinked ones)
     for (auto& route : sol) {
+        if (route.source == barred) continue;
         const int load = route.load();
         // compute the violation added to the route if the vertex is inserted
         int addedViol = std::max<int>(0, std::min<int>(load, data.vehicleCapacity) + delivered - data.vehicleCapacity);
@@ -170,6 +176,7 @@ void GreedyInsertionWithBlinks::doInsertion(
     if (sol.size() < data.nbVehicles) {
         // Iterate over sources available in the current context for this echelon
         for (int source : context.getAvailableSources<V>()) {
+            if (source == barred) continue;
             // check if the source has available vehicles
             if (sol.nbFromSource(source) >= data.maxVehiclesPerSource) continue;
             // Cost of a dedicated round trip source -> vertex -> source
@@ -199,6 +206,9 @@ void GreedyInsertionWithBlinks::doInsertion(
             }
         }
     }
+
+    // No feasible position at another source: lift the restriction for this vertex
+    if (barred >= 0 && cheapestInsertionCost.violation > 0) return doInsertion(sol, data, context, vertex, -1);
 
     // insert the vertex in the best position
     if (insertionRoute) {

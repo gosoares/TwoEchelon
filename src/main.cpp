@@ -14,6 +14,7 @@
 #include "algos/destroy/OpenSatellites.h"
 #include "algos/destroy/RandomRouteRemoval.h"
 #include "algos/destroy/RelatedVertexRemoval.h"
+#include "algos/destroy/RouteRedistribution.h"
 #include "algos/perturbation/DestroyAndRepairAlgo.h"
 #include "algos/repair/GreedyInsertionWithBlinks.h"
 #include "algos/sp/PoolReplay.h"
@@ -191,13 +192,14 @@ void run(const Data& data, const ExecutionParameters& params) {
     AdjacentStringRemoval adjacentStringRemoval(rng, 10, 10, 0.02);
     CloseSatellite closeSatellite(rng, params.closeSatelliteProbability);
     OpenSatellites openSatellites(rng, params.closeSatelliteProbability / static_cast<double>(data.nbSatellites));
+    RouteRedistribution routeRedistribution(rng, 0.1);
     // Previatedly unwired operators (off by default; ratios already existed as
     // dead CLI flags — see decisions/bug-destroy-ops-nao-wired in the research KB)
     RelatedVertexRemoval relatedVertexRemoval(rng, params.relatedVertexRatio);
     BiasedVertexRemoval biasedVertexRemoval(rng, params.biasedVertexRatio);
 
     std::vector<std::reference_wrapper<DestroyAlgo>> destroyOps = {
-        randomRouteRemoval, closeSatellite, openSatellites, adjacentStringRemoval
+        randomRouteRemoval, closeSatellite, openSatellites, adjacentStringRemoval, routeRedistribution
     };
     if (params.useRelatedDestroy) destroyOps.push_back(relatedVertexRemoval);
     if (params.useBiasedDestroy) destroyOps.push_back(biasedVertexRemoval);

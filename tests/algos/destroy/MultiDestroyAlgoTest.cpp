@@ -155,13 +155,14 @@ TEST_F(MultiDestroyAlgoTest, FirstEchelonDestroy) {
 }
 
 TEST_F(MultiDestroyAlgoTest, SatelliteOperatorSuppressesCustomerDestroy) {
-    // [0]=route, [1]=closeSat, [2]=openSat, [3]=string
+    // [0]=route, [1]=closeSat, [2]=openSat, [3]=string, [4]=redistribute
     MockDestroyAlgo routeOp({10});
     MockDestroyAlgo closeSatOp({20});
     MockDestroyAlgo openSatOp({});
     MockDestroyAlgo stringOp({30});
+    MockDestroyAlgo redistributeOp({});
 
-    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp};
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp, redistributeOp};
     MultiDestroyAlgo multiDestroy(std::move(algos));
     EchelonSolution<int> solution;
 
@@ -180,13 +181,14 @@ TEST_F(MultiDestroyAlgoTest, SatelliteOperatorSuppressesCustomerDestroy) {
 }
 
 TEST_F(MultiDestroyAlgoTest, GracePeriodForcesStringOnly) {
-    // [0]=route, [1]=closeSat, [2]=openSat, [3]=string
+    // [0]=route, [1]=closeSat, [2]=openSat, [3]=string, [4]=redistribute
     MockDestroyAlgo routeOp({10});
     MockDestroyAlgo closeSatOp({});
     MockDestroyAlgo openSatOp({});
     MockDestroyAlgo stringOp({30});
+    MockDestroyAlgo redistributeOp({});
 
-    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp};
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp, redistributeOp};
     MultiDestroyAlgo multiDestroy(std::move(algos));
     EchelonSolution<int> solution;
 
@@ -199,14 +201,17 @@ TEST_F(MultiDestroyAlgoTest, GracePeriodForcesStringOnly) {
     }
 }
 
-TEST_F(MultiDestroyAlgoTest, ExtraOperatorsAppendedAfterCoreFour) {
+TEST_F(MultiDestroyAlgoTest, ExtraOperatorsAppendedAfterCoreFive) {
     MockDestroyAlgo routeOp({});
     MockDestroyAlgo closeSatOp({20});
     MockDestroyAlgo openSatOp({});
     MockDestroyAlgo stringOp({30});
+    MockDestroyAlgo redistributeOp({});
     MockDestroyAlgo extraOp({40});
 
-    std::vector<std::reference_wrapper<DestroyAlgo>> algos{routeOp, closeSatOp, openSatOp, stringOp, extraOp};
+    std::vector<std::reference_wrapper<DestroyAlgo>> algos{
+        routeOp, closeSatOp, openSatOp, stringOp, redistributeOp, extraOp
+    };
     MultiDestroyAlgo multiDestroy(std::move(algos));
     EchelonSolution<int> solution;
 
@@ -215,6 +220,28 @@ TEST_F(MultiDestroyAlgoTest, ExtraOperatorsAppendedAfterCoreFour) {
     ASSERT_EQ(removed.size(), 2);
     EXPECT_EQ(removed[0], 20);
     EXPECT_EQ(removed[1], 40);
+}
+
+TEST_F(MultiDestroyAlgoTest, RedistributionReplacesTheCustomerLevelRuin) {
+    MockDestroyAlgo routeOp({10});
+    MockDestroyAlgo closeSatOp({});
+    MockDestroyAlgo openSatOp({});
+    MockDestroyAlgo stringOp({30});
+    MockDestroyAlgo redistributeOp({40});
+    MultiDestroyAlgo multiDestroy({routeOp, closeSatOp, openSatOp, stringOp, redistributeOp});
+    EchelonSolution<int> solution;
+    context.iterationsSinceGraceTrigger = 100;
+
+    for (const int stagnation : {0, 150}) {
+        context.iterationsWithoutImprovement = stagnation;
+        EXPECT_EQ(multiDestroy.destroy(data, context, solution), std::vector<int>{40});
+        EXPECT_EQ(context.ruinOperators, 1u << 4);
+    }
+
+    // A satellite-level ruin leaves no room for it
+    closeSatOp.seResult = {20};
+    context.iterationsWithoutImprovement = 0;
+    EXPECT_EQ(multiDestroy.destroy(data, context, solution), std::vector<int>{20});
 }
 
 TEST_F(MultiDestroyAlgoTest, MarksOnlyTheOperatorsThatRemovedVertices) {

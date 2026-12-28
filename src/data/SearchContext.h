@@ -44,6 +44,12 @@ struct SearchContext {
      */
     uint32_t ruinOperators = 0;
 
+    /**
+     * @brief Satellite that the customers removed by the last ruin may not return to (-1: no restriction).
+     * Set by RouteRedistribution, respected by the repair and lifted after it.
+     */
+    int barredSatellite = -1;
+
     // --- Satellite Availability Management ---
 
     /**

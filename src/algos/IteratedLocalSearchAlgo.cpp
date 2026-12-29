@@ -88,9 +88,8 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
 
     // Longest reset-to-best period (iterations without a new best before the search returns to the best solution)
     const int baseResetPeriod = std::max(40, this->maxNoImprovementIterations / 12);
-    int sinceReset = 0;             // iterations without a new best since the last reset
-    int sinceResetTotal = 1000000;  // iterations since the last reset-to-best (large: no reheating at start)
-    bool havePrev = false;          // false until a first incumbent cost (prevCV) exists
+    int sinceReset = 0;     // iterations without a new best since the last reset
+    bool havePrev = false;  // false until a first incumbent cost (prevCV) exists
 
     // Fraction of the run already spent, which drives the cooling
     const auto elapsedFraction = [&data, timeLimit, intensification] {
@@ -147,8 +146,7 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
         // A new best is always kept; otherwise the acceptance rule decides.
         if (!newBest && havePrev) {
             const CostViol& nv = currentSolution.costViol;
-            const bool accept =
-                this->acceptance.accepts(nv, prevCV, bestSolution.costViol.cost, progress, sinceResetTotal);
+            const bool accept = this->acceptance.accepts(nv, prevCV, bestSolution.costViol.cost, progress);
 
             if (!accept) {
                 // Roll back to the previous accepted incumbent
@@ -168,13 +166,11 @@ Solution IteratedLocalSearchAlgo::runIteration(const Data& data, Solution& curre
 
         // Periodic reset of the incumbent to the best solution; period shrinks late in the run (intensification)
         const int resetPeriod = std::max(25, static_cast<int>(baseResetPeriod * (1.0 - 0.5 * progress)));
-        sinceResetTotal++;
         if (sinceReset >= resetPeriod) {
             // Too long without a new best: restart the trajectory from the best solution. Resetting the grace
             // counter also restarts the grace period of the satellite closure/reopening logic.
             currentSolution = bestSolution;
             sinceReset = 0;
-            sinceResetTotal = 0;  // triggers the temporary reheating in the acceptance rule
             context.iterationsSinceGraceTrigger = 0;
             changed = true;
             restart.resets++;

@@ -38,6 +38,7 @@ struct IteratedLocalSearchAlgo {
 
     const int nbRestarts;                  ///< Maximum number of iterations for the ILS algorithm
     const int maxNoImprovementIterations;  ///< Maximum iterations without improvement before termination
+    const unsigned int scheduleSeed;       ///< Seed for the independent satellite-subset schedule
 
     SearchContext& context;  ///< Holds dynamic search state (counters, flags, closed satellites)
 
@@ -70,6 +71,7 @@ struct IteratedLocalSearchAlgo {
         , routePools(routePools)
         , nbRestarts(params.nbRestarts)
         , maxNoImprovementIterations(params.maxNoImprovementIterations)
+        , scheduleSeed(params.seed)
         , context(context) {}
 
     /**
@@ -82,5 +84,18 @@ struct IteratedLocalSearchAlgo {
      */
     Solution run(const Data& data, int timeLimit);
 
-    Solution runIteration(const Data& data, Solution& solution, int timeLimit = std::numeric_limits<int>::max());
+    /**
+     * @brief Improves one construction, optionally restricting its initial satellite choices.
+     * @param data Routing instance.
+     * @param solution Starting solution, modified in place.
+     * @param timeLimit Search deadline in milliseconds.
+     * @param restrictedBest Receives the best restricted objective, or null for free search.
+     * @return Best solution over the whole restart.
+     */
+    Solution runIteration(
+        const Data& data,
+        Solution& solution,
+        int timeLimit = std::numeric_limits<int>::max(),
+        CostViol* restrictedBest = nullptr
+    );
 };

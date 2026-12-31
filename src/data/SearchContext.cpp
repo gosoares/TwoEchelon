@@ -44,4 +44,10 @@ void SearchContext::openAllSatellites() {
     closedSatellites.clear();
 }
 
+/** @brief Restore a reproducible order after a restricted restart. */
+void SearchContext::openAllSatellitesSorted() {
+    openAllSatellites();
+    std::sort(availableSatellites.begin(), availableSatellites.end());
+}
+
 bool SearchContext::hasClosedSatellites() const { return !closedSatellites.empty(); }

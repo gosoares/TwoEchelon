@@ -44,6 +44,11 @@ struct SearchContext {
      */
     uint32_t ruinOperators = 0;
 
+    /**
+     * @brief True while a restart holds a fixed satellite subset, pausing satellite ruin operators.
+     */
+    bool satelliteHoldActive = false;
+
     // --- Satellite Availability Management ---
 
     /**
@@ -56,7 +61,11 @@ struct SearchContext {
      * @brief Resets the satellite availability state by moving all closed satellites back to the available list.
      */
     void openAllSatellites();
-    // Removed initializeSatellites declaration if it existed
+
+    /**
+     * @brief Reopens all closed satellites and restores canonical ascending satellite order.
+     */
+    void openAllSatellitesSorted();
 
     /**
      * @brief Marks a satellite as closed.

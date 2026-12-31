@@ -140,9 +140,11 @@ struct MultiDestroyAlgo : public DestroyAlgo {
             lastIwi = iwi;
             lastMode = -1;
 
-            // 1. Satellite-level (DL) operators run first: CloseSatellite [1], OpenSatellites [2].
-            append(removedVertices, apply(1, data, context, solution));
-            append(removedVertices, apply(2, data, context, solution));
+            // 1. Satellite-level (DL) operators run first unless paused during a satellite hold.
+            if (!context.satelliteHoldActive) {
+                append(removedVertices, apply(1, data, context, solution));
+                append(removedVertices, apply(2, data, context, solution));
+            }
 
             if (!removedVertices.empty()) {
                 // Skip customer-level ruin when a satellite change fired, except under high stagnation.
